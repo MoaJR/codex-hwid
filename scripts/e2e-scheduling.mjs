@@ -1,10 +1,12 @@
 import crypto from "node:crypto";
-import { loadLocalEnvFile } from "./lib/env-loader.mjs";
+import { PrismaClient } from "@prisma/client";
+import { assertLocalDatabaseUrl, loadLocalEnvFile } from "./lib/env-loader.mjs";
 import {
   assertLocalBaseUrl,
   createCookieClient,
   loadFictitiousAccounts,
 } from "./lib/local-e2e.mjs";
+import { computeAppointmentBounds } from "../src/modules/scheduling/availability.mjs";
 
 loadLocalEnvFile();
 
@@ -31,6 +33,94 @@ export function parseSchedulingE2eArgs(argv) {
   }
 
   return { origin: assertLocalBaseUrl(baseUrl) };
+}
+
+async function seedTwoPastConfirmedAppointments(patientId, serviceCode) {
+  assertLocalDatabaseUrl();
+  const prisma = new PrismaClient({ log: [] });
+  try {
+    const doctor = await prisma.doctor.findFirst({
+      select: { id: true, timezone: true },
+    });
+    if (!doctor) return [];
+
+    const [patient, service] = await Promise.all([
+      prisma.patient.findUnique({
+        where: { id: patientId },
+        select: { id: true, userId: true },
+      }),
+      prisma.appointmentService.findUnique({
+        where: { doctorId_code: { doctorId: doctor.id, code: serviceCode } },
+      }),
+    ]);
+    if (!patient || !service) return [];
+
+    const createdIds = [];
+    const nowMs = Date.now();
+    // Round down to clean UTC minute in the past so UI labels match exact HH:MM
+    const baseMs = Math.floor(nowMs / 60_000) * 60_000;
+
+    for (let hoursAgo = 2; hoursAgo <= 120 && createdIds.length < 2; hoursAgo += 2) {
+      const candidateStart = new Date(baseMs - hoursAgo * 3600_000);
+      const bounds = computeAppointmentBounds(candidateStart, service);
+
+      const conflict = await prisma.appointment.findFirst({
+        where: {
+          status: { not: "CANCELLED" },
+          OR: [
+            {
+              doctorId: doctor.id,
+              blockedUntil: { gt: bounds.blockedFrom },
+              blockedFrom: { lt: bounds.blockedUntil },
+            },
+            {
+              patientId: patient.id,
+              endsAt: { gt: bounds.startsAt },
+              startsAt: { lt: bounds.endsAt },
+            },
+          ],
+        },
+        select: { id: true },
+      });
+
+      if (conflict) continue;
+
+      const created = await prisma.appointment.create({
+        data: {
+          doctorId: doctor.id,
+          patientId: patient.id,
+          serviceId: service.id,
+          serviceCode: service.code,
+          serviceLabel: service.label,
+          modality: service.modality,
+          durationMinutes: service.durationMinutes,
+          bufferBeforeMinutes: service.bufferBeforeMinutes,
+          bufferAfterMinutes: service.bufferAfterMinutes,
+          startsAt: bounds.startsAt,
+          endsAt: bounds.endsAt,
+          blockedFrom: bounds.blockedFrom,
+          blockedUntil: bounds.blockedUntil,
+          timezone: doctor.timezone,
+          status: "CONFIRMED",
+          version: 1,
+          idempotencyKey: `e2e-past-${crypto.randomUUID()}`,
+          events: {
+            create: {
+              kind: "CREATED",
+              toStartsAt: bounds.startsAt,
+              toEndsAt: bounds.endsAt,
+            },
+          },
+        },
+        select: { id: true },
+      });
+      createdIds.push(created.id);
+    }
+
+    return createdIds;
+  } finally {
+    await prisma.$disconnect().catch(() => {});
+  }
 }
 
 async function main() {
@@ -60,6 +150,7 @@ async function main() {
     createConflictRejected: false,
     rescheduled: false,
     staleRescheduleRejected: false,
+    outcomeBeforeStartRejected: false,
     cancelled: false,
     cancelIsIdempotent: false,
     slotReleasedAfterCancel: false,
@@ -67,6 +158,13 @@ async function main() {
     patientAvailabilityDenied: false,
     secretaryWorkspaceAllowed: false,
     secretaryAvailabilityDenied: false,
+    patientOutcomeDenied: false,
+    outcomeStaleVersionRejected: false,
+    completedOutcomeRecorded: false,
+    finalizedOutcomeLocked: false,
+    finalizedCancelRejected: false,
+    noShowOutcomeRecorded: false,
+    outcomesVisibleInWorkspace: false,
     ruleCleaned: false,
   };
 
@@ -200,6 +298,16 @@ async function main() {
       );
       checks.staleRescheduleRejected = staleRes.status === 409;
 
+      // Future appointment cannot be marked COMPLETED/NO_SHOW before startsAt (409)
+      const preStartOutcomeRes = await docClient.request(
+        `/api/medico/appointments/${createdApptId}/outcome`,
+        {
+          method: "POST",
+          body: { status: "COMPLETED", version: 2 },
+        }
+      );
+      checks.outcomeBeforeStartRejected = preStartOutcomeRes.status === 409;
+
       // Cancel appointment
       const cancelRes = await docClient.request(
         `/api/medico/appointments/${createdApptId}/cancel`,
@@ -266,18 +374,104 @@ async function main() {
       body: { type: "RULE", dayOfWeek: 1, startMinute: 540, endMinute: 600 },
     });
     checks.secretaryAvailabilityDenied = secAvail.status === 403;
+
+    // Outcome transitions (COMPLETED and NO_SHOW) on past-started local test appointments
+    if (checks.patientAvailable) {
+      const [pastAppt1, pastAppt2] = await seedTwoPastConfirmedAppointments(
+        targetPatient.id,
+        targetService.code
+      );
+
+      if (pastAppt1 && pastAppt2) {
+        const patOutcomeRes = await patClient.request(
+          `/api/medico/appointments/${pastAppt1}/outcome`,
+          {
+            method: "POST",
+            body: { status: "COMPLETED", version: 1 },
+          }
+        );
+        checks.patientOutcomeDenied = patOutcomeRes.status === 403;
+
+        const staleOutcomeRes = await secClient.request(
+          `/api/medico/appointments/${pastAppt1}/outcome`,
+          {
+            method: "POST",
+            body: { status: "COMPLETED", version: 99 },
+          }
+        );
+        checks.outcomeStaleVersionRejected = staleOutcomeRes.status === 409;
+
+        const completeRes = await secClient.request(
+          `/api/medico/appointments/${pastAppt1}/outcome`,
+          {
+            method: "POST",
+            body: { status: "COMPLETED", version: 1 },
+          }
+        );
+        const completeJson = await completeRes.json().catch(() => null);
+        checks.completedOutcomeRecorded =
+          completeRes.status === 200 &&
+          completeJson?.appointment?.status === "COMPLETED" &&
+          completeJson?.appointment?.version === 2;
+
+        const finalizedOutcomeRes = await secClient.request(
+          `/api/medico/appointments/${pastAppt1}/outcome`,
+          {
+            method: "POST",
+            body: { status: "NO_SHOW", version: 2 },
+          }
+        );
+        checks.finalizedOutcomeLocked = finalizedOutcomeRes.status === 409;
+
+        const finalizedCancelRes = await secClient.request(
+          `/api/medico/appointments/${pastAppt1}/cancel`,
+          {
+            method: "POST",
+            body: {},
+          }
+        );
+        checks.finalizedCancelRejected = finalizedCancelRes.status === 409;
+
+        const noShowRes = await docClient.request(
+          `/api/medico/appointments/${pastAppt2}/outcome`,
+          {
+            method: "POST",
+            body: { status: "NO_SHOW", version: 1 },
+            retryOn429: true,
+          }
+        );
+        const noShowJson = await noShowRes.json().catch(() => null);
+        checks.noShowOutcomeRecorded =
+          noShowRes.status === 200 &&
+          noShowJson?.appointment?.status === "NO_SHOW" &&
+          noShowJson?.appointment?.version === 2;
+
+        const wsAfterOutcomes = await (
+          await docClient.request("/api/medico/agenda", { method: "GET" })
+        ).json();
+        const wsAppts = wsAfterOutcomes?.workspace?.appointments ?? [];
+        const foundCompleted = wsAppts.find((a) => a.id === pastAppt1);
+        const foundNoShow = wsAppts.find((a) => a.id === pastAppt2);
+        checks.outcomesVisibleInWorkspace =
+          foundCompleted?.status === "COMPLETED" && foundNoShow?.status === "NO_SHOW";
+      }
+    }
   } finally {
     if (createdApptId) {
       await docClient
         .request(`/api/medico/appointments/${createdApptId}/cancel`, {
           method: "POST",
           body: {},
+          retryOn429: true,
         })
         .catch(() => {});
     }
     if (createdRuleId) {
       const delRes = await docClient
-        .request(`/api/medico/availability/${createdRuleId}`, { method: "DELETE" })
+        .request(`/api/medico/availability/${createdRuleId}`, {
+          method: "DELETE",
+          retryOn429: true,
+        })
         .catch(() => null);
       checks.ruleCleaned = delRes?.status === 200;
     }

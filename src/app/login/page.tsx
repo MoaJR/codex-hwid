@@ -10,6 +10,8 @@ import { getVerifiedActor } from "@/server/auth/session";
 import { canAccess, PERMISSIONS } from "@/modules/access/policy.mjs";
 import { getInitialSetupStatus } from "@/modules/account/provisioning";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Acesso autenticado",
   description:

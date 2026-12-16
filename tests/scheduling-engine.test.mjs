@@ -10,6 +10,15 @@ import {
   localDateTimeToUtc,
   utcToLocalParts,
 } from "../src/modules/scheduling/availability.mjs";
+import {
+  APPOINTMENT_OUTCOMES,
+  APPOINTMENT_STATUSES,
+  canRecordAppointmentOutcome,
+  evaluateAppointmentOutcomeTransition,
+  evaluateStaffCancelTransition,
+  getPatientHistoryStatusMeta,
+  getStaffAppointmentStatusMeta,
+} from "../src/modules/scheduling/outcomes.mjs";
 
 const ROOT = process.cwd();
 
@@ -120,7 +129,145 @@ test("slot generator respects weekly rules, after-buffers, BLOCK exceptions, and
   assert.equal(pastCheck.reason, "PAST_SLOT");
 });
 
-test("security guards on scheduling & patient pages: server-only guards and zero client patientId parameter in patient APIs", () => {
+test("outcome state machine enforces started timestamp, optimistic version, finality, and cancellation locks", () => {
+  const startedAt = new Date("2026-12-21T12:00:00.000Z");
+  const afterStart = new Date("2026-12-21T12:05:00.000Z");
+  const beforeStart = new Date("2026-12-21T11:59:59.000Z");
+
+  // Allowed transitions for started CONFIRMED appointment
+  assert.deepEqual(
+    evaluateAppointmentOutcomeTransition({
+      currentStatus: APPOINTMENT_STATUSES.CONFIRMED,
+      targetStatus: APPOINTMENT_OUTCOMES.COMPLETED,
+      expectedVersion: 1,
+      actualVersion: 1,
+      startsAtUtc: startedAt,
+      nowUtc: afterStart,
+    }),
+    {
+      ok: true,
+      eventKind: "COMPLETED",
+      auditAction: "APPOINTMENT_COMPLETED",
+    }
+  );
+
+  assert.deepEqual(
+    evaluateAppointmentOutcomeTransition({
+      currentStatus: APPOINTMENT_STATUSES.CONFIRMED,
+      targetStatus: APPOINTMENT_OUTCOMES.NO_SHOW,
+      expectedVersion: 2,
+      actualVersion: 2,
+      startsAtUtc: startedAt,
+      nowUtc: startedAt, // Exact start minute is allowed
+    }),
+    {
+      ok: true,
+      eventKind: "NO_SHOW",
+      auditAction: "APPOINTMENT_NO_SHOW",
+    }
+  );
+
+  // Rejections
+  assert.equal(
+    evaluateAppointmentOutcomeTransition({
+      currentStatus: APPOINTMENT_STATUSES.CONFIRMED,
+      targetStatus: APPOINTMENT_OUTCOMES.COMPLETED,
+      expectedVersion: 1,
+      actualVersion: 1,
+      startsAtUtc: startedAt,
+      nowUtc: beforeStart,
+    }).code,
+    "APPOINTMENT_NOT_STARTED"
+  );
+
+  assert.equal(
+    evaluateAppointmentOutcomeTransition({
+      currentStatus: APPOINTMENT_STATUSES.CONFIRMED,
+      targetStatus: APPOINTMENT_OUTCOMES.COMPLETED,
+      expectedVersion: 1,
+      actualVersion: 2,
+      startsAtUtc: startedAt,
+      nowUtc: afterStart,
+    }).code,
+    "VERSION_CONFLICT"
+  );
+
+  assert.equal(
+    evaluateAppointmentOutcomeTransition({
+      currentStatus: APPOINTMENT_STATUSES.CANCELLED,
+      targetStatus: APPOINTMENT_OUTCOMES.COMPLETED,
+      expectedVersion: 2,
+      actualVersion: 2,
+      startsAtUtc: startedAt,
+      nowUtc: afterStart,
+    }).code,
+    "INVALID_STATUS"
+  );
+
+  assert.equal(
+    evaluateAppointmentOutcomeTransition({
+      currentStatus: APPOINTMENT_STATUSES.COMPLETED,
+      targetStatus: APPOINTMENT_OUTCOMES.NO_SHOW,
+      expectedVersion: 2,
+      actualVersion: 2,
+      startsAtUtc: startedAt,
+      nowUtc: afterStart,
+    }).code,
+    "ALREADY_FINALIZED"
+  );
+
+  assert.equal(
+    evaluateAppointmentOutcomeTransition({
+      currentStatus: APPOINTMENT_STATUSES.CONFIRMED,
+      targetStatus: "CONFIRMED",
+      expectedVersion: 1,
+      actualVersion: 1,
+      startsAtUtc: startedAt,
+      nowUtc: afterStart,
+    }).code,
+    "INVALID_OUTCOME"
+  );
+
+  // Staff cancel preserves CANCELLED idempotency and forbids cancelling COMPLETED / NO_SHOW
+  assert.deepEqual(evaluateStaffCancelTransition(APPOINTMENT_STATUSES.CANCELLED), {
+    ok: true,
+    alreadyCancelled: true,
+  });
+  assert.deepEqual(evaluateStaffCancelTransition(APPOINTMENT_STATUSES.CONFIRMED), {
+    ok: true,
+    alreadyCancelled: false,
+  });
+  assert.equal(
+    evaluateStaffCancelTransition(APPOINTMENT_STATUSES.COMPLETED).code,
+    "APPOINTMENT_FINALIZED"
+  );
+  assert.equal(
+    evaluateStaffCancelTransition(APPOINTMENT_STATUSES.NO_SHOW).code,
+    "APPOINTMENT_FINALIZED"
+  );
+
+  // UI helpers & patient history status accuracy
+  assert.equal(
+    canRecordAppointmentOutcome("CONFIRMED", startedAt.toISOString(), afterStart.getTime()),
+    true
+  );
+  assert.equal(
+    canRecordAppointmentOutcome("CONFIRMED", startedAt.toISOString(), beforeStart.getTime()),
+    false
+  );
+  assert.equal(
+    canRecordAppointmentOutcome("COMPLETED", startedAt.toISOString(), afterStart.getTime()),
+    false
+  );
+
+  assert.equal(getStaffAppointmentStatusMeta("COMPLETED").label, "Concluída");
+  assert.equal(getStaffAppointmentStatusMeta("NO_SHOW").label, "Não compareceu");
+  assert.equal(getPatientHistoryStatusMeta("COMPLETED").label, "Concluído");
+  assert.equal(getPatientHistoryStatusMeta("NO_SHOW").label, "Ausência registrada");
+  assert.equal(getPatientHistoryStatusMeta("CONFIRMED").label, "Aguardando registro");
+});
+
+test("security guards on scheduling & patient pages: server-only guards, strict outcome API contract, and zero client patientId parameter", () => {
   const agendaPage = fs.readFileSync(
     path.join(ROOT, "src/app/painel/agenda/page.tsx"),
     "utf8"
@@ -133,8 +280,16 @@ test("security guards on scheduling & patient pages: server-only guards and zero
     path.join(ROOT, "src/app/api/paciente/appointment-requests/route.ts"),
     "utf8"
   );
+  const outcomeRoute = fs.readFileSync(
+    path.join(ROOT, "src/app/api/medico/appointments/[id]/outcome/route.ts"),
+    "utf8"
+  );
   const schedulingSchemas = fs.readFileSync(
     path.join(ROOT, "src/modules/scheduling/schemas.ts"),
+    "utf8"
+  );
+  const schedulingStore = fs.readFileSync(
+    path.join(ROOT, "src/modules/scheduling/scheduling-store.ts"),
     "utf8"
   );
 
@@ -143,6 +298,15 @@ test("security guards on scheduling & patient pages: server-only guards and zero
   assert.doesNotMatch(patientReqRoute, /patientId/);
   // CreatePatientAppointmentRequestSchema only accepts serviceCode and startsAt (no motive, no patientId)
   const patientSchemaBlock =
-    schedulingSchemas.split("CreatePatientAppointmentRequestSchema")[1] ?? "";
+    schedulingSchemas.split("CreatePatientAppointmentRequestSchema")[1]?.split("AppointmentOutcomeSchema")[0] ?? "";
   assert.doesNotMatch(patientSchemaBlock, /patientId|reason|motivo|notes/i);
+
+  // Outcome API contract: origin, session, strict Zod, rate limit, transactional lock + event + audit
+  assert.match(outcomeRoute, /validateCanonicalOrigin/);
+  assert.match(outcomeRoute, /getVerifiedActor/);
+  assert.match(outcomeRoute, /readBoundedJson/);
+  assert.match(outcomeRoute, /consumeApiRateLimit/);
+  assert.match(outcomeRoute, /AppointmentOutcomeSchema/);
+  assert.match(schedulingSchemas, /AppointmentOutcomeSchema[\s\S]*\.strict\(\)/);
+  assert.match(schedulingStore, /recordStaffAppointmentOutcome[\s\S]*pg_advisory_xact_lock[\s\S]*recordAuditEvent/);
 });

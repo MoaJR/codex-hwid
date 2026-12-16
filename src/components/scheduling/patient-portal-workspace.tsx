@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { getPatientHistoryStatusMeta } from "@/modules/scheduling/outcomes.mjs";
 import type { PatientSchedulingViewDto } from "@/modules/scheduling/scheduling-store";
 
 function formatDateTimeSp(iso: string, timezone = "America/Sao_Paulo"): string {
@@ -450,31 +451,34 @@ export function PatientPortalWorkspace({
             Histórico recente
           </h2>
           <div className="editorial-list">
-            {view.recentHistory.map((appt) => (
-              <div
-                key={appt.id}
-                className="soft-panel"
-                style={{
-                  padding: "var(--space-4)",
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "var(--space-2)",
-                }}
-              >
-                <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                  <strong style={{ color: "var(--brand-deep)" }}>{appt.serviceLabel}</strong>
-                  <span className="muted">
-                    {formatDateTimeSp(appt.startsAt, appt.timezone)} • {modalityLabel(appt.modality)}
+            {view.recentHistory.map((appt) => {
+              const historyMeta = getPatientHistoryStatusMeta(appt.status);
+              return (
+                <div
+                  key={appt.id}
+                  className="soft-panel"
+                  style={{
+                    padding: "var(--space-4)",
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "var(--space-2)",
+                  }}
+                >
+                  <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                    <strong style={{ color: "var(--brand-deep)" }}>{appt.serviceLabel}</strong>
+                    <span className="muted">
+                      {formatDateTimeSp(appt.startsAt, appt.timezone)} • {modalityLabel(appt.modality)}
+                    </span>
+                  </div>
+                  <span className={`status-badge ${historyMeta.badgeClass}`.trim()}>
+                    <span className="status-badge-dot" aria-hidden="true" />
+                    {historyMeta.label}
                   </span>
                 </div>
-                <span className={`status-badge ${appt.status === "CANCELLED" ? "status-danger" : "status-info"}`}>
-                  <span className="status-badge-dot" aria-hidden="true" />
-                  {appt.status === "CANCELLED" ? "Cancelado" : "Realizado"}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}

@@ -1,12 +1,144 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { PrismaClient } from "@prisma/client";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { assertLocalDatabaseUrl, loadLocalEnvFile } from "../../scripts/lib/env-loader.mjs";
 import { loadFictitiousAccounts } from "../../scripts/lib/local-e2e.mjs";
+import { computeAppointmentBounds } from "../../src/modules/scheduling/availability.mjs";
+
+loadLocalEnvFile();
 
 const accounts =
   process.env.E2E_CONFIRM === "E2E" ? loadFictitiousAccounts() : null;
 
 const AUTH_CACHE_DIR = path.join(process.cwd(), "test-results", ".auth");
+
+function formatStaffDateTimeSp(iso: string, timezone = "America/Sao_Paulo"): string {
+  return new Intl.DateTimeFormat("pt-BR", {
+    weekday: "short",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: timezone,
+  }).format(new Date(iso));
+}
+
+function formatPatientDateTimeSp(iso: string, timezone = "America/Sao_Paulo"): string {
+  return new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long",
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: timezone,
+  }).format(new Date(iso));
+}
+
+async function seedTwoPastAppointmentsForPatient(patientEmail: string) {
+  assertLocalDatabaseUrl();
+  const prisma = new PrismaClient({ log: [] });
+  try {
+    const [doctor, patientUser] = await Promise.all([
+      prisma.doctor.findFirst({ select: { id: true, timezone: true } }),
+      prisma.user.findUnique({
+        where: { email: patientEmail.toLowerCase() },
+        select: { patientProfile: { select: { id: true } } },
+      }),
+    ]);
+
+    const patientId = patientUser?.patientProfile?.id;
+    if (!doctor || !patientId) {
+      throw new Error("Doctor or Patient profile missing for local E2E");
+    }
+
+    const service = await prisma.appointmentService.findFirst({
+      where: { doctorId: doctor.id, active: true },
+      orderBy: { code: "asc" },
+    });
+    if (!service) {
+      throw new Error("Active appointment service missing for local E2E");
+    }
+
+    const created: Array<{ id: string; startsAtIso: string; timezone: string }> = [];
+    const baseMs = Math.floor(Date.now() / 60_000) * 60_000;
+
+    for (let hoursAgo = 2; hoursAgo <= 120 && created.length < 2; hoursAgo += 2) {
+      const candidateStart = new Date(baseMs - hoursAgo * 3600_000);
+      const bounds = computeAppointmentBounds(candidateStart, service);
+
+      const conflict = await prisma.appointment.findFirst({
+        where: {
+          status: { not: "CANCELLED" },
+          OR: [
+            {
+              doctorId: doctor.id,
+              blockedUntil: { gt: bounds.blockedFrom },
+              blockedFrom: { lt: bounds.blockedUntil },
+            },
+            {
+              patientId,
+              endsAt: { gt: bounds.startsAt },
+              startsAt: { lt: bounds.endsAt },
+            },
+          ],
+        },
+        select: { id: true },
+      });
+      if (conflict) continue;
+
+      const row = await prisma.appointment.create({
+        data: {
+          doctorId: doctor.id,
+          patientId,
+          serviceId: service.id,
+          serviceCode: service.code,
+          serviceLabel: service.label,
+          modality: service.modality,
+          durationMinutes: service.durationMinutes,
+          bufferBeforeMinutes: service.bufferBeforeMinutes,
+          bufferAfterMinutes: service.bufferAfterMinutes,
+          startsAt: bounds.startsAt,
+          endsAt: bounds.endsAt,
+          blockedFrom: bounds.blockedFrom,
+          blockedUntil: bounds.blockedUntil,
+          timezone: doctor.timezone,
+          status: "CONFIRMED",
+          version: 1,
+          idempotencyKey: `pw-past-${crypto.randomUUID()}`,
+          events: {
+            create: {
+              kind: "CREATED",
+              toStartsAt: bounds.startsAt,
+              toEndsAt: bounds.endsAt,
+            },
+          },
+        },
+        select: { id: true, startsAt: true, timezone: true },
+      });
+
+      created.push({
+        id: row.id,
+        startsAtIso: row.startsAt.toISOString(),
+        timezone: row.timezone,
+      });
+    }
+
+    if (created.length !== 2) {
+      throw new Error("Unable to allocate two past test appointment windows");
+    }
+
+    return created as [
+      { id: string; startsAtIso: string; timezone: string },
+      { id: string; startsAtIso: string; timezone: string },
+    ];
+  } finally {
+    await prisma.$disconnect().catch(() => {});
+  }
+}
 
 async function signInThroughUi(page: Page, email: string, password: string) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -191,6 +323,131 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
         await docPage.getByRole("button", { name: "Desativar" }).first().click();
         await docPage.waitForTimeout(200);
       }
+      await docCtx.close();
+      await patCtx.close();
+    }
+  });
+
+  test("desfechos operacionais: Concluída e Não compareceu em /painel/agenda com filtros e histórico exato em /painel/acompanhamento", async ({
+    browser,
+    viewport,
+  }) => {
+    if (!accounts?.titular || !accounts?.patient) {
+      throw new Error("Contas fictícias ausentes.");
+    }
+
+    const [apptCompleted, apptNoShow] = await seedTwoPastAppointmentsForPatient(
+      accounts.patient.email
+    );
+
+    const docState = await ensureRoleStorageState(browser, "titular", accounts.titular);
+    const patState = await ensureRoleStorageState(browser, "patient", accounts.patient);
+
+    const docCtx = await browser.newContext({
+      storageState: docState,
+      viewport: viewport ?? { width: 1280, height: 800 },
+    });
+    const patCtx = await browser.newContext({
+      storageState: patState,
+      viewport: viewport ?? { width: 1280, height: 800 },
+    });
+
+    const docPage = await docCtx.newPage();
+    const patPage = await patCtx.newPage();
+
+    try {
+      const completedLabel = formatStaffDateTimeSp(
+        apptCompleted.startsAtIso,
+        apptCompleted.timezone
+      );
+      const noShowLabel = formatStaffDateTimeSp(
+        apptNoShow.startsAtIso,
+        apptNoShow.timezone
+      );
+
+      await docPage.goto("/painel/agenda");
+      await docPage.getByLabel("Situação").selectOption("CONFIRMED");
+
+      // 1) Mark first started appointment as COMPLETED with inline confirmation
+      const completedCard = docPage.locator("article.editorial-row").filter({
+        hasText: completedLabel,
+      });
+      await expect(completedCard).toBeVisible();
+      await completedCard.getByRole("button", { name: "Concluída" }).click();
+      const confirmCompletedRegion = completedCard.getByRole("region", {
+        name: "Confirmação de desfecho da consulta",
+      });
+      await confirmCompletedRegion
+        .getByRole("button", { name: "Confirmar conclusão" })
+        .click();
+      await expect(docPage.getByText("Consulta marcada como concluída.")).toBeVisible();
+
+      // Verify filter "COMPLETED" shows the updated badge and no mutation buttons
+      await docPage.getByLabel("Situação").selectOption("COMPLETED");
+      const filteredCompletedCard = docPage.locator("article.editorial-row").filter({
+        hasText: completedLabel,
+      });
+      await expect(filteredCompletedCard).toBeVisible();
+      await expect(filteredCompletedCard.getByText("Concluída", { exact: true })).toBeVisible();
+      await expect(
+        filteredCompletedCard.getByRole("button", { name: "Cancelar" })
+      ).toHaveCount(0);
+
+      // 2) Mark second started appointment as NO_SHOW
+      await docPage.getByLabel("Situação").selectOption("CONFIRMED");
+      const noShowCard = docPage.locator("article.editorial-row").filter({
+        hasText: noShowLabel,
+      });
+      await expect(noShowCard).toBeVisible();
+      await noShowCard.getByRole("button", { name: "Não compareceu" }).click();
+      const confirmNoShowRegion = noShowCard.getByRole("region", {
+        name: "Confirmação de desfecho da consulta",
+      });
+      await confirmNoShowRegion
+        .getByRole("button", { name: "Confirmar ausência" })
+        .click();
+      await expect(docPage.getByText("Ausência do paciente registrada.")).toBeVisible();
+
+      await docPage.getByLabel("Situação").selectOption("NO_SHOW");
+      const filteredNoShowCard = docPage.locator("article.editorial-row").filter({
+        hasText: noShowLabel,
+      });
+      await expect(filteredNoShowCard).toBeVisible();
+      await expect(filteredNoShowCard.getByText("Não compareceu", { exact: true })).toBeVisible();
+
+      const agendaOverflow = await docPage.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth
+      );
+      expect(agendaOverflow).toBe(false);
+
+      // 3) Verify Patient Portal recentHistory reflects exact outcomes
+      await patPage.goto("/painel/acompanhamento");
+      const historySection = patPage.getByRole("region", {
+        name: "Histórico recente",
+      });
+      const patCompletedRow = historySection.locator(".soft-panel").filter({
+        hasText: formatPatientDateTimeSp(
+          apptCompleted.startsAtIso,
+          apptCompleted.timezone
+        ),
+      });
+      await expect(patCompletedRow).toBeVisible();
+      await expect(patCompletedRow.getByText("Concluído")).toBeVisible();
+
+      const patNoShowRow = historySection.locator(".soft-panel").filter({
+        hasText: formatPatientDateTimeSp(
+          apptNoShow.startsAtIso,
+          apptNoShow.timezone
+        ),
+      });
+      await expect(patNoShowRow).toBeVisible();
+      await expect(patNoShowRow.getByText("Ausência registrada")).toBeVisible();
+
+      const portalOverflow = await patPage.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth
+      );
+      expect(portalOverflow).toBe(false);
+    } finally {
       await docCtx.close();
       await patCtx.close();
     }

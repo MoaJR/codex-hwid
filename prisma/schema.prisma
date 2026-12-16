@@ -55,6 +55,8 @@ enum AppointmentEventKind {
   CREATED
   RESCHEDULED
   CANCELLED
+  COMPLETED
+  NO_SHOW
 }
 
 enum AppointmentRequestStatus {

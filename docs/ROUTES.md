@@ -1,6 +1,6 @@
 # Rotas implementadas
 
-> **Estado da reconstrução do zero em 16/12/2026 (Marcos 1 a 5 concluídos):** todas as 47 rotas públicas, editoriais, administrativas, de conta, ativação inicial única e operacionais de agenda listadas abaixo — bem como todos os redirecionamentos permanentes `308` (`/conta`, `/admin`, `/paciente`, `/medico/agenda`, `/medico/conteudos*`) — estão implementadas, protegidas no servidor e validadas por testes unitários, aceites HTTP e Playwright em desktop e mobile.
+> **Estado da reconstrução do zero em 16/12/2026 (Marcos 1 a 5 + desfechos operacionais concluídos):** todas as 47 rotas públicas, editoriais, administrativas, de conta, ativação inicial única e operacionais de agenda listadas abaixo (45 entradas de rota no App Router, com 4 páginas estáticas em `/tratamentos/[slug]`) — bem como todos os redirecionamentos permanentes `308` (`/conta`, `/admin`, `/paciente`, `/medico/agenda`, `/medico/conteudos*`) — estão implementadas, protegidas no servidor e validadas por testes unitários, aceites HTTP e Playwright em desktop e mobile.
 
 | Rota | Estado |
 | --- | --- |
@@ -18,11 +18,11 @@
 | /blog | Índice com busca e categorias |
 | /blog/[slug] | Artigo publicado; rascunhos retornam 404 |
 | /api/articles | Lista pública de metadados; sem escrita |
-| /login | Entrada ativa em Produção para validação controlada (exibe atalho para `/primeiro-acesso` exclusivamente quando o banco possui zero contas) |
+| /login | Entrada ativa em Produção para validação controlada (renderização dinâmica em servidor; exibe atalho para `/primeiro-acesso` exclusivamente quando o banco possui zero contas) |
 | /primeiro-acesso | Ativação única protegida da conta titular (`DOCTOR` + `ADMIN`) mediante chave privada do ambiente (`INITIAL_SETUP_TOKEN` ou `BETTER_AUTH_SECRET`); bloqueada permanentemente após o primeiro uso |
 | /api/setup/owner | POST único protegido em tempo constante (SHA-256 + `timingSafeEqual`), senha mínima de 12 caracteres, `pg_advisory_xact_lock`, seed automático dos 4 serviços clínicos e bloqueio `409` definitivo após 1 conta criada |
 | /painel | Visão geral do dashboard autenticado. `src/app/painel/layout.tsx` fornece a casca (menu lateral agrupado, recolhível no desktop, gaveta no mobile e barra inferior com até três destinos frequentes); todas as rotas `/painel/*` compartilham essa casca |
-| /painel/acompanhamento | Próximos atendimentos, histórico recente, solicitação de horário do catálogo e cancelamento do próprio atendimento |
+| /painel/acompanhamento | Próximos atendimentos, histórico recente com estados exatos (`Concluído`, `Ausência registrada`, `Cancelado`, `Aguardando registro`), solicitação de horário do catálogo e cancelamento do próprio atendimento |
 | /painel/administracao | Painel administrativo editorial e de acesso operacional da equipe de secretaria; exige `settings.manage`, sem dados clínicos, agenda ou pacientes |
 | /painel/conta | Perfil, troca de senha e encerramento de outros acessos; sem acesso clínico |
 | /api/auth/[...all] | Better Auth GET/POST; habilitado por `AUTH_ENABLED` após provisionamento e responde 503 quando não configurado |
@@ -31,7 +31,7 @@
 | /painel/conteudos | Lista editorial; sessão DOCTOR/ADMIN |
 | /painel/conteudos/novo | Criação de rascunho protegido |
 | /painel/conteudos/[id] | Editor, versão e workflow protegido |
-| /painel/agenda | Agenda interna protegida para médico/secretaria, com fila de solicitações do paciente, cadastro mínimo de pacientes e filtros operacionais |
+| /painel/agenda | Agenda interna protegida para médico/secretaria, com fila de solicitações, cadastro mínimo de pacientes, filtros por situação (`CONFIRMED`, `COMPLETED`, `NO_SHOW`, `CANCELLED`) e registro auditado de desfecho pós-início |
 | /api/admin/staff | GET/POST protegido (`settings.manage`) para listar e provisionar contas operacionais `SECRETARY` (senha >= 12 caracteres, sem consultar pacientes/agenda) |
 | /api/admin/articles | GET/POST editorial protegido |
 | /api/admin/articles/[id] | GET/PATCH editorial protegido |
@@ -40,7 +40,8 @@
 | /api/medico/agenda | GET protegido da janela operacional |
 | /api/medico/appointments | POST protegido, transacional e idempotente |
 | /api/medico/appointments/[id] | PATCH protegido de reagendamento com versão |
-| /api/medico/appointments/[id]/cancel | POST protegido de cancelamento |
+| /api/medico/appointments/[id]/cancel | POST protegido de cancelamento (recusa 409 se já finalizada) |
+| /api/medico/appointments/[id]/outcome | POST protegido de desfecho (`COMPLETED` ou `NO_SHOW`) pós-início com versão |
 | /api/medico/availability | POST protegido de regra ou exceção |
 | /api/medico/availability/[id] | DELETE protegido e auditado |
 | /api/paciente/appointment-requests | POST protegido de solicitação pendente, com `Idempotency-Key` |

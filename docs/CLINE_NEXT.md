@@ -24,32 +24,41 @@ Não apague o histórico útil deste arquivo: substitua apenas o registro da ses
 
 ---
 
-## Registro da sessão atual — 16/12/2026 (Marco 5 concluído: Ativação Inicial Web sem Terminal, Cadastro Web de Equipe/Pacientes, Filtros da Agenda e Acessibilidade Playwright)
+## Registro da sessão atual — 16/12/2026 (Desfechos Operacionais da Consulta `COMPLETED`/`NO_SHOW` e `/login` dinâmico concluídos)
 
-1. **Entregas consolidadas (Marcos 1 a 5)**:
+1. **Entregas consolidadas (Marcos 1 a 5 + desfechos operacionais)**:
    - **Marco 1 (`1ac1369`)**: fundação, tokens oficiais sem hex avulsos em `globals.css`, fontes `DM Sans` e `Gantari`, site público, blog, Better Auth, RBAC e shells responsivas (`Painel profissional` e `Portal do paciente`).
    - **Marco 2 (`490e189`)**: CMS editorial com revisão clínica (`/painel/conteudos*`) e painel institucional (`/painel/administracao`).
    - **Marco 3 (`1403365`)**: agenda operacional interna 5A (`btree_gist` + exclusion constraints GiST) e solicitações do paciente 5B (`/painel/agenda` e `/painel/acompanhamento`).
-   - **Marco 4 (`911472d` + `32b0c20`)**: `privacy:check`, `retention:apply`, `local:bootstrap`, ensaio D5 e reconciliação única do schema legado na Vercel (`state: "success"` em `https://drdouglasvaz.vercel.app`).
-   - **Marco 5 (nesta sessão)**:
-     - `/primeiro-acesso` + `POST /api/setup/owner` (`src/modules/account/provisioning.ts` e `src/modules/account/setup-secret.mjs`): ativação inicial única sem terminal para criar a conta unificada do Dr. Douglas Vaz (`DOCTOR` + `ADMIN`, sugerindo `admin@drdouglasvaz.com.br` com senha forte escolhida pelo titular ≥ 12 caracteres), autorizada em tempo constante pela chave privada do servidor (`INITIAL_SETUP_TOKEN` ou `BETTER_AUTH_SECRET`), semeando automaticamente os 4 serviços clínicos e travando permanentemente (`409`) após o primeiro uso.
-     - `GET/POST /api/admin/staff` + `SecretaryAccessPanel` em `/painel/administracao`: cadastro e listagem web de contas `SECRETARY` sob `settings.manage`, preservando isolamento total de dados de pacientes e agenda.
-     - `POST /api/medico/patients` + melhorias em `StaffAgendaWorkspace` (`/painel/agenda`): cadastro web mínimo de contas `PATIENT` por `DOCTOR`/`SECRETARY` (`appointment.write`) e filtros operacionais de consultas por situação, modalidade e busca textual.
-     - `tests/web-provisioning.test.mjs` e `tests/e2e/a11y-structure.spec.ts`: testes unitários de segurança/constância de tempo e auditoria Playwright de acessibilidade estrutural WCAG 2.2 AA em 11 rotas públicas e todas as rotas autenticadas em múltiplos viewports (`320px` a `1280px`).
+   - **Marco 4 (`911472d` + `32b0c20`)**: `privacy:check`, `retention:apply`, `local:bootstrap`, ensaio D5 e reconciliação única do schema legado na Vercel.
+   - **Marco 5 (`2109f9e`)**: `/primeiro-acesso` (`POST /api/setup/owner`), `GET/POST /api/admin/staff` (`/painel/administracao`), `POST /api/medico/patients`, filtros da agenda e suíte Playwright de acessibilidade WCAG 2.2 AA.
+   - **Nesta sessão**:
+     - Migration incremental `20261216180000_add_appointment_outcome_events` (`COMPLETED` e `NO_SHOW` em `AppointmentEventKind`) + extensão de `scripts/inspect-schema.mjs` e `scripts/check-scheduling.mjs`.
+     - Política pura (`src/modules/scheduling/outcomes.mjs` + `outcomes.d.mts`), schema Zod estrito `AppointmentOutcomeSchema` e mutação transacional `recordStaffAppointmentOutcome` com lock por médico, concorrência otimista por `version`, guarda temporal pós-início (`startsAt <= now`), imutabilidade após encerramento (`APPOINTMENT_FINALIZED` -> `409` tanto no `/outcome` quanto no `/cancel`), `AppointmentEvent` e `AuditEvent`.
+     - Rota `POST /api/medico/appointments/[id]/outcome` (`DOCTOR`/`SECRETARY`, origem canônica, rate limit e leitura limitada), janela `-7d .. +31d` + confirmadas pendentes em `getStaffSchedulingWorkspace`, além de `serverNow` para hidratação determinística.
+     - Atualização de `StaffAgendaWorkspace` (`/painel/agenda`: filtros para os 4 estados e botões `Concluída` / `Não compareceu` com confirmação inline) e `PatientPortalWorkspace` (`/painel/acompanhamento`: histórico exato `Concluído`, `Ausência registrada`, `Cancelado`, `Aguardando registro`).
+     - Correção de `src/app/login/page.tsx` (`export const dynamic = "force-dynamic";`) eliminando pré-render estático de `"Autenticação desabilitada neste ambiente"`.
 
 2. **Checks validados em 16/12/2026**:
-   - `npm test`: **31/31** testes unitários aprovados.
+   - `npm test`: **32/32** testes unitários aprovados.
    - `npm run typecheck`: saída `0`.
-   - `npm run build:next`: compilado sem erros (47 rotas).
-   - Playwright `tests/e2e/a11y-structure.spec.ts`: aprovado em `desktop-chromium` e `mobile-chromium`.
-   - `npm run scheduling:check` e `npm run privacy:check`: ambos `ready`.
+   - `npm run build:next`: compilado sem erros (`ƒ /login` dinâmico; 45 entradas de rota App Router com 4 páginas estáticas em `/tratamentos/[slug]`).
+   - `npm run db:inspect:schema`: `status: "ready"` (19/19 tabelas, 9 enums sem rótulos faltantes).
+   - `npm run e2e:scheduling -- --confirm E2E`: **27/27** checks `true` (`failedChecks: []`).
+   - `npm run e2e:patient-booking -- --confirm E2E`: **12/12** checks `true` (`failedChecks: []`).
+   - `npm run scheduling:check` e `npm run privacy:check`: ambos `status: "ready"`.
+   - `npm run retention:apply` (dry-run): `status: "dry_run"`.
+   - Playwright `E2E_CONFIRM=E2E E2E_SERVER=start npm run e2e:frontend`: **34/34** aprovados em `desktop-chromium` (`1280x800`) e `mobile-chromium` (`375x812`), incluindo o novo teste completo de desfechos em `/painel/agenda` e `/painel/acompanhamento`.
 
 ---
 
-## Próxima tarefa — Transições Operacionais de Desfecho da Consulta (`COMPLETED` / `NO_SHOW`) e Dados Institucionais Confirmados
+## Próxima tarefa — Confirmação dos Dados Institucionais e Validação Pós-Deploy em Produção
 
-1. **Desfecho operacional de consultas realizadas na agenda (`COMPLETED` e `NO_SHOW`)**:
-   - Os enums `AppointmentStatus` (`CONFIRMED`, `CANCELLED`, `COMPLETED`, `NO_SHOW`) já existem no schema limpo, mas a interface `/painel/agenda` hoje expõe apenas reagendamento e cancelamento.
-   - Adicionar transição auditada (`POST /api/medico/appointments/[id]/complete` ou `PATCH` de status com controle otimista `version` + `AppointmentEvent` + `AuditEvent`) para que `DOCTOR` e `SECRETARY` possam marcar consultas já iniciadas/encerradas como **Concluída (`COMPLETED`)** ou **Não compareceu (`NO_SHOW`)**, refletindo esses estados nos filtros de `/painel/agenda` e no histórico de `/painel/acompanhamento`.
-2. **Dados institucionais pendentes de confirmação pelo Dr. Douglas Vaz (nunca inventar)**:
-   - Canal oficial LGPD do titular (D1) em `/privacidade`; canais de contato/endereço em `/contato`; CRM/RQE e minibiografia em `/sobre`; aprovação formal de D7 (retenção de 5 anos para `AppointmentRequest` decididas/expiradas).
+1. **Dados institucionais e governança pendentes de confirmação pelo Dr. Douglas Vaz (nunca inventar ou assumir)**:
+   - Canal oficial LGPD do titular (D1) em `src/app/privacidade/page.tsx`;
+   - Canais de contato, endereço/horários oficiais em `src/app/contato/page.tsx`;
+   - Número de CRM/RQE e minibiografia definitiva em `src/app/sobre/page.tsx`;
+   - Aprovação formal da política D7 (retenção de 5 anos para `AppointmentRequest` decididas/expiradas em `docs/PRIVACY.md` e `scripts/apply-retention.mjs`).
+2. **Deploy em Produção e ativação inicial controlada**:
+   - Verificar aplicação automática da migration `20261216180000_add_appointment_outcome_events` no build de Produção (Vercel);
+   - Validar `/login` dinâmico e, caso o banco de Produção ainda tenha zero contas, confirmar a ativação única em `/primeiro-acesso` pelo titular (sem criar credenciais fictícias em produção).

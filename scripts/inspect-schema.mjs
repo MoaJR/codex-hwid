@@ -111,9 +111,40 @@ async function main() {
       (idx) => !indexSet.has(idx)
     );
 
+    const enumLabels = await prisma.$queryRaw`
+      SELECT t.typname AS enum_name, e.enumlabel AS enum_label
+      FROM pg_enum e
+      JOIN pg_type t ON t.oid = e.enumtypid
+      JOIN pg_namespace n ON n.oid = t.typnamespace
+      WHERE n.nspname = 'public'
+        AND t.typname IN ('AppointmentStatus', 'AppointmentEventKind')
+    `;
+    const labelsByEnum = new Map();
+    for (const row of enumLabels) {
+      if (!labelsByEnum.has(row.enum_name)) {
+        labelsByEnum.set(row.enum_name, new Set());
+      }
+      labelsByEnum.get(row.enum_name).add(row.enum_label);
+    }
+
+    const expectedEnumValues = {
+      AppointmentStatus: ["CONFIRMED", "CANCELLED", "COMPLETED", "NO_SHOW"],
+      AppointmentEventKind: ["CREATED", "RESCHEDULED", "CANCELLED", "COMPLETED", "NO_SHOW"],
+    };
+    const missingEnumValues = [];
+    for (const [enumName, requiredLabels] of Object.entries(expectedEnumValues)) {
+      const present = labelsByEnum.get(enumName) ?? new Set();
+      for (const label of requiredLabels) {
+        if (!present.has(label)) {
+          missingEnumValues.push(`${enumName}.${label}`);
+        }
+      }
+    }
+
     const ok =
       missingTables.length === 0 &&
       missingEnums.length === 0 &&
+      missingEnumValues.length === 0 &&
       missingChecks.length === 0 &&
       missingExclusions.length === 0 &&
       missingPartialIndexes.length === 0;
@@ -126,6 +157,7 @@ async function main() {
           presentTables: EXPECTED_TABLES.length - missingTables.length,
           missingTables,
           missingEnums,
+          missingEnumValues,
           missingChecks,
           missingExclusions,
           missingPartialIndexes,
