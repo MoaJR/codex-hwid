@@ -1,0 +1,200 @@
+import fs from "node:fs";
+import path from "node:path";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { loadFictitiousAccounts } from "../../scripts/lib/local-e2e.mjs";
+
+const accounts =
+  process.env.E2E_CONFIRM === "E2E" ? loadFictitiousAccounts() : null;
+
+const AUTH_CACHE_DIR = path.join(process.cwd(), "test-results", ".auth");
+
+async function signInThroughUi(page: Page, email: string, password: string) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await page.goto("/login");
+    await page.getByLabel("E-mail cadastrado").fill(email);
+    await page.getByLabel("Senha").fill(password);
+
+    const [signInResponse] = await Promise.all([
+      page.waitForResponse((res) => res.url().includes("/api/auth/sign-in/email")),
+      page.getByRole("button", { name: "Entrar na área autenticada" }).click(),
+    ]);
+
+    if (signInResponse.status() === 429) {
+      const retryAfter = Number(
+        signInResponse.headers()["x-retry-after"] ??
+          signInResponse.headers()["retry-after"] ??
+          "61"
+      );
+      await page.waitForTimeout(Math.min(64_000, Math.max(2000, retryAfter * 1000 + 1000)));
+      continue;
+    }
+
+    expect(signInResponse.status()).toBe(200);
+    await page.waitForURL("**/painel");
+    return;
+  }
+  throw new Error("Unable to sign in after Retry-After waits");
+}
+
+async function ensureRoleStorageState(
+  browser: Browser,
+  roleKey: "titular" | "secretary" | "patient",
+  credentials: { email: string; password: string }
+): Promise<string> {
+  fs.mkdirSync(AUTH_CACHE_DIR, { recursive: true });
+  const statePath = path.join(AUTH_CACHE_DIR, `${roleKey}.json`);
+
+  if (fs.existsSync(statePath)) {
+    const stat = fs.statSync(statePath);
+    if (Date.now() - stat.mtimeMs < 5 * 60_000) {
+      return statePath;
+    }
+  }
+
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await signInThroughUi(page, credentials.email, credentials.password);
+  await ctx.storageState({ path: statePath });
+  await ctx.close();
+  return statePath;
+}
+
+test.describe("Marco 2 — CMS Editorial e Painel de Gestão Institucional", () => {
+  test("redirects 308 de /admin e /medico/conteudos* funcionam e API anônima retorna 401", async ({
+    request,
+  }) => {
+    const rAdmin = await request.get("/admin", { maxRedirects: 0 });
+    expect(rAdmin.status()).toBe(308);
+    expect(rAdmin.headers()["location"]).toContain("/painel/administracao");
+
+    const rConteudos = await request.get("/medico/conteudos", { maxRedirects: 0 });
+    expect(rConteudos.status()).toBe(308);
+    expect(rConteudos.headers()["location"]).toContain("/painel/conteudos");
+
+    const rNovo = await request.get("/medico/conteudos/novo", { maxRedirects: 0 });
+    expect(rNovo.status()).toBe(308);
+    expect(rNovo.headers()["location"]).toContain("/painel/conteudos/novo");
+
+    const apiAnon = await request.get("/api/admin/articles");
+    expect(apiAnon.status()).toBe(401);
+  });
+
+  test("Secretaria e Paciente são bloqueados em /painel/conteudos, /painel/administracao e API editorial", async ({
+    browser,
+  }) => {
+    if (!accounts?.secretary || !accounts?.patient) {
+      throw new Error("Contas fictícias de secretaria e paciente ausentes.");
+    }
+
+    for (const [roleKey, creds] of [
+      ["secretary", accounts.secretary],
+      ["patient", accounts.patient],
+    ] as const) {
+      const state = await ensureRoleStorageState(browser, roleKey, creds);
+      const ctx = await browser.newContext({ storageState: state });
+      const page = await ctx.newPage();
+
+      await page.goto("/painel/conteudos");
+      await expect(page).toHaveURL(/\/painel$/);
+
+      await page.goto("/painel/administracao");
+      await expect(page).toHaveURL(/\/painel$/);
+
+      const apiRes = await ctx.request.get("/api/admin/articles");
+      expect(apiRes.status()).toBe(403);
+
+      await ctx.close();
+    }
+  });
+
+  test("Dr. Douglas Vaz executa ciclo editorial completo (rascunho -> revisão -> publicação -> arquivamento) e navega Administração em desktop e mobile", async ({
+    browser,
+    viewport,
+  }) => {
+    if (!accounts?.titular) {
+      throw new Error("Conta fictícia do titular ausente.");
+    }
+
+    const state = await ensureRoleStorageState(browser, "titular", accounts.titular);
+    const ctx = await browser.newContext({
+      storageState: state,
+      viewport: viewport ?? { width: 1280, height: 800 },
+    });
+    const page = await ctx.newPage();
+
+    // 1) Administração institucional (sem dados clínicos, sem overflow)
+    await page.goto("/painel/administracao");
+    await expect(
+      page.getByRole("heading", { name: "Administração e governança editorial" })
+    ).toBeVisible();
+    const adminOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(adminOverflow).toBe(false);
+
+    // No mobile <= 900px, "Mais" abre a gaveta onde Administração está acessível
+    await page.setViewportSize({ width: 360, height: 780 });
+    const bottomNav = page.getByRole("navigation", { name: "Navegação rápida do painel" });
+    await expect(bottomNav.getByRole("button", { name: "Mais opções do menu" })).toBeVisible();
+
+    // Restaurar viewport original do projeto para o fluxo do editor
+    if (viewport) {
+      await page.setViewportSize(viewport);
+    } else {
+      await page.setViewportSize({ width: 1280, height: 800 });
+    }
+
+    // 2) Criar rascunho único
+    const uniqueSlug = `artigo-e2e-cms-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    await page.goto("/painel/conteudos/novo");
+
+    await page.getByLabel("Título do artigo").fill("Artigo Educativo de Validação E2E");
+    await page.getByLabel("Endereço público (slug)").fill(uniqueSlug);
+    await page.getByLabel("Categoria editorial").fill("Cuidado clínico");
+    await page.getByLabel("Tempo estimado de leitura (minutos)").fill("3");
+    await page
+      .getByLabel("Resumo introdutório")
+      .fill("Resumo estruturado criado pelo teste automatizado para validar o fluxo editorial.");
+    await page
+      .getByLabel("Texto do bloco 1")
+      .fill("Primeiro parágrafo educativo renderizado com segurança por React.");
+
+    await page.getByRole("button", { name: "Criar rascunho" }).click();
+    await page.waitForURL(/\/painel\/conteudos\/[0-9a-f-]+$/);
+
+    // Enquanto DRAFT, não pode aparecer no blog público
+    const draftPublicRes = await ctx.request.get(`/blog/${uniqueSlug}`);
+    expect(draftPublicRes.status()).toBe(404);
+
+    // 3) Enviar para revisão (DRAFT -> IN_REVIEW)
+    await page.getByRole("button", { name: "Enviar para revisão" }).click();
+    const confirmRegion = page.getByRole("region", {
+      name: "Confirmação de transição editorial",
+    });
+    await confirmRegion.getByRole("button", { name: "Enviar para revisão" }).click();
+    await expect(page.getByText('Estado atualizado para "Em revisão"')).toBeVisible();
+
+    // 4) Publicar (IN_REVIEW -> PUBLISHED) e verificar presença imediata em /blog/[slug]
+    await page.getByRole("button", { name: "Publicar no blog" }).click();
+    await confirmRegion.getByRole("button", { name: "Publicar no blog" }).click();
+    await expect(page.getByText('Estado atualizado para "Publicado"')).toBeVisible();
+
+    const publishedPublicRes = await ctx.request.get(`/blog/${uniqueSlug}`);
+    expect(publishedPublicRes.status()).toBe(200);
+
+    // 5) Arquivar (PUBLISHED -> ARCHIVED) para retirar do público sem excluir registro
+    await page.getByRole("button", { name: "Arquivar artigo" }).click();
+    await confirmRegion.getByRole("button", { name: "Arquivar artigo" }).click();
+    await expect(page.getByText('Estado atualizado para "Arquivado"')).toBeVisible();
+
+    const archivedPublicRes = await ctx.request.get(`/blog/${uniqueSlug}`);
+    expect(archivedPublicRes.status()).toBe(404);
+
+    const editorOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(editorOverflow).toBe(false);
+
+    await ctx.close();
+  });
+});

@@ -19,11 +19,18 @@ test("Dr. Douglas Vaz (DOCTOR + ADMIN) receives unified Professional Panel witho
   assert.equal(profile?.panelTitle, "Painel profissional");
   assert.equal(profile?.badgeLabel, "Médico e administrador");
 
-  // Active implemented modules only by default
+  // Active implemented modules in Marco 2 (schedule remains false until Marco 3)
   const active = modulesForRoles(roles);
   const activeIds = active.map((m) => m.id);
   assert.equal(new Set(activeIds).size, activeIds.length, "Zero duplicate module IDs");
-  assert.deepEqual(activeIds, ["overview", "account"]);
+  assert.deepEqual(activeIds, ["overview", "content", "admin", "account"]);
+
+  const activeMobile = mobileNavigationForRoles(roles);
+  assert.deepEqual(
+    activeMobile.items.map((m) => m.id),
+    ["overview", "content", "account"]
+  );
+  assert.equal(activeMobile.hasMore, true, "Admin stays in drawer behind 'Mais'");
 
   // Full catalog union (including planned modules) still produces zero duplicates
   const full = modulesForRoles(roles, { includeUnimplemented: true });

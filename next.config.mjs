@@ -46,6 +46,26 @@ const nextConfig = {
         destination: "/painel/conta",
         permanent: true,
       },
+      {
+        source: "/admin",
+        destination: "/painel/administracao",
+        permanent: true,
+      },
+      {
+        source: "/medico/conteudos",
+        destination: "/painel/conteudos",
+        permanent: true,
+      },
+      {
+        source: "/medico/conteudos/novo",
+        destination: "/painel/conteudos/novo",
+        permanent: true,
+      },
+      {
+        source: "/medico/conteudos/:id",
+        destination: "/painel/conteudos/:id",
+        permanent: true,
+      },
     ];
   },
 };

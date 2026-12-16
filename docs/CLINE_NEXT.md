@@ -24,53 +24,39 @@ Não apague o histórico útil deste arquivo: substitua apenas o registro da ses
 
 ---
 
-## Registro da sessão atual — 16/12/2026 (Marco 1: reconstrução do zero)
+## Registro da sessão atual — 16/12/2026 (Marco 2 concluído: CMS Editorial e Painel de Gestão)
 
-Após o reset intencional do código no commit `c18f021` (que manteve apenas `.clinerules/` e `docs/`), a base completa do projeto exclusivo do **Dr. Douglas Vaz** foi construída e validada do zero, sem dívida técnica legada:
-
-1. **Identidade visual oficial e Design System (`src/styles/tokens.css` + `src/app/globals.css`)**:
-   - Paleta oficial exata (`#0367A6` Azul Suave, `#023859` Azul Profundo, `#0378A6` Azul Sereno, `#049DBF` Azul Claro, `#F2F2F2` Cinza Neutro) e tipografia oficial (`DM Sans` principal + `Gantari` complementar via `next/font/google`, auto-hospedadas sem domínios externos na CSP).
-   - Zero valores hexadecimais avulsos em `src/app/globals.css` (guarda automatizada em `tests/design-tokens.test.mjs`), contraste WCAG 2.2 AA verificado por cálculo, piso absoluto de 12px (funcional ≥14px) e alvos de toque ≥44×44px.
-   - Assets originais preservados em `docs/identidade visual/` e copiados sem alteração destrutiva para `public/brand/` (`logo-completa-azul-marinho.png`, `icone-logo.png`, `nome-logo.png`) e `public/images/dr-douglas-vaz.png`.
-
-2. **Site institucional público e blog educativo estruturado**:
-   - Rotas ativas: `/`, `/sobre`, `/tratamentos`, `/tratamentos/ansiedade`, `/tratamentos/depressao`, `/tratamentos/tdah-adultos`, `/tratamentos/transtorno-bipolar`, `/consulta-online`, `/agendar` (porta de entrada sem coleta pública de dados nem reserva fictícia), `/contato`, `/privacidade` (alinhada a D1–D6, com canal do titular explicitamente em confirmação), `/blog`, `/blog/[slug]`, `/api/articles` e `/api/health`.
-   - Blocos estruturados renderizados em React sem `dangerouslySetInnerHTML`; rascunhos e slugs desconhecidos retornam `404`.
-
-3. **Banco Prisma/PostgreSQL 17, Better Auth, RBAC e segurança da conta**:
-   - Schema `prisma/schema.prisma` e migration `20261216000000_init_foundation` (13 tabelas, 4 enums e 6 constraints SQL `CHECK`) aplicados e inspecionados no PostgreSQL 17 local (`127.0.0.1:5432`).
-   - Better Auth com sessão em banco, cadastro público desativado (`disableSignUp: true`), rate limit em banco (`5/60s` em `/sign-in/email`) e bloqueio `404` dos endpoints crus (`/list-sessions`, `/revoke-*`, `/change-password`, `/sign-up/email`).
-   - CLI `scripts/provision-access.mjs` (`--role` e `--add-role`, recusando `--password` em argumento e garantindo médico único `SINGLE_DOCTOR_INVARIANT`): a conta titular do Dr. Douglas Vaz acumula `DOCTOR` e `ADMIN` na mesma identidade.
-   - Rotas próprias `/api/account/sessions/revoke-others` e `/api/account/password` com validação de `Origin` canônica, JSON estrito até 1 KiB, lock transacional por usuário, `better-auth/crypto` e auditoria mínima (`AuditEvent`).
-
-4. **Duas experiências autenticadas responsivas (`/login`, `/painel`, `/painel/conta`, redirect 308 `/conta` → `/painel/conta`)**:
-   - **Painel profissional** (`data-experience="professional"`): visão única para o Dr. Douglas Vaz (`Médico e administrador`, sem seletor de papel nem duplicação) e escopo restrito para `Secretaria`; sidebar desktop em `#023859` persistente e recolhível (`284px` ↔ `76px`, preferência pós-hidratação em `localStorage`, rótulos clipados acessíveis + `title`), topbar mobile com título da seção, gaveta acessível (`Escape`, clique no overlay, `inert`, retorno de foco) e barra inferior mobile.
-   - **Portal do paciente** (`data-experience="patient"`): casca clara, acolhedora e independente, com sidebar desktop e adaptação mobile próprias, sem expor módulos ou termos profissionais.
-   - Regra de honestidade de menu (`implemented` em `src/modules/account/panel-access.mjs`): somente os módulos já implementados (`Visão geral` e `Minha conta e segurança`) aparecem no menu neste marco; nenhum link ou tela para módulo ainda não implementado foi exposto.
-
-5. **Checks validados em 16/12/2026**:
-   - `npm test`: **19/19** passaram.
+1. **Marco 1 commitado localmente (`1ac1369`) e preview ao vivo iniciado em `http://localhost:3000`** (`IsDaemon: true`).
+2. **Domínio e APIs editoriais implementados (`src/modules/content/workflow.mjs`, `schemas.ts`, `editorial-store.ts` + `/api/admin/articles`, `/api/admin/articles/[id]`, `/api/admin/articles/[id]/transition`)**:
+   - Workflow estrito `DRAFT` → `IN_REVIEW` → `PUBLISHED` (com retorno para `DRAFT` e arquivamento reversível `ARCHIVED`).
+   - Edição de metadados e blocos permitida somente em `DRAFT`, com lock transacional por artigo (`pg_advisory_xact_lock`), concorrência otimista por `version`, validação de `Origin` canônica, rate limit em `ApiRateLimit` e auditoria mínima (`AuditEvent`) sem gravar corpo editorial no log.
+   - RBAC: `DOCTOR` e `ADMIN` possuem `content.write`; somente `DOCTOR` possui `content.publish` (publicar ou retirar/arquivar artigos publicados). `SECRETARY` e `PATIENT` são bloqueados tanto nas páginas quanto nas APIs (`403`).
+3. **Páginas autenticadas e navegação ativadas**:
+   - `/painel/conteudos` (listagem responsiva com filtros por status), `/painel/conteudos/novo` (criação de rascunho) e `/painel/conteudos/[id]` (editor acessível de blocos estruturados `PARAGRAPH | HEADING | LIST_ITEM | CALLOUT` com reordenação por botões e transições com confirmação contextual).
+   - `/painel/administracao` (`requirePermissionPage(PERMISSIONS.SETTINGS_MANAGE)`): indicadores reais por status editorial, regras de governança, alcances da conta e conteúdos recentes, **sem consultar pacientes, agenda ou dados clínicos**.
+   - `content` e `admin` ativados (`implemented: true`) em `src/modules/account/panel-access.mjs`: Dr. Douglas Vaz (`DOCTOR` + `ADMIN`) vê menu unificado com 4 módulos (`Visão geral`, `Conteúdos`, `Administração`, `Minha conta e segurança`), sem duplicação, e barra inferior mobile com `Início`, `Conteúdos`, `Conta` e botão `Mais` (mantendo `Administração` na gaveta).
+   - Redirects permanentes `308` adicionados em `next.config.mjs`: `/admin` → `/painel/administracao` e `/medico/conteudos*` → `/painel/conteudos*`.
+4. **Validação executada em 16/12/2026**:
+   - `npm test`: **22/22** passaram (incluindo `tests/editorial-workflow.test.mjs` e guarda de zero hex em `globals.css`).
    - `npm run typecheck`: saída `0`.
-   - `npm run db:validate`, `db:migrate:deploy`, `db:check`, `db:inspect:schema` (13/13 tabelas) e `db:seed:articles` (idempotente `4 inseridos / 4 ignorados na repetição`): aprovados em PostgreSQL 17 local.
-   - `npm run build:next`: compilado sem erros (20 rotas geradas).
-   - `npm run e2e:account -- --confirm E2E`: **14/14 `ready`** (`failedChecks: []`).
-   - `E2E_CONFIRM=E2E E2E_SERVER=start npm run e2e:frontend`: **14/14 passaram** (`desktop-chromium` e `mobile-chromium`, cobrindo 320px, 360px, 375px e 1280px, cores computadas, piso de 12px, alvos ≥44px, colapso da sidebar, Escape/foco nos drawers e isolamento dos 3 perfis).
+   - `npm run build:next`: compilado sem erros (27 rotas).
+   - `E2E_CONFIRM=E2E E2E_SERVER=start npm run e2e:frontend`: **20/20 specs Playwright passaram** em `desktop-chromium` e `mobile-chromium` (redirects 308, bloqueio de `SECRETARY` e `PATIENT`, ciclo completo `DRAFT → IN_REVIEW → PUBLISHED (200 em /blog/[slug]) → ARCHIVED (404 público)` e revisão visual em 1280px e 375px).
 
 ---
 
-## Próxima tarefa — Marco 2: CMS Editorial e Painel de Gestão (`/painel/conteudos*` e `/painel/administracao`)
+## Próxima tarefa — Marco 3: Agenda Operacional Interna (`5A`) e Solicitação de Horário pelo Paciente (`5B`)
 
-Implementar o fluxo editorial autenticado e a visão de gestão institucional sobre os modelos `Article` e `ArticleBlock` já criados no banco:
+Implementar os dois últimos módulos canônicos previstos no produto (`/painel/agenda` para médico/secretaria e `/painel/acompanhamento` no Portal do paciente):
 
-1. **Domínio e APIs editoriais (`src/modules/content/` + `/api/admin/articles`, `/api/admin/articles/[id]`, `/api/admin/articles/[id]/transition`)**:
-   - Validar origem canônica, sessão, RBAC (`content.write` para `DOCTOR`/`ADMIN`; `content.publish` exclusivo de `DOCTOR`; negar `SECRETARY` e `PATIENT`), JSON estrito com Zod, rate limit em `ApiRateLimit` e controle de concorrência otimista por `version`.
-   - Implementar workflow explícito `DRAFT` → `IN_REVIEW` → `PUBLISHED` (com retorno para `DRAFT` e arquivamento reversível `ARCHIVED`), permitindo edição de texto/blocos somente em `DRAFT` e gravando `AuditEvent` na mesma transação sem copiar o corpo editorial para o log.
-2. **Telas autenticadas na casca do Painel profissional**:
-   - `/painel/conteudos` (listagem com filtro por status, indicadores e acesso rápido), `/painel/conteudos/novo` (criação de rascunho estruturado) e `/painel/conteudos/[id]` (editor de blocos estruturados `PARAGRAPH | HEADING | LIST_ITEM | CALLOUT`, sem HTML arbitrário, e botões de transição conforme permissão).
-   - `/painel/administracao` (`requirePermissionPage(PERMISSIONS.SETTINGS_MANAGE)`): indicadores editoriais reais por status, artigos recentes e resumo institucional da conta, **sem dados clínicos, agenda ou pacientes**.
-3. **Ativação de navegação e redirects**:
-   - Marcar `content` e `admin` como `implemented: true` em `src/modules/account/panel-access.mjs` (confirmando que `DOCTOR` + `ADMIN` vê menu único sem duplicata, `admin` nunca entra na barra inferior mobile e `SECRETARY`/`PATIENT` continuam bloqueados no menu e nos guards server-side).
-   - Adicionar redirects permanentes (308) de `/admin` → `/painel/administracao` e `/medico/conteudos*` → `/painel/conteudos*` em `next.config.mjs`.
+1. **Migration incremental de agenda (`prisma/schema.prisma` + nova migration em `prisma/migrations/`)**:
+   - Adicionar `AppointmentService`, `AvailabilityRule`, `AvailabilityException`, `Appointment`, `AppointmentEvent` e `AppointmentRequest`, com extensão PostgreSQL `btree_gist` e as duas **exclusion constraints GiST** (bloqueio de sobreposição do médico considerando `[blockedFrom, blockedUntil)` e bloqueio de sobreposição do paciente quando `status <> 'CANCELLED'`), além dos dois índices únicos parciais de `AppointmentRequest` pendente (um por paciente, um por par médico+horário).
+   - Atualizar `scripts/inspect-schema.mjs` para verificar as novas tabelas, enums, constraints e índices GiST, e criar `scripts/seed-scheduling.mjs` (`npm run db:seed:scheduling`) idempotente para os serviços do Dr. Douglas Vaz.
+2. **Motor puro de disponibilidade e transações (`src/modules/scheduling/`)**:
+   - Calcular janelas disponíveis em `America/Sao_Paulo` e persistir timestamps em UTC (`TIMESTAMPTZ`); derivar duração, modalidade e buffers exclusivamente do catálogo do servidor.
+   - Criação com `Idempotency-Key` UUID, lock transacional por médico, reagendamento com `version` otimista, cancelamento idempotente sem exclusão física, e fila de `AppointmentRequest` do paciente (aprovação cria a consulta na mesma transação; recusa não coleta motivo nem texto livre; expiração automática quando `expiresAt <= now`).
+3. **APIs e telas responsivas**:
+   - APIs equipe (`appointment.write` — `DOCTOR` e `SECRETARY`, nunca `ADMIN` isolado): `GET /api/medico/agenda`, `POST /api/medico/appointments`, `PATCH /api/medico/appointments/[id]`, `POST /api/medico/appointments/[id]/cancel`, `POST /api/medico/availability`, `DELETE /api/medico/availability/[id]`, `GET /api/medico/appointment-requests`, `POST .../[id]/approve`, `POST .../[id]/reject`.
+   - APIs paciente (`Patient.userId` derivado exclusivamente da sessão): `POST /api/paciente/appointment-requests`, `POST .../[id]/withdraw`, `POST /api/paciente/appointments/[id]/cancel`.
+   - Telas: `/painel/agenda` (Painel profissional: médico e secretaria) e `/painel/acompanhamento` (Portal do paciente), ativando `implemented: true` para `schedule` e `patient` em `src/modules/account/panel-access.mjs` e redirects `308` (`/paciente` → `/painel/acompanhamento`, `/medico/agenda` → `/painel/agenda`).
 4. **Validação obrigatória**:
-   - Testes unitários/contrato do workflow editorial e RBAC, `npm run typecheck`, `npm run build:next` e specs Playwright desktop + mobile cobrindo criação, revisão, publicação refletida em `/blog`, retorno a rascunho (`404` público) e bloqueio de `SECRETARY` e `PATIENT`.
-   - Ao concluir o Marco 2, registrar como próxima tarefa o **Marco 3: Agenda Operacional (`5A`, GiST `btree_gist`, `/painel/agenda`) e Solicitações de Horário no Portal do Paciente (`5B`, `/painel/acompanhamento`)**.
+   - Testes unitários do motor de agenda e concorrência, `scripts/check-scheduling.mjs` (`scheduling:check`), aceites HTTP `e2e:scheduling` + `e2e:patient-booking` e specs Playwright em desktop e mobile.

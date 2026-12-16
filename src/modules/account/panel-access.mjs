@@ -50,7 +50,7 @@ export const PANEL_MODULES = Object.freeze([
     icon: "article",
     roles: [ROLES.DOCTOR, ROLES.ADMIN],
     mobilePriority: 3,
-    implemented: false,
+    implemented: true,
   },
   {
     id: "admin",
@@ -63,7 +63,7 @@ export const PANEL_MODULES = Object.freeze([
     icon: "sliders",
     roles: [ROLES.ADMIN],
     mobilePriority: null, // Never placed in mobile bottom bar
-    implemented: false,
+    implemented: true,
   },
   {
     id: "patient",
