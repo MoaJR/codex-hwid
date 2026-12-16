@@ -11,6 +11,11 @@ import {
   isSlotAvailableForBooking,
   type ComputedSlotOption,
 } from "@/modules/scheduling/availability.mjs";
+import {
+  canRecordAppointmentOutcome,
+  evaluateAppointmentOutcomeTransition,
+  type AppointmentOutcomeName,
+} from "@/modules/scheduling/outcomes.mjs";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -61,6 +66,7 @@ export interface StaffAppointmentDto {
   timezone: string;
   status: "CONFIRMED" | "CANCELLED" | "COMPLETED" | "NO_SHOW";
   version: number;
+  canRecordOutcome: boolean;
 }
 
 export interface StaffPendingRequestDto {
@@ -228,22 +234,25 @@ async function expireOverduePendingRequests(
   }
 }
 
-function mapStaffAppointment(row: {
-  id: string;
-  patientId: string;
-  serviceCode: string;
-  serviceLabel: string;
-  modality: "IN_PERSON" | "ONLINE";
-  durationMinutes: number;
-  startsAt: Date;
-  endsAt: Date;
-  blockedFrom: Date;
-  blockedUntil: Date;
-  timezone: string;
-  status: "CONFIRMED" | "CANCELLED" | "COMPLETED" | "NO_SHOW";
-  version: number;
-  patient: { user: { name: string } };
-}): StaffAppointmentDto {
+function mapStaffAppointment(
+  row: {
+    id: string;
+    patientId: string;
+    serviceCode: string;
+    serviceLabel: string;
+    modality: "IN_PERSON" | "ONLINE";
+    durationMinutes: number;
+    startsAt: Date;
+    endsAt: Date;
+    blockedFrom: Date;
+    blockedUntil: Date;
+    timezone: string;
+    status: "CONFIRMED" | "CANCELLED" | "COMPLETED" | "NO_SHOW";
+    version: number;
+    patient: { user: { name: string } };
+  },
+  now: Date = new Date()
+): StaffAppointmentDto {
   return {
     id: row.id,
     patientId: row.patientId,
@@ -259,6 +268,10 @@ function mapStaffAppointment(row: {
     timezone: row.timezone,
     status: row.status,
     version: row.version,
+    canRecordOutcome: canRecordAppointmentOutcome(
+      { status: row.status, startsAt: row.startsAt },
+      now
+    ),
   };
 }
 
@@ -276,7 +289,7 @@ export async function getStaffSchedulingWorkspace(
   const now = new Date();
   await expireOverduePendingRequests(prisma, doctor.id, now);
 
-  const windowFrom = new Date(now.getTime() - 24 * 60 * 60_000);
+  const windowFrom = new Date(now.getTime() - 7 * 24 * 60 * 60_000);
   const windowUntil = new Date(now.getTime() + 31 * 24 * 60 * 60_000);
 
   const [services, rules, exceptions, patients, appointments, pendingReqs] =
@@ -412,7 +425,7 @@ export async function getStaffSchedulingWorkspace(
         name: p.user.name,
         email: p.user.email,
       })),
-      appointments: appointments.map(mapStaffAppointment),
+      appointments: appointments.map((a) => mapStaffAppointment(a, now)),
       pendingRequests: pendingReqs.map((r) => ({
         id: r.id,
         patientName: r.patient.user.name,
@@ -991,7 +1004,7 @@ export async function cancelStaffAppointment(
   appointmentId: string
 ): Promise<
   | { ok: true; appointment: StaffAppointmentDto; alreadyCancelled: boolean }
-  | { ok: false; code: "FORBIDDEN" | "CLINIC_DOCTOR_UNAVAILABLE" | "NOT_FOUND" }
+  | { ok: false; code: "FORBIDDEN" | "CLINIC_DOCTOR_UNAVAILABLE" | "NOT_FOUND" | "CANNOT_CANCEL" }
 > {
   const prisma = getPrisma();
   const docRes = await resolveDoctorForStaff(prisma, actor);
@@ -1031,6 +1044,10 @@ export async function cancelStaffAppointment(
         appointment: mapStaffAppointment(existing),
         alreadyCancelled: true,
       };
+    }
+
+    if (existing.status !== "CONFIRMED") {
+      return { ok: false as const, code: "CANNOT_CANCEL" as const };
     }
 
     const cancelled = await tx.appointment.update({
@@ -1084,6 +1101,130 @@ export async function cancelStaffAppointment(
       ok: true as const,
       appointment: mapStaffAppointment(cancelled),
       alreadyCancelled: false,
+    };
+  });
+}
+
+/**
+ * Transitions a started/finished CONFIRMED appointment to COMPLETED or NO_SHOW
+ * with doctor advisory lock, optimistic version check, AppointmentEvent, and AuditEvent.
+ */
+export async function recordStaffAppointmentOutcome(
+  actor: VerifiedActor,
+  appointmentId: string,
+  input: { status: AppointmentOutcomeName; version: number }
+): Promise<
+  | { ok: true; appointment: StaffAppointmentDto }
+  | {
+      ok: false;
+      code:
+        | "FORBIDDEN"
+        | "CLINIC_DOCTOR_UNAVAILABLE"
+        | "NOT_FOUND"
+        | "VERSION_CONFLICT"
+        | "INVALID_STATUS_TRANSITION"
+        | "APPOINTMENT_NOT_STARTED";
+    }
+> {
+  const prisma = getPrisma();
+  const docRes = await resolveDoctorForStaff(prisma, actor);
+  if (!docRes.ok) return docRes;
+  const { doctor } = docRes;
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${doctor.id}))`;
+
+    const existing = await tx.appointment.findFirst({
+      where: { id: appointmentId, doctorId: doctor.id },
+      select: {
+        id: true,
+        startsAt: true,
+        endsAt: true,
+        status: true,
+        version: true,
+        patient: { select: { userId: true } },
+      },
+    });
+
+    if (!existing) {
+      return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    const now = new Date();
+    const transition = evaluateAppointmentOutcomeTransition(
+      actor,
+      {
+        status: existing.status,
+        version: existing.version,
+        startsAt: existing.startsAt,
+        doctorUserId: doctor.userId,
+      },
+      input.status,
+      input.version,
+      now
+    );
+
+    if (!transition.ok) {
+      if (transition.code === "FORBIDDEN") {
+        return { ok: false as const, code: "FORBIDDEN" as const };
+      }
+      if (transition.code === "VERSION_CONFLICT") {
+        return { ok: false as const, code: "VERSION_CONFLICT" as const };
+      }
+      if (transition.code === "APPOINTMENT_NOT_STARTED") {
+        return { ok: false as const, code: "APPOINTMENT_NOT_STARTED" as const };
+      }
+      return { ok: false as const, code: "INVALID_STATUS_TRANSITION" as const };
+    }
+
+    const updated = await tx.appointment.update({
+      where: { id: existing.id },
+      data: {
+        status: transition.nextStatus,
+        updatedByUserId: actor.userId,
+        version: { increment: 1 },
+        events: {
+          create: {
+            kind: transition.eventKind,
+            fromStartsAt: existing.startsAt,
+            fromEndsAt: existing.endsAt,
+            toStartsAt: existing.startsAt,
+            toEndsAt: existing.endsAt,
+            actorUserId: actor.userId,
+          },
+        },
+      },
+      select: {
+        id: true,
+        patientId: true,
+        serviceCode: true,
+        serviceLabel: true,
+        modality: true,
+        durationMinutes: true,
+        startsAt: true,
+        endsAt: true,
+        blockedFrom: true,
+        blockedUntil: true,
+        timezone: true,
+        status: true,
+        version: true,
+        patient: { select: { user: { select: { name: true } } } },
+      },
+    });
+
+    await recordAuditEvent(tx, {
+      action: transition.auditAction,
+      outcome: "ALLOWED",
+      source: "SCHEDULING_API",
+      actorUserId: actor.userId,
+      subjectUserId: existing.patient.userId,
+      resourceType: "Appointment",
+      resourceId: updated.id,
+    });
+
+    return {
+      ok: true as const,
+      appointment: mapStaffAppointment(updated, now),
     };
   });
 }
@@ -1490,7 +1631,7 @@ export async function getPatientPortalSchedulingView(
         timezone: true,
         version: true,
       },
-      orderBy: { startsAt: "asc" },
+      orderBy: { startsAt: "desc" },
       take: 100,
     }),
     prisma.appointmentRequest.findMany({
@@ -1533,7 +1674,7 @@ export async function getPatientPortalSchedulingView(
     }
   }
 
-  recentHistory.reverse();
+  upcomingAppointments.reverse();
 
   let services: ServiceCatalogDto[] = [];
   const slotsByService: Record<string, ComputedSlotOption[]> = {};

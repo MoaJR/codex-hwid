@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { PATIENT_APPOINTMENT_STATUS_META } from "@/modules/scheduling/outcomes.mjs";
 import type { PatientSchedulingViewDto } from "@/modules/scheduling/scheduling-store";
 
 function formatDateTimeSp(iso: string, timezone = "America/Sao_Paulo"): string {
@@ -469,10 +470,17 @@ export function PatientPortalWorkspace({
                     {formatDateTimeSp(appt.startsAt, appt.timezone)} • {modalityLabel(appt.modality)}
                   </span>
                 </div>
-                <span className={`status-badge ${appt.status === "CANCELLED" ? "status-danger" : "status-info"}`}>
-                  <span className="status-badge-dot" aria-hidden="true" />
-                  {appt.status === "CANCELLED" ? "Cancelado" : "Realizado"}
-                </span>
+                {(() => {
+                  const meta =
+                    PATIENT_APPOINTMENT_STATUS_META[appt.status] ??
+                    PATIENT_APPOINTMENT_STATUS_META.CONFIRMED;
+                  return (
+                    <span className={`status-badge ${meta.badgeClass}`}>
+                      <span className="status-badge-dot" aria-hidden="true" />
+                      {meta.label}
+                    </span>
+                  );
+                })()}
               </div>
             ))}
           </div>

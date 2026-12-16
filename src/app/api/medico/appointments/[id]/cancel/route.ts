@@ -67,6 +67,15 @@ export async function POST(
           { status: 404 }
         );
       }
+      if (res.code === "CANNOT_CANCEL") {
+        return NextResponse.json(
+          {
+            error: "CANNOT_CANCEL",
+            message: "Consultas já concluídas ou registradas como não compareceu não podem ser canceladas.",
+          },
+          { status: 409 }
+        );
+      }
       return NextResponse.json(
         { error: "CLINIC_UNAVAILABLE", message: "Médico titular indisponível." },
         { status: 503 }

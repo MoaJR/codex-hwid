@@ -61,6 +61,14 @@ const EXPECTED_PARTIAL_INDEXES = [
   "AppointmentRequest_one_pending_per_doctor_slot_idx",
 ];
 
+const EXPECTED_APPOINTMENT_EVENT_KINDS = [
+  "CREATED",
+  "RESCHEDULED",
+  "CANCELLED",
+  "COMPLETED",
+  "NO_SHOW",
+];
+
 async function main() {
   if (process.env.VERCEL_ENV !== "production") {
     assertLocalDatabaseUrl();
@@ -84,6 +92,18 @@ async function main() {
     `;
     const enumSet = new Set(enums.map((e) => e.typname));
     const missingEnums = EXPECTED_ENUMS.filter((e) => !enumSet.has(e));
+
+    const eventKindRows = await prisma.$queryRaw`
+      SELECT e.enumlabel
+      FROM pg_enum e
+      JOIN pg_type t ON t.oid = e.enumtypid
+      JOIN pg_namespace n ON n.oid = t.typnamespace
+      WHERE n.nspname = 'public' AND t.typname = 'AppointmentEventKind'
+    `;
+    const eventKindSet = new Set(eventKindRows.map((r) => r.enumlabel));
+    const missingAppointmentEventKinds = EXPECTED_APPOINTMENT_EVENT_KINDS.filter(
+      (v) => !eventKindSet.has(v)
+    );
 
     const checks = await prisma.$queryRaw`
       SELECT conname
@@ -114,6 +134,7 @@ async function main() {
     const ok =
       missingTables.length === 0 &&
       missingEnums.length === 0 &&
+      missingAppointmentEventKinds.length === 0 &&
       missingChecks.length === 0 &&
       missingExclusions.length === 0 &&
       missingPartialIndexes.length === 0;
@@ -126,6 +147,7 @@ async function main() {
           presentTables: EXPECTED_TABLES.length - missingTables.length,
           missingTables,
           missingEnums,
+          missingAppointmentEventKinds,
           missingChecks,
           missingExclusions,
           missingPartialIndexes,

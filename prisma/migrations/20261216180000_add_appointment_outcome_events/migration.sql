@@ -1,0 +1,3 @@
+-- AlterEnum
+ALTER TYPE "AppointmentEventKind" ADD VALUE IF NOT EXISTS 'COMPLETED';
+ALTER TYPE "AppointmentEventKind" ADD VALUE IF NOT EXISTS 'NO_SHOW';

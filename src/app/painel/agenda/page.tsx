@@ -38,7 +38,7 @@ export default async function PainelAgendaPage() {
       <DashboardPageHeader
         eyebrow="Atendimento"
         title="Agenda clínica e solicitações"
-        description={`Gestão operacional da agenda de ${res.workspace.doctorDisplayName}: fila de solicitações do portal, agendamento interno, reagendamentos e regras de disponibilidade.`}
+        description={`Gestão operacional da agenda de ${res.workspace.doctorDisplayName}: fila de solicitações do portal, agendamento interno, reagendamentos, desfechos de atendimento e regras de disponibilidade.`}
       />
 
       <StaffAgendaWorkspace

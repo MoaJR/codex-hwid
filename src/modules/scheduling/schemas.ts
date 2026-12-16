@@ -79,3 +79,10 @@ export const CreatePatientAppointmentRequestSchema = z
     startsAt: IsoUtcTimestamp,
   })
   .strict();
+
+export const RecordAppointmentOutcomeSchema = z
+  .object({
+    status: z.enum(["COMPLETED", "NO_SHOW"]),
+    version: z.number().int().min(1),
+  })
+  .strict();

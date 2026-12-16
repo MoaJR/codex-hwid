@@ -24,32 +24,27 @@ Não apague o histórico útil deste arquivo: substitua apenas o registro da ses
 
 ---
 
-## Registro da sessão atual — 16/12/2026 (Marco 5 concluído: Ativação Inicial Web sem Terminal, Cadastro Web de Equipe/Pacientes, Filtros da Agenda e Acessibilidade Playwright)
+## Registro da sessão atual — 16/12/2026 (Marco 6 implementado: Desfecho Operacional de Consultas `COMPLETED` / `NO_SHOW`, Proteção contra Cancelamento Pós-Desfecho e Histórico do Paciente)
 
-1. **Entregas consolidadas (Marcos 1 a 5)**:
-   - **Marco 1 (`1ac1369`)**: fundação, tokens oficiais sem hex avulsos em `globals.css`, fontes `DM Sans` e `Gantari`, site público, blog, Better Auth, RBAC e shells responsivas (`Painel profissional` e `Portal do paciente`).
-   - **Marco 2 (`490e189`)**: CMS editorial com revisão clínica (`/painel/conteudos*`) e painel institucional (`/painel/administracao`).
-   - **Marco 3 (`1403365`)**: agenda operacional interna 5A (`btree_gist` + exclusion constraints GiST) e solicitações do paciente 5B (`/painel/agenda` e `/painel/acompanhamento`).
-   - **Marco 4 (`911472d` + `32b0c20`)**: `privacy:check`, `retention:apply`, `local:bootstrap`, ensaio D5 e reconciliação única do schema legado na Vercel (`state: "success"` em `https://drdouglasvaz.vercel.app`).
-   - **Marco 5 (nesta sessão)**:
-     - `/primeiro-acesso` + `POST /api/setup/owner` (`src/modules/account/provisioning.ts` e `src/modules/account/setup-secret.mjs`): ativação inicial única sem terminal para criar a conta unificada do Dr. Douglas Vaz (`DOCTOR` + `ADMIN`, sugerindo `admin@drdouglasvaz.com.br` com senha forte escolhida pelo titular ≥ 12 caracteres), autorizada em tempo constante pela chave privada do servidor (`INITIAL_SETUP_TOKEN` ou `BETTER_AUTH_SECRET`), semeando automaticamente os 4 serviços clínicos e travando permanentemente (`409`) após o primeiro uso.
-     - `GET/POST /api/admin/staff` + `SecretaryAccessPanel` em `/painel/administracao`: cadastro e listagem web de contas `SECRETARY` sob `settings.manage`, preservando isolamento total de dados de pacientes e agenda.
-     - `POST /api/medico/patients` + melhorias em `StaffAgendaWorkspace` (`/painel/agenda`): cadastro web mínimo de contas `PATIENT` por `DOCTOR`/`SECRETARY` (`appointment.write`) e filtros operacionais de consultas por situação, modalidade e busca textual.
-     - `tests/web-provisioning.test.mjs` e `tests/e2e/a11y-structure.spec.ts`: testes unitários de segurança/constância de tempo e auditoria Playwright de acessibilidade estrutural WCAG 2.2 AA em 11 rotas públicas e todas as rotas autenticadas em múltiplos viewports (`320px` a `1280px`).
+1. **Entregas consolidadas (Marcos 1 a 6)**:
+   - **Marcos 1 a 5 (`1ac1369`, `490e189`, `1403365`, `911472d`, `32b0c20`, `2109f9e`)**: fundação com tokens oficiais, `DM Sans` + `Gantari`, site público/blog, Better Auth/RBAC, shells responsivas (`Painel profissional` e `Portal do paciente`), CMS editorial, agenda 5A/5B com GiST, governança LGPD (`privacy:check`, `retention:apply`, `local:bootstrap`), ativação inicial web (`/primeiro-acesso`) e cadastro web de secretaria/pacientes.
+   - **Marco 6 (nesta sessão)**:
+     - Migration aditiva `prisma/migrations/20261216180000_add_appointment_outcome_events/migration.sql` + `prisma/schema.prisma`: adiciona `COMPLETED` e `NO_SHOW` ao enum `AppointmentEventKind` sem alterar migrations anteriores ou constraints GiST (`status <> 'CANCELLED'`). `scripts/inspect-schema.mjs` agora confere também os 5 valores de `AppointmentEventKind` e `scripts/check-scheduling.mjs` reporta `appointmentsCompleted` e `appointmentsNoShow`.
+     - Domínio puro `src/modules/scheduling/outcomes.mjs` (+ `.d.mts`) e `RecordAppointmentOutcomeSchema` (`src/modules/scheduling/schemas.ts`): política pura `evaluateAppointmentOutcomeTransition` (exige `DOCTOR` ou `SECRETARY`, `status === CONFIRMED`, `startsAt <= now`, `version` otimista e alvo `COMPLETED` | `NO_SHOW`), `canRecordAppointmentOutcome`, `summarizeAppointmentStatuses`, `filterStaffAppointments` e mapas de rótulo/badge para equipe e paciente.
+     - Store transacional e APIs: `recordStaffAppointmentOutcome` em `src/modules/scheduling/scheduling-store.ts` com `pg_advisory_xact_lock`, `AppointmentEvent` e `AuditEvent` atômicos, mais `POST /api/medico/appointments/[id]/outcome` (`src/app/api/medico/appointments/[id]/outcome/route.ts`). `cancelStaffAppointment` e `POST /api/medico/appointments/[id]/cancel` passam a bloquear (`409 CANNOT_CANCEL`) cancelamento de consultas já finalizadas em `COMPLETED` ou `NO_SHOW`.
+     - Interface e correções pontuais: `getStaffSchedulingWorkspace` amplia janela passada para `-7` dias e envia `canRecordOutcome` determinístico; `StaffAgendaWorkspace` (`src/components/scheduling/staff-agenda-workspace.tsx`) adiciona filtro pelos 4 estados (`Confirmadas`, `Concluídas`, `Não compareceu`, `Canceladas`), badges específicos e confirmação inline para `Marcar concluída` / `Não compareceu`; `PatientPortalWorkspace` (`src/components/scheduling/patient-portal-workspace.tsx`) exibe todos os estados no histórico recente; corrigidos os banners `alert-banner` sem estilo CSS para `context-notice` em `src/components/admin/secretary-access-panel.tsx` e `src/components/auth/initial-setup-form.tsx`.
+     - Testes adicionados/atualizados: `tests/scheduling-outcome.test.mjs`, `scripts/e2e-scheduling.mjs` e `tests/e2e/scheduling-and-portal.spec.ts`.
 
-2. **Checks validados em 16/12/2026**:
-   - `npm test`: **31/31** testes unitários aprovados.
-   - `npm run typecheck`: saída `0`.
-   - `npm run build:next`: compilado sem erros (47 rotas).
-   - Playwright `tests/e2e/a11y-structure.spec.ts`: aprovado em `desktop-chromium` e `mobile-chromium`.
-   - `npm run scheduling:check` e `npm run privacy:check`: ambos `ready`.
+2. **Checks executados e limitações observadas em 16/12/2026**:
+   - **Aprovados nesta VM:** **27/27** testes unitários puros executados com `node --test` nas 8 suítes sem dependência de `@prisma/client` (`tests/design-tokens.test.mjs`, `tests/editorial-workflow.test.mjs`, `tests/panel-access.test.mjs`, `tests/publication.test.mjs`, `tests/role-matrix.test.mjs`, `tests/scheduling-engine.test.mjs`, `tests/scheduling-outcome.test.mjs`, `tests/web-provisioning.test.mjs`) e `node --check` em todos os arquivos `.mjs` alterados/criados.
+   - **Não executados por restrição de ambiente (VM sem `node_modules`, sem acesso DNS a `registry.npmjs.org` (`EAI_AGAIN`) e sem imagem Docker local do PostgreSQL 17):** `tests/privacy-and-retention.test.mjs` e `tests/security-contracts.test.mjs` (dependem de `@prisma/client`), `npm run typecheck`, `npm run build:next`, `npm run db:migrate:deploy`, `npm run db:inspect:schema`, `npm run scheduling:check`, `npm run e2e:scheduling` e suíte Playwright `npm run e2e:frontend`.
 
 ---
 
-## Próxima tarefa — Transições Operacionais de Desfecho da Consulta (`COMPLETED` / `NO_SHOW`) e Dados Institucionais Confirmados
+## Próxima tarefa — Validação Completa do Marco 6 em Ambiente Local/CI e Dados Institucionais Confirmados
 
-1. **Desfecho operacional de consultas realizadas na agenda (`COMPLETED` e `NO_SHOW`)**:
-   - Os enums `AppointmentStatus` (`CONFIRMED`, `CANCELLED`, `COMPLETED`, `NO_SHOW`) já existem no schema limpo, mas a interface `/painel/agenda` hoje expõe apenas reagendamento e cancelamento.
-   - Adicionar transição auditada (`POST /api/medico/appointments/[id]/complete` ou `PATCH` de status com controle otimista `version` + `AppointmentEvent` + `AuditEvent`) para que `DOCTOR` e `SECRETARY` possam marcar consultas já iniciadas/encerradas como **Concluída (`COMPLETED`)** ou **Não compareceu (`NO_SHOW`)**, refletindo esses estados nos filtros de `/painel/agenda` e no histórico de `/painel/acompanhamento`.
+1. **Validação completa com dependências e PostgreSQL 17 local (bloqueada na VM offline anterior)**:
+   - Instalar dependências e aplicar a migration aditiva `20261216180000_add_appointment_outcome_events`: `npm ci`, `npm run db:generate`, `npm run db:migrate:deploy`, `npm run db:inspect:schema`.
+   - Executar todos os checks estáticos, de banco, HTTP e navegador (desktop e mobile): `npm test`, `npm run typecheck`, `npm run build:next`, `npm run scheduling:check`, `npm run privacy:check`, `npm run e2e:scheduling` e `npm run e2e:frontend` (incluindo inspeção visual em desktop `1280px` e mobile `320px`/`375px` de `/painel/agenda` e `/painel/acompanhamento` com registros `COMPLETED` e `NO_SHOW`).
 2. **Dados institucionais pendentes de confirmação pelo Dr. Douglas Vaz (nunca inventar)**:
    - Canal oficial LGPD do titular (D1) em `/privacidade`; canais de contato/endereço em `/contato`; CRM/RQE e minibiografia em `/sobre`; aprovação formal de D7 (retenção de 5 anos para `AppointmentRequest` decididas/expiradas).

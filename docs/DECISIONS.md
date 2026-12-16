@@ -196,3 +196,16 @@ Esta decisão atualiza a apresentação e a organização de navegação; não a
 3. **Menu estritamente fiel ao código implementado:** `PANEL_MODULES` em `src/modules/account/panel-access.mjs` mantém o catálogo canônico, mas filtra por `implemented: true` por padrão. No Marco 1 apenas `Visão geral` (`/painel`) e `Minha conta e segurança` (`/painel/conta`) são exibidos; `Conteúdos`/`Administração` (Marco 2) e `Agenda`/`Meus atendimentos` (Marco 3) só entram no menu quando suas rotas, APIs e testes estiverem concluídos.
 
 **Consequências.** A CSP permanece 100% `'self'` (sem chamadas a servidores externos de fontes), não há links quebrados ou telas simuladas no painel, e a evolução dos Marcos 2 e 3 ocorrerá por migrations incrementais sobre a baseline limpa `20261216000000_init_foundation` (13 tabelas).
+
+---
+
+## 2026-12-16 — Desfecho operacional de consultas (`COMPLETED` / `NO_SHOW`) com preservação histórica e controle otimista
+
+**Contexto.** Os estados `COMPLETED` e `NO_SHOW` já existiam em `AppointmentStatus`, mas `/painel/agenda` expunha apenas reagendamento e cancelamento, `AppointmentEventKind` não contemplava eventos de desfecho e `cancelStaffAppointment` não bloqueava cancelamento após finalização.
+
+**Escolha.**
+1. **Endpoint e regra pura dedicados:** criada `POST /api/medico/appointments/[id]/outcome` (`{ status: "COMPLETED" | "NO_SHOW", version }`) apoiada na máquina de estados pura `evaluateAppointmentOutcomeTransition` (`src/modules/scheduling/outcomes.mjs`). Somente `DOCTOR` (própria agenda) e `SECRETARY` (operação clínica única) via `APPOINTMENT_WRITE` podem registrar desfecho; `ADMIN` isolado e `PATIENT` recebem `403`.
+2. **Invariantes temporais e transacionais:** exige consulta `CONFIRMED`, `startsAt <= now`, concorrência otimista por `version`, lock transacional `pg_advisory_xact_lock` por médico, registro de `AppointmentEvent` (`COMPLETED` / `NO_SHOW` via migration aditiva `20261216180000_add_appointment_outcome_events`) e `AuditEvent` (`APPOINTMENT_COMPLETED` / `APPOINTMENT_NO_SHOW`) na mesma transação.
+3. **Imutabilidade de desfechos:** consultas marcadas como `COMPLETED` ou `NO_SHOW` tornam-se estados terminais (não podem ser reagendadas nem canceladas por `cancelStaffAppointment`, que passa a retornar `409 CANNOT_CANCEL`), mantendo as exclusion constraints GiST (`status <> 'CANCELLED'`) intactas sem liberar retroativamente horários históricos.
+
+**Consequências.** A migration `20261216180000_add_appointment_outcome_events` é estritamente aditiva (`ALTER TYPE ... ADD VALUE IF NOT EXISTS`) e não altera as migrations anteriores já aplicadas; a janela operacional da agenda amplia o recorte passado para 7 dias atrás para viabilizar o fechamento de consultas recentes; `/painel/acompanhamento` passa a distinguir `Concluído`, `Não compareceu`, `Cancelado` e `Confirmado` no histórico recente do paciente.

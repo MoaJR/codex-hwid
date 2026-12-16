@@ -1,12 +1,19 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   formatMinutesLabel,
   localDateTimeToUtc,
   WEEKDAY_LABELS_PT,
 } from "@/modules/scheduling/availability.mjs";
+import {
+  filterStaffAppointments,
+  STAFF_APPOINTMENT_STATUS_META,
+  summarizeAppointmentStatuses,
+  type AppointmentOutcomeName,
+  type AppointmentStatusName,
+} from "@/modules/scheduling/outcomes.mjs";
 import type { StaffSchedulingWorkspaceDto } from "@/modules/scheduling/scheduling-store";
 
 function formatDateTimeSp(iso: string, timezone = "America/Sao_Paulo"): string {
@@ -52,6 +59,15 @@ export function StaffAgendaWorkspace({
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [clientNowMs, setClientNowMs] = useState<number | null>(null);
+
+  useEffect(() => {
+    setClientNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setClientNowMs(Date.now());
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Create appointment form state
   const [selectedPatientId, setSelectedPatientId] = useState(ws.patients[0]?.id ?? "");
@@ -59,10 +75,14 @@ export function StaffAgendaWorkspace({
   const availableSlotsForCreate = ws.slotsByService[selectedServiceCode] ?? [];
   const [selectedSlotIso, setSelectedSlotIso] = useState("");
 
-  // Reschedule & cancel inline confirmation state
+  // Reschedule, cancel & outcome inline confirmation state
   const [reschedulingId, setReschedulingId] = useState<string | null>(null);
   const [rescheduleSlotIso, setRescheduleSlotIso] = useState("");
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [confirmOutcome, setConfirmOutcome] = useState<{
+    appointmentId: string;
+    status: AppointmentOutcomeName;
+  } | null>(null);
 
   // Request decision confirmation state
   const [confirmRejectReqId, setConfirmRejectReqId] = useState<string | null>(null);
@@ -85,7 +105,7 @@ export function StaffAgendaWorkspace({
   const [newPatientPassword, setNewPatientPassword] = useState("");
 
   // Appointment list filter state
-  const [filterStatus, setFilterStatus] = useState<"ALL" | "ACTIVE" | "CANCELLED">("ALL");
+  const [filterStatus, setFilterStatus] = useState<"ALL" | AppointmentStatusName>("ALL");
   const [filterModality, setFilterModality] = useState<"ALL" | "IN_PERSON" | "ONLINE">("ALL");
   const [filterQuery, setFilterQuery] = useState("");
 
@@ -215,6 +235,47 @@ export function StaffAgendaWorkspace({
       router.refresh();
     } catch {
       setFeedbackError("Falha de conexão ao cancelar a consulta.");
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleRecordOutcome(
+    appointmentId: string,
+    status: AppointmentOutcomeName,
+    version: number
+  ) {
+    if (busyKey) return;
+    clearFeedback();
+    setBusyKey(`outcome-${status}-${appointmentId}`);
+
+    try {
+      const response = await fetch(`/api/medico/appointments/${appointmentId}/outcome`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status, version }),
+      });
+
+      const data = (await response.json().catch(() => null)) as
+        | { ok?: boolean; message?: string }
+        | null;
+
+      if (!response.ok || !data?.ok) {
+        setFeedbackError(
+          data?.message ?? "Não foi possível registrar o desfecho da consulta."
+        );
+        return;
+      }
+
+      setConfirmOutcome(null);
+      setFeedbackSuccess(
+        status === "COMPLETED"
+          ? "Consulta registrada como concluída com trilha de auditoria."
+          : "Não comparecimento registrado no histórico da consulta."
+      );
+      router.refresh();
+    } catch {
+      setFeedbackError("Falha de conexão ao registrar o desfecho da consulta.");
     } finally {
       setBusyKey(null);
     }
@@ -433,25 +494,11 @@ export function StaffAgendaWorkspace({
     }
   }
 
-  const confirmedAppointments = ws.appointments.filter((a) => a.status !== "CANCELLED");
-  const normalizedFilterQuery = filterQuery
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-
-  const filteredAppointments = ws.appointments.filter((appt) => {
-    if (filterStatus === "ACTIVE" && appt.status === "CANCELLED") return false;
-    if (filterStatus === "CANCELLED" && appt.status !== "CANCELLED") return false;
-    if (filterModality !== "ALL" && appt.modality !== filterModality) return false;
-    if (normalizedFilterQuery) {
-      const haystack = `${appt.patientName} ${appt.serviceLabel}`
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "");
-      if (!haystack.includes(normalizedFilterQuery)) return false;
-    }
-    return true;
+  const statusCounts = summarizeAppointmentStatuses(ws.appointments);
+  const filteredAppointments = filterStaffAppointments(ws.appointments, {
+    status: filterStatus,
+    modality: filterModality,
+    query: filterQuery,
   });
 
   return (
@@ -775,10 +822,14 @@ export function StaffAgendaWorkspace({
 
       {/* 3. Consultas da janela operacional */}
       <section className="panel" aria-labelledby="titulo-consultas-janela" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
           <h2 id="titulo-consultas-janela" style={{ fontSize: "var(--text-lg)" }}>
-            Consultas na janela de 31 dias ({confirmedAppointments.length} ativa(s))
+            Consultas na janela operacional ({statusCounts.CONFIRMED} confirmada(s))
           </h2>
+          <p className="muted">
+            Últimos 7 dias e próximos 31 dias • {statusCounts.COMPLETED} concluída(s) •{" "}
+            {statusCounts.NO_SHOW} não compareceu • {statusCounts.CANCELLED} cancelada(s)
+          </p>
         </div>
 
         {ws.appointments.length > 0 && (
@@ -806,15 +857,15 @@ export function StaffAgendaWorkspace({
                   id="filtro-consulta-status"
                   value={filterStatus}
                   onChange={(e) =>
-                    setFilterStatus(e.target.value as "ALL" | "ACTIVE" | "CANCELLED")
+                    setFilterStatus(e.target.value as "ALL" | AppointmentStatusName)
                   }
                   className="field-select"
                 >
-                  <option value="ALL">Todas ({ws.appointments.length})</option>
-                  <option value="ACTIVE">Ativas ({confirmedAppointments.length})</option>
-                  <option value="CANCELLED">
-                    Canceladas ({ws.appointments.length - confirmedAppointments.length})
-                  </option>
+                  <option value="ALL">Todas ({statusCounts.total})</option>
+                  <option value="CONFIRMED">Confirmadas ({statusCounts.CONFIRMED})</option>
+                  <option value="COMPLETED">Concluídas ({statusCounts.COMPLETED})</option>
+                  <option value="NO_SHOW">Não compareceu ({statusCounts.NO_SHOW})</option>
+                  <option value="CANCELLED">Canceladas ({statusCounts.CANCELLED})</option>
                 </select>
               </div>
 
@@ -849,16 +900,27 @@ export function StaffAgendaWorkspace({
           <div className="editorial-list">
             {filteredAppointments.map((appt) => {
               const reschedOptions = ws.slotsByService[appt.serviceCode] ?? [];
-              const isCancelled = appt.status === "CANCELLED";
+              const isConfirmed = appt.status === "CONFIRMED";
+              const statusMeta =
+                STAFF_APPOINTMENT_STATUS_META[appt.status] ??
+                STAFF_APPOINTMENT_STATUS_META.CONFIRMED;
+              const outcomeReady =
+                isConfirmed &&
+                (appt.canRecordOutcome ||
+                  (clientNowMs !== null && Date.parse(appt.startsAt) <= clientNowMs));
+              const hasActiveInlineAction =
+                reschedulingId === appt.id ||
+                confirmCancelId === appt.id ||
+                confirmOutcome?.appointmentId === appt.id;
 
               return (
                 <article key={appt.id} className="editorial-row" style={{ flexDirection: "column", alignItems: "stretch" }}>
                   <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
                     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
                       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-2)" }}>
-                        <span className={`status-badge ${isCancelled ? "status-danger" : "status-success"}`}>
+                        <span className={`status-badge ${statusMeta.badgeClass}`}>
                           <span className="status-badge-dot" aria-hidden="true" />
-                          {isCancelled ? "Cancelada" : "Confirmada"}
+                          {statusMeta.label}
                         </span>
                         <span className="eyebrow">{modalityLabel(appt.modality)}</span>
                       </div>
@@ -870,14 +932,49 @@ export function StaffAgendaWorkspace({
                       </span>
                     </div>
 
-                    {!isCancelled && reschedulingId !== appt.id && confirmCancelId !== appt.id && (
+                    {isConfirmed && !hasActiveInlineAction && (
                       <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
+                        {outcomeReady && (
+                          <>
+                            <button
+                              type="button"
+                              className="button"
+                              disabled={Boolean(busyKey)}
+                              onClick={() => {
+                                setReschedulingId(null);
+                                setConfirmCancelId(null);
+                                setConfirmOutcome({
+                                  appointmentId: appt.id,
+                                  status: "COMPLETED",
+                                });
+                              }}
+                            >
+                              Marcar concluída
+                            </button>
+                            <button
+                              type="button"
+                              className="button button-secondary"
+                              disabled={Boolean(busyKey)}
+                              onClick={() => {
+                                setReschedulingId(null);
+                                setConfirmCancelId(null);
+                                setConfirmOutcome({
+                                  appointmentId: appt.id,
+                                  status: "NO_SHOW",
+                                });
+                              }}
+                            >
+                              Não compareceu
+                            </button>
+                          </>
+                        )}
                         <button
                           type="button"
                           className="button button-secondary"
                           disabled={Boolean(busyKey) || reschedOptions.length === 0}
                           onClick={() => {
                             setConfirmCancelId(null);
+                            setConfirmOutcome(null);
                             setReschedulingId(appt.id);
                             setRescheduleSlotIso(reschedOptions[0]?.startsAt ?? "");
                           }}
@@ -890,6 +987,7 @@ export function StaffAgendaWorkspace({
                           disabled={Boolean(busyKey)}
                           onClick={() => {
                             setReschedulingId(null);
+                            setConfirmOutcome(null);
                             setConfirmCancelId(appt.id);
                           }}
                         >
@@ -898,6 +996,59 @@ export function StaffAgendaWorkspace({
                       </div>
                     )}
                   </div>
+
+                  {confirmOutcome?.appointmentId === appt.id && (
+                    <div
+                      className="soft-panel"
+                      role="region"
+                      aria-label="Confirmação de desfecho da consulta"
+                      style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "var(--space-3)" }}
+                    >
+                      <strong style={{ color: "var(--brand-deep)" }}>
+                        {confirmOutcome.status === "COMPLETED"
+                          ? "Confirmar consulta como concluída?"
+                          : "Registrar não comparecimento do paciente?"}
+                      </strong>
+                      <p className="muted">
+                        {confirmOutcome.status === "COMPLETED"
+                          ? "O atendimento será marcado como concluído no histórico da agenda e do Portal do paciente, preservando a trilha de auditoria."
+                          : "A consulta será registrada como não compareceu no histórico operacional, mantendo o registro preservado para auditoria."}
+                      </p>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
+                        <button
+                          type="button"
+                          className={
+                            confirmOutcome.status === "COMPLETED"
+                              ? "button"
+                              : "button button-danger"
+                          }
+                          disabled={Boolean(busyKey)}
+                          aria-busy={
+                            busyKey === `outcome-${confirmOutcome.status}-${appt.id}`
+                          }
+                          onClick={() =>
+                            handleRecordOutcome(
+                              appt.id,
+                              confirmOutcome.status,
+                              appt.version
+                            )
+                          }
+                        >
+                          {confirmOutcome.status === "COMPLETED"
+                            ? "Confirmar conclusão"
+                            : "Confirmar não comparecimento"}
+                        </button>
+                        <button
+                          type="button"
+                          className="button button-secondary"
+                          disabled={Boolean(busyKey)}
+                          onClick={() => setConfirmOutcome(null)}
+                        >
+                          Voltar
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {reschedulingId === appt.id && (
                     <div className="soft-panel" style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>

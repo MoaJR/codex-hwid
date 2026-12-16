@@ -118,14 +118,14 @@ export function SecretaryAccessPanel({
       </div>
 
       {errorMsg && (
-        <div className="alert-banner alert-banner-error" role="alert">
-          {errorMsg}
+        <div className="context-notice context-notice-danger" role="alert">
+          <p className="form-error">{errorMsg}</p>
         </div>
       )}
 
       {successMsg && (
-        <div className="alert-banner alert-banner-success" role="status" aria-live="polite">
-          {successMsg}
+        <div className="context-notice context-notice-success" role="status" aria-live="polite">
+          <p style={{ fontWeight: 600 }}>{successMsg}</p>
         </div>
       )}
 

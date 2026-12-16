@@ -73,6 +73,15 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
 
     const anonAgenda = await request.get("/api/medico/agenda");
     expect(anonAgenda.status()).toBe(401);
+
+    const anonOutcome = await request.post(
+      "/api/medico/appointments/00000000-0000-4000-8000-000000000001/outcome",
+      {
+        headers: { Origin: "http://localhost:3000" },
+        data: { status: "COMPLETED", version: 1 },
+      }
+    );
+    expect(anonOutcome.status()).toBe(401);
   });
 
   test("isolamento cruzado: Paciente é bloqueado em /painel/agenda e Equipe é bloqueada em /painel/acompanhamento", async ({
@@ -87,6 +96,15 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
     const patPage = await patCtx.newPage();
     await patPage.goto("/painel/agenda");
     await expect(patPage).toHaveURL(/\/painel$/);
+
+    const patOutcomeRes = await patCtx.request.post(
+      "/api/medico/appointments/00000000-0000-4000-8000-000000000001/outcome",
+      {
+        headers: { Origin: "http://localhost:3000" },
+        data: { status: "COMPLETED", version: 1 },
+      }
+    );
+    expect(patOutcomeRes.status()).toBe(403);
     await patCtx.close();
 
     const docState = await ensureRoleStorageState(browser, "titular", accounts.titular);
@@ -174,6 +192,13 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
       await expect(
         docPage.getByText("Solicitação aprovada e consulta confirmada na agenda.")
       ).toBeVisible();
+
+      // Conferir filtros operacionais incluindo Concluídas e Não compareceu
+      const statusFilter = docPage.getByLabel("Situação");
+      await expect(statusFilter.locator('option[value="CONFIRMED"]')).toHaveCount(1);
+      await expect(statusFilter.locator('option[value="COMPLETED"]')).toHaveCount(1);
+      await expect(statusFilter.locator('option[value="NO_SHOW"]')).toHaveCount(1);
+      await expect(statusFilter.locator('option[value="CANCELLED"]')).toHaveCount(1);
 
       // 4) Paciente recarrega /painel/acompanhamento, vê atendimento confirmado e cancela
       await patPage.reload();

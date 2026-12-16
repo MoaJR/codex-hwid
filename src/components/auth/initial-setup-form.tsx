@@ -70,9 +70,11 @@ export function InitialSetupForm({
   if (completed) {
     return (
       <div className="form-stack" role="status" aria-live="polite">
-        <div className="alert-banner alert-banner-success">
-          Conta titular única (Médico e Administrador) ativada com sucesso e catálogo inicial de 4
-          serviços clínicos preparado. Esta página foi bloqueada permanentemente.
+        <div className="context-notice context-notice-success">
+          <p style={{ fontWeight: 600 }}>
+            Conta titular única (Médico e Administrador) ativada com sucesso e catálogo inicial de 4
+            serviços clínicos preparado. Esta página foi bloqueada permanentemente.
+          </p>
         </div>
         <Link href="/login" className="button" style={{ width: "100%", textAlign: "center" }}>
           Ir para o login e acessar o Painel profissional
@@ -84,8 +86,8 @@ export function InitialSetupForm({
   return (
     <form className="form-stack" onSubmit={handleSubmit} noValidate>
       {errorMsg && (
-        <div className="alert-banner alert-banner-error" role="alert">
-          {errorMsg}
+        <div className="context-notice context-notice-danger" role="alert">
+          <p className="form-error">{errorMsg}</p>
         </div>
       )}
 

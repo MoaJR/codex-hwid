@@ -60,6 +60,8 @@ async function main() {
     createConflictRejected: false,
     rescheduled: false,
     staleRescheduleRejected: false,
+    secretaryFutureOutcomeRejected: false,
+    patientOutcomeDenied: false,
     cancelled: false,
     cancelIsIdempotent: false,
     slotReleasedAfterCancel: false,
@@ -84,6 +86,18 @@ async function main() {
       retryOn429: true,
     });
     checks.doctorLogin = docLogin.status === 200;
+
+    await patClient.request("/api/auth/sign-in/email", {
+      method: "POST",
+      body: { email: accounts.patient.email, password: accounts.patient.password },
+      retryOn429: true,
+    });
+
+    await secClient.request("/api/auth/sign-in/email", {
+      method: "POST",
+      body: { email: accounts.secretary.email, password: accounts.secretary.password },
+      retryOn429: true,
+    });
 
     const ws1Res = await docClient.request("/api/medico/agenda", { method: "GET" });
     const ws1Json = await ws1Res.json().catch(() => null);
@@ -200,6 +214,29 @@ async function main() {
       );
       checks.staleRescheduleRejected = staleRes.status === 409;
 
+      // Secretary passes RBAC but cannot record outcome on future appointment (409 APPOINTMENT_NOT_STARTED)
+      const secOutcomeFutureRes = await secClient.request(
+        `/api/medico/appointments/${createdApptId}/outcome`,
+        {
+          method: "POST",
+          body: { status: "COMPLETED", version: 2 },
+        }
+      );
+      const secOutcomeFutureJson = await secOutcomeFutureRes.json().catch(() => null);
+      checks.secretaryFutureOutcomeRejected =
+        secOutcomeFutureRes.status === 409 &&
+        secOutcomeFutureJson?.error === "APPOINTMENT_NOT_STARTED";
+
+      // Patient is strictly denied from recording appointment outcome (403)
+      const patOutcomeRes = await patClient.request(
+        `/api/medico/appointments/${createdApptId}/outcome`,
+        {
+          method: "POST",
+          body: { status: "COMPLETED", version: 2 },
+        }
+      );
+      checks.patientOutcomeDenied = patOutcomeRes.status === 403;
+
       // Cancel appointment
       const cancelRes = await docClient.request(
         `/api/medico/appointments/${createdApptId}/cancel`,
@@ -238,11 +275,6 @@ async function main() {
     }
 
     // Role isolation: Patient denied staff agenda & availability
-    await patClient.request("/api/auth/sign-in/email", {
-      method: "POST",
-      body: { email: accounts.patient.email, password: accounts.patient.password },
-      retryOn429: true,
-    });
     const patAgenda = await patClient.request("/api/medico/agenda", { method: "GET" });
     checks.patientAgendaDenied = patAgenda.status === 403;
 
@@ -253,11 +285,6 @@ async function main() {
     checks.patientAvailabilityDenied = patAvail.status === 403;
 
     // Secretary allowed workspace, denied availability rule mutation
-    await secClient.request("/api/auth/sign-in/email", {
-      method: "POST",
-      body: { email: accounts.secretary.email, password: accounts.secretary.password },
-      retryOn429: true,
-    });
     const secAgenda = await secClient.request("/api/medico/agenda", { method: "GET" });
     checks.secretaryWorkspaceAllowed = secAgenda.status === 200;
 
