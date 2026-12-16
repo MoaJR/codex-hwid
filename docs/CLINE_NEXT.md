@@ -38,6 +38,7 @@ Toda a reconstrução limpa do zero do sistema exclusivo do **Dr. Douglas Vaz** 
      - `scripts/local-bootstrap.sh`, `scripts/lib/bootstrap-env-check.mjs` e `scripts/migrate-deploy.mjs` (`npm run local:bootstrap` e `npm run db:migrate:deploy` com guarda loopback automática e carregamento seguro de `.env.local` sem exibir segredos nem criar contas padrão).
      - Ensaio D5 de backup e restauração (`pg_dump` → `douglas_vaz_restore_test` → conferência agregada `20/20` tabelas base e descarte) registrado em `docs/BACKUP_RESTORE.md`.
      - Ajuste factual em `src/app/privacidade/page.tsx` descrevendo os fluxos operacionais da agenda em tempo presente, mantendo o canal oficial do titular em confirmação.
+     - `scripts/reconcile-clean-baseline.mjs` integrado ao `scripts/build.mjs` (autorizado pelo responsável) para limpar uma única vez o schema legado de out/nov no banco da Vercel antes de aplicar `20261216000000_init_foundation` e permanecer estritamente no-op (`clean_baseline_present`) em todos os deploys seguintes.
 
 2. **Checks validados em 16/12/2026**:
    - `npm test`: **29/29** testes unitários aprovados (incluindo `tests/privacy-and-retention.test.mjs`).

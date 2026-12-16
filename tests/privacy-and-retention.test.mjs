@@ -13,6 +13,10 @@ import {
   RETENTION_POLICY,
 } from "../scripts/apply-retention.mjs";
 import { validateLocalBootstrapEnv } from "../scripts/lib/bootstrap-env-check.mjs";
+import {
+  CLEAN_BASELINE_MIGRATION,
+  decideBaselineReconciliation,
+} from "../scripts/reconcile-clean-baseline.mjs";
 
 const ROOT = process.cwd();
 
@@ -148,6 +152,7 @@ test("privacy:check and retention:apply CLI invocations refuse external database
     "scripts/check-privacy.mjs",
     "scripts/apply-retention.mjs",
     "scripts/migrate-deploy.mjs",
+    "scripts/reconcile-clean-baseline.mjs",
   ]) {
     const res = spawnSync(process.execPath, [path.join(ROOT, scriptRel)], {
       cwd: ROOT,
@@ -170,6 +175,48 @@ test("privacy:check and retention:apply CLI invocations refuse external database
   const buildScript = fs.readFileSync(path.join(ROOT, "scripts/build.mjs"), "utf8");
   assert.equal(buildScript.includes("check-privacy"), false);
   assert.equal(buildScript.includes("apply-retention"), false);
+  assert.equal(buildScript.includes("reconcile-clean-baseline"), true);
+
+  // Baseline reconciliation never drops objects once CLEAN_BASELINE_MIGRATION has finished
+  assert.deepEqual(
+    decideBaselineReconciliation({
+      migrations: [
+        {
+          migration_name: CLEAN_BASELINE_MIGRATION,
+          finished_at: new Date(),
+          rolled_back_at: null,
+        },
+      ],
+      tables: ["_prisma_migrations", "User", "Appointment"],
+      enums: ["Role"],
+    }),
+    { action: "keep_clean_baseline" }
+  );
+
+  // Interrupted/failed CLEAN_BASELINE_MIGRATION alongside legacy tables triggers one-time clean reset
+  assert.deepEqual(
+    decideBaselineReconciliation({
+      migrations: [
+        {
+          migration_name: "20261023204500_initial_platform",
+          finished_at: new Date(),
+          rolled_back_at: null,
+        },
+        {
+          migration_name: CLEAN_BASELINE_MIGRATION,
+          finished_at: null,
+          rolled_back_at: null,
+        },
+      ],
+      tables: ["_prisma_migrations", "User", "TwoFactor", "MoodEntry"],
+      enums: ["Role", "AppointmentMode"],
+    }),
+    {
+      action: "reset_legacy_before_baseline",
+      tablesToDrop: ["_prisma_migrations", "User", "TwoFactor", "MoodEntry"],
+      enumsToDrop: ["Role", "AppointmentMode"],
+    }
+  );
 
   const privacyDoc = fs.readFileSync(path.join(ROOT, "docs/PRIVACY.md"), "utf8");
   const readmeDoc = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
