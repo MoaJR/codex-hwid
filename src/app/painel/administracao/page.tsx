@@ -3,9 +3,11 @@ import Link from "next/link";
 import { requirePermissionPage } from "@/server/auth/guards";
 import { canAccess, PERMISSIONS } from "@/modules/access/policy.mjs";
 import { getAdminEditorialSummary } from "@/modules/content/editorial-store";
+import { listSecretaryAccounts } from "@/modules/account/provisioning";
 import { profileForRoles } from "@/modules/account/panel-access.mjs";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { ArticleStatusBadge } from "@/components/editorial/status-badge";
+import { SecretaryAccessPanel } from "@/components/admin/secretary-access-panel";
 
 export const metadata: Metadata = {
   title: "Administração institucional",
@@ -27,7 +29,10 @@ function formatDatePtBr(iso: string): string {
 export default async function PainelAdministracaoPage() {
   const actor = await requirePermissionPage(PERMISSIONS.SETTINGS_MANAGE);
   const profile = profileForRoles(actor.roles);
-  const summary = await getAdminEditorialSummary();
+  const [summary, secretaries] = await Promise.all([
+    getAdminEditorialSummary(),
+    listSecretaryAccounts(),
+  ]);
   const canEditContent = canAccess(actor, PERMISSIONS.CONTENT_WRITE);
   const canPublishContent = canAccess(actor, PERMISSIONS.CONTENT_PUBLISH);
 
@@ -144,10 +149,12 @@ export default async function PainelAdministracaoPage() {
           </div>
           <p className="muted" style={{ marginTop: "auto" }}>
             Por princípio de minimização e isolamento (LGPD), este painel administrativo não
-            consulta dados de pacientes, agenda clínica ou registros de saúde.
+            consulta dados clínicos, agenda médica ou registros de saúde.
           </p>
         </section>
       </div>
+
+      <SecretaryAccessPanel initialSecretaries={secretaries} />
 
       <section className="panel" aria-labelledby="titulo-conteudos-recentes" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>

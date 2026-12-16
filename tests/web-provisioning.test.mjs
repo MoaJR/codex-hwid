@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { verifySetupSecretConstantTime } from "../src/modules/account/setup-secret.mjs";
+
+const ROOT = process.cwd();
+
+test("verifySetupSecretConstantTime matches valid 16+ char secrets and rejects short, empty, or mismatched values", () => {
+  const secret = "synthetic-owner-setup-secret-key-2026";
+  assert.equal(verifySetupSecretConstantTime(secret, secret), true);
+  assert.equal(verifySetupSecretConstantTime(`  ${secret}  `, secret), true);
+  assert.equal(verifySetupSecretConstantTime("wrong-secret-value-here", secret), false);
+  assert.equal(verifySetupSecretConstantTime("", secret), false);
+  // Weak / short expected secrets (<16 chars, e.g. 123456) are always rejected
+  assert.equal(verifySetupSecretConstantTime("123456", "123456"), false);
+  assert.equal(verifySetupSecretConstantTime("short-secret-15", "short-secret-15"), false);
+  assert.equal(verifySetupSecretConstantTime(secret, null), false);
+});
+
+test("web provisioning APIs enforce 12-char password floor, canonical origin, RBAC separation, and zero default passwords", () => {
+  const ownerRoute = fs.readFileSync(
+    path.join(ROOT, "src/app/api/setup/owner/route.ts"),
+    "utf8"
+  );
+  const staffRoute = fs.readFileSync(
+    path.join(ROOT, "src/app/api/admin/staff/route.ts"),
+    "utf8"
+  );
+  const patientRoute = fs.readFileSync(
+    path.join(ROOT, "src/app/api/medico/patients/route.ts"),
+    "utf8"
+  );
+  const provisioningStore = fs.readFileSync(
+    path.join(ROOT, "src/modules/account/provisioning.ts"),
+    "utf8"
+  );
+
+  for (const [label, source] of [
+    ["owner setup route", ownerRoute],
+    ["admin staff route", staffRoute],
+    ["medico patients route", patientRoute],
+  ]) {
+    assert.match(source, /validateCanonicalOrigin/, `Expected origin check in ${label}`);
+    assert.match(source, /consumeApiRateLimit/, `Expected rate limit in ${label}`);
+    assert.match(source, /\.min\(12/, `Expected 12-char password floor in ${label}`);
+    assert.match(source, /\.strict\(\)/, `Expected strict Zod schema in ${label}`);
+    assert.doesNotMatch(source, /123456/, `Forbidden weak password literal in ${label}`);
+  }
+
+  // RBAC separation: /api/admin/staff requires SETTINGS_MANAGE and never touches Patient/Appointment
+  assert.match(staffRoute, /PERMISSIONS\.SETTINGS_MANAGE/);
+  assert.doesNotMatch(staffRoute, /patient|appointment/i);
+
+  // /api/medico/patients requires APPOINTMENT_WRITE (DOCTOR or SECRETARY, never isolated ADMIN)
+  assert.match(patientRoute, /PERMISSIONS\.APPOINTMENT_WRITE/);
+
+  // One-time owner bootstrap locks permanently via advisory lock + zero user/doctor invariant
+  assert.match(provisioningStore, /pg_advisory_xact_lock/);
+  assert.match(provisioningStore, /SETUP_ALREADY_COMPLETED/);
+  assert.match(provisioningStore, /hashPassword/);
+});

@@ -24,44 +24,32 @@ Não apague o histórico útil deste arquivo: substitua apenas o registro da ses
 
 ---
 
-## Registro da sessão atual — 16/12/2026 (Marcos 1, 2, 3 e 4 concluídos e sincronizados em `origin/main`)
+## Registro da sessão atual — 16/12/2026 (Marco 5 concluído: Ativação Inicial Web sem Terminal, Cadastro Web de Equipe/Pacientes, Filtros da Agenda e Acessibilidade Playwright)
 
-Toda a reconstrução limpa do zero do sistema exclusivo do **Dr. Douglas Vaz** (instância única, médico e administrador unificados na mesma conta e no mesmo `Painel profissional`, secretaria restrita ao escopo operacional e `Portal do paciente` isolado por titular) está concluída, validada e documentada:
-
-1. **Histórico de entregas consolidadas**:
-   - **Marco 1 (`1ac1369`)**: fundação Next.js 15 + React 19 + TypeScript estrito + Prisma 6.19 + Better Auth, tokens oficiais (`#0367A6`, `#023859`, `#0378A6`, `#049DBF`, `#F2F2F2`) sem hex avulsos em `globals.css`, fontes `DM Sans` e `Gantari` auto-hospedadas, site institucional público, blog estruturado, RBAC puro, segurança da conta (`/painel/conta`) e cascas responsivas distintas (`Painel profissional` com sidebar recolhível `284px ↔ 76px` e `Portal do paciente`).
-   - **Marco 2 (`490e189`)**: CMS editorial com revisão clínica explícita (`/painel/conteudos*`, `/api/admin/articles*`) e painel institucional (`/painel/administracao` sem acesso a pacientes ou agenda).
-   - **Marco 3 (`1403365`)**: agenda operacional interna 5A e solicitações de horário do paciente 5B sobre PostgreSQL 17 com `btree_gist`, 2 exclusion constraints GiST `[)`, 2 índices parciais de fila `PENDING`, motor puro `America/Sao_Paulo`, store transacional com `pg_advisory_xact_lock` + `Idempotency-Key` + `version`, 12 rotas `/api/medico/*` e `/api/paciente/*`, interfaces `/painel/agenda` e `/painel/acompanhamento`, todos os 6 módulos do catálogo ativos (`implemented: true`) e redirects `308` legados.
-   - **Marco 4 (nesta sessão)**:
-     - `scripts/check-privacy.mjs` (`npm run privacy:check`): inventário LGPD local somente leitura (`RepeatableRead` + `SET TRANSACTION READ ONLY`, fora do build de produção) reportando contagens agregadas, idade inteira em dias do registro mais antigo e 6 invariantes booleanas de consistência sem expor PII.
-     - `scripts/apply-retention.mjs` (`npm run retention:apply`): rotina D3 com dry-run por padrão e execução via `--confirm RETENCAO` em banco loopback, expurgando artefatos efêmeros vencidos (`Session`, `Verification`, `ApiRateLimit`), transicionando `AppointmentRequest` pendentes vencidas para `EXPIRED` (`SYSTEM_EXPIRY`), registrando `AuditEvent(RETENTION_EPHEMERAL_PURGED)` e preservando `Appointment` (20 anos), `AppointmentRequest` (D7 pendente), `AuditEvent` (5 anos) e `Article`.
-     - `scripts/local-bootstrap.sh`, `scripts/lib/bootstrap-env-check.mjs` e `scripts/migrate-deploy.mjs` (`npm run local:bootstrap` e `npm run db:migrate:deploy` com guarda loopback automática e carregamento seguro de `.env.local` sem exibir segredos nem criar contas padrão).
-     - Ensaio D5 de backup e restauração (`pg_dump` → `douglas_vaz_restore_test` → conferência agregada `20/20` tabelas base e descarte) registrado em `docs/BACKUP_RESTORE.md`.
-     - Ajuste factual em `src/app/privacidade/page.tsx` descrevendo os fluxos operacionais da agenda em tempo presente, mantendo o canal oficial do titular em confirmação.
-     - `scripts/reconcile-clean-baseline.mjs` integrado ao `scripts/build.mjs` (autorizado pelo responsável) para limpar uma única vez o schema legado de out/nov no banco da Vercel antes de aplicar `20261216000000_init_foundation` e permanecer estritamente no-op (`clean_baseline_present`) em todos os deploys seguintes.
+1. **Entregas consolidadas (Marcos 1 a 5)**:
+   - **Marco 1 (`1ac1369`)**: fundação, tokens oficiais sem hex avulsos em `globals.css`, fontes `DM Sans` e `Gantari`, site público, blog, Better Auth, RBAC e shells responsivas (`Painel profissional` e `Portal do paciente`).
+   - **Marco 2 (`490e189`)**: CMS editorial com revisão clínica (`/painel/conteudos*`) e painel institucional (`/painel/administracao`).
+   - **Marco 3 (`1403365`)**: agenda operacional interna 5A (`btree_gist` + exclusion constraints GiST) e solicitações do paciente 5B (`/painel/agenda` e `/painel/acompanhamento`).
+   - **Marco 4 (`911472d` + `32b0c20`)**: `privacy:check`, `retention:apply`, `local:bootstrap`, ensaio D5 e reconciliação única do schema legado na Vercel (`state: "success"` em `https://drdouglasvaz.vercel.app`).
+   - **Marco 5 (nesta sessão)**:
+     - `/primeiro-acesso` + `POST /api/setup/owner` (`src/modules/account/provisioning.ts` e `src/modules/account/setup-secret.mjs`): ativação inicial única sem terminal para criar a conta unificada do Dr. Douglas Vaz (`DOCTOR` + `ADMIN`, sugerindo `admin@drdouglasvaz.com.br` com senha forte escolhida pelo titular ≥ 12 caracteres), autorizada em tempo constante pela chave privada do servidor (`INITIAL_SETUP_TOKEN` ou `BETTER_AUTH_SECRET`), semeando automaticamente os 4 serviços clínicos e travando permanentemente (`409`) após o primeiro uso.
+     - `GET/POST /api/admin/staff` + `SecretaryAccessPanel` em `/painel/administracao`: cadastro e listagem web de contas `SECRETARY` sob `settings.manage`, preservando isolamento total de dados de pacientes e agenda.
+     - `POST /api/medico/patients` + melhorias em `StaffAgendaWorkspace` (`/painel/agenda`): cadastro web mínimo de contas `PATIENT` por `DOCTOR`/`SECRETARY` (`appointment.write`) e filtros operacionais de consultas por situação, modalidade e busca textual.
+     - `tests/web-provisioning.test.mjs` e `tests/e2e/a11y-structure.spec.ts`: testes unitários de segurança/constância de tempo e auditoria Playwright de acessibilidade estrutural WCAG 2.2 AA em 11 rotas públicas e todas as rotas autenticadas em múltiplos viewports (`320px` a `1280px`).
 
 2. **Checks validados em 16/12/2026**:
-   - `npm test`: **29/29** testes unitários aprovados (incluindo `tests/privacy-and-retention.test.mjs`).
+   - `npm test`: **31/31** testes unitários aprovados.
    - `npm run typecheck`: saída `0`.
-   - `npm run build:next`: compilado sem erros (43 rotas).
-   - `npm run local:bootstrap`: concluído de ponta a ponta (6 etapas, saída `0`).
-   - `npm run privacy:check`: **`ready`** (`readOnly: true`, 6/6 invariantes `true`).
-   - `npm run retention:apply` e `npm run retention:apply -- --confirm RETENCAO`: aprovados.
-   - Playwright `tests/e2e/public-and-identity.spec.ts` (desktop + mobile) aprovado após o ajuste em `/privacidade`, somando-se às suítes completas `e2e:account` (14/14), `e2e:scheduling` (19/19), `e2e:patient-booking` (12/12) e `e2e:frontend` (26/26).
+   - `npm run build:next`: compilado sem erros (47 rotas).
+   - Playwright `tests/e2e/a11y-structure.spec.ts`: aprovado em `desktop-chromium` e `mobile-chromium`.
+   - `npm run scheduling:check` e `npm run privacy:check`: ambos `ready`.
 
 ---
 
-## Próxima tarefa — Prontidão Institucional para Dados Reais e Evolução Pós-Fundação
+## Próxima tarefa — Transições Operacionais de Desfecho da Consulta (`COMPLETED` / `NO_SHOW`) e Dados Institucionais Confirmados
 
-Toda a baseline técnica e funcional prevista nos Marcos 1 a 4 está concluída. Os próximos passos dividem-se entre **confirmações institucionais obrigatórias do Dr. Douglas Vaz** (que nunca devem ser inventadas) e **melhorias técnicas opcionais de operação**:
-
-1. **Publicação de dados institucionais confirmados pelo Dr. Douglas Vaz (pré-requisito para uso com pacientes reais)**:
-   - Assim que o titular informar os dados oficiais:
-     - Publicar o **canal oficial do titular para pedidos LGPD (D1)** em `src/app/privacidade/page.tsx` e atualizar `docs/PRIVACY.md` (§5 e §8) + testes de contrato.
-     - Publicar canais oficiais de atendimento/endereço em `src/config/doctor.ts` e `src/app/contato/page.tsx`.
-     - Publicar **CRM/RQE** e minibiografia acadêmica confirmada em `src/config/doctor.ts` e `src/app/sobre/page.tsx`.
-     - Registrar decisão formal sobre **D7** (prazo de retenção de `AppointmentRequest` recusadas/retiradas/expiradas, proposta atual de 5 anos) em `docs/DECISIONS.md` e `docs/PRIVACY.md`.
-
-2. **Aprimoramento técnico recomendado caso ainda não haja os dados institucionais acima**:
-   - Expandir a cobertura Playwright de acessibilidade estrutural (`tests/e2e/a11y-structure.spec.ts`) sobre todas as rotas públicas e autenticadas (`/painel`, `/painel/agenda`, `/painel/conteudos*`, `/painel/administracao`, `/painel/acompanhamento` e `/painel/conta`), validando hierarquia de headings, landmarks ARIA, labels de formulários, foco por teclado, `aria-live` em feedbacks assíncronos e ausência de overflow em `320px`, `375px`, `768px`, `1024px` e `1440px`.
-   - Adicionar no `Painel profissional` (`/painel/agenda` ou seção dedicada de pacientes para `DOCTOR`/`SECRETARY`) listagem operacional somente-leitura dos pacientes cadastrados (nome/e-mail mínimo de agendamento, sem prontuário clínico) e filtro por período/status na agenda conforme necessidade operacional da clínica.
+1. **Desfecho operacional de consultas realizadas na agenda (`COMPLETED` e `NO_SHOW`)**:
+   - Os enums `AppointmentStatus` (`CONFIRMED`, `CANCELLED`, `COMPLETED`, `NO_SHOW`) já existem no schema limpo, mas a interface `/painel/agenda` hoje expõe apenas reagendamento e cancelamento.
+   - Adicionar transição auditada (`POST /api/medico/appointments/[id]/complete` ou `PATCH` de status com controle otimista `version` + `AppointmentEvent` + `AuditEvent`) para que `DOCTOR` e `SECRETARY` possam marcar consultas já iniciadas/encerradas como **Concluída (`COMPLETED`)** ou **Não compareceu (`NO_SHOW`)**, refletindo esses estados nos filtros de `/painel/agenda` e no histórico de `/painel/acompanhamento`.
+2. **Dados institucionais pendentes de confirmação pelo Dr. Douglas Vaz (nunca inventar)**:
+   - Canal oficial LGPD do titular (D1) em `/privacidade`; canais de contato/endereço em `/contato`; CRM/RQE e minibiografia em `/sobre`; aprovação formal de D7 (retenção de 5 anos para `AppointmentRequest` decididas/expiradas).

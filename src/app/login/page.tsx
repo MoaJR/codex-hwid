@@ -8,6 +8,7 @@ import { DOCTOR_CONFIG } from "@/config/doctor";
 import { getAuthEnvironmentStatus } from "@/server/auth/config";
 import { getVerifiedActor } from "@/server/auth/session";
 import { canAccess, PERMISSIONS } from "@/modules/access/policy.mjs";
+import { getInitialSetupStatus } from "@/modules/account/provisioning";
 
 export const metadata: Metadata = {
   title: "Acesso autenticado",
@@ -22,6 +23,7 @@ export default async function LoginPage() {
   }
 
   const authEnv = getAuthEnvironmentStatus();
+  const setupStatus = authEnv.ready ? await getInitialSetupStatus() : null;
 
   return (
     <SiteShell>
@@ -44,6 +46,21 @@ export default async function LoginPage() {
                 paciente (contas previamente cadastradas).
               </p>
             </div>
+
+            {setupStatus?.setupNeeded && (
+              <div className="context-notice" role="status">
+                <strong style={{ color: "var(--brand-deep)" }}>
+                  Primeiro acesso do consultório pendente
+                </strong>
+                <p className="muted" style={{ fontSize: "var(--text-sm)" }}>
+                  Nenhuma conta foi ativada neste banco ainda. Conclua a{" "}
+                  <Link href="/primeiro-acesso">
+                    ativação única protegida do Dr. Douglas Vaz
+                  </Link>{" "}
+                  para liberar o Painel profissional.
+                </p>
+              </div>
+            )}
 
             {authEnv.ready ? (
               <LoginForm />
