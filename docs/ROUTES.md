@@ -1,6 +1,6 @@
 # Rotas implementadas
 
-> **Estado da reconstrução do zero em 16/12/2026 (Marcos 1 e 2 concluídos):** estão ativas e validadas no código atual todas as rotas públicas (`/`, `/sobre`, `/tratamentos`, `/tratamentos/[slug]`, `/consulta-online`, `/agendar`, `/contato`, `/privacidade`, `/blog`, `/blog/[slug]`, `/api/articles`, `/api/health`), as rotas de autenticação e segurança da conta (`/login`, `/painel`, `/painel/conta`, `/api/auth/[...all]`, `/api/account/sessions/revoke-others`, `/api/account/password`) e todo o módulo editorial e administrativo (`/painel/conteudos`, `/painel/conteudos/novo`, `/painel/conteudos/[id]`, `/painel/administracao`, `/api/admin/articles`, `/api/admin/articles/[id]`, `/api/admin/articles/[id]/transition`, além dos redirects 308 de `/conta`, `/admin` e `/medico/conteudos*`). As rotas operacionais de agenda (`/painel/agenda`, `/painel/acompanhamento`, `/api/medico/*`, `/api/paciente/*`) compõem o **Marco 3**.
+> **Estado da reconstrução do zero em 16/12/2026 (Marcos 1, 2 e 3 concluídos):** todas as 43 rotas públicas, editoriais, administrativas, de conta e operacionais de agenda listadas abaixo — bem como todos os redirecionamentos permanentes `308` (`/conta`, `/admin`, `/paciente`, `/medico/agenda`, `/medico/conteudos*`) — estão implementadas, protegidas no servidor e validadas por testes unitários, aceites HTTP e Playwright em desktop e mobile.
 
 | Rota | Estado |
 | --- | --- |

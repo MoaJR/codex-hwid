@@ -17,9 +17,25 @@ const EXPECTED_TABLES = [
   "AuditEvent",
   "Article",
   "ArticleBlock",
+  "AppointmentService",
+  "AvailabilityRule",
+  "AvailabilityException",
+  "Appointment",
+  "AppointmentEvent",
+  "AppointmentRequest",
 ];
 
-const EXPECTED_ENUMS = ["Role", "AuditOutcome", "ArticleStatus", "ArticleBlockType"];
+const EXPECTED_ENUMS = [
+  "Role",
+  "AuditOutcome",
+  "ArticleStatus",
+  "ArticleBlockType",
+  "AppointmentModality",
+  "AvailabilityExceptionKind",
+  "AppointmentStatus",
+  "AppointmentEventKind",
+  "AppointmentRequestStatus",
+];
 
 const EXPECTED_CHECKS = [
   "Article_slug_format_chk",
@@ -28,6 +44,21 @@ const EXPECTED_CHECKS = [
   "Article_publishedAt_required_chk",
   "ArticleBlock_position_nonneg_chk",
   "ArticleBlock_text_nonempty_chk",
+  "AppointmentService_duration_chk",
+  "AvailabilityRule_bounds_chk",
+  "AvailabilityException_interval_chk",
+  "Appointment_interval_bounds_chk",
+  "AppointmentRequest_interval_bounds_chk",
+];
+
+const EXPECTED_EXCLUSIONS = [
+  "Appointment_doctor_no_overlap_excl",
+  "Appointment_patient_no_overlap_excl",
+];
+
+const EXPECTED_PARTIAL_INDEXES = [
+  "AppointmentRequest_one_pending_per_patient_idx",
+  "AppointmentRequest_one_pending_per_doctor_slot_idx",
 ];
 
 async function main() {
@@ -62,10 +93,30 @@ async function main() {
     const checkSet = new Set(checks.map((c) => c.conname));
     const missingChecks = EXPECTED_CHECKS.filter((c) => !checkSet.has(c));
 
+    const exclusions = await prisma.$queryRaw`
+      SELECT conname
+      FROM pg_constraint
+      WHERE contype = 'x'
+    `;
+    const exclusionSet = new Set(exclusions.map((e) => e.conname));
+    const missingExclusions = EXPECTED_EXCLUSIONS.filter((e) => !exclusionSet.has(e));
+
+    const indexes = await prisma.$queryRaw`
+      SELECT indexname
+      FROM pg_indexes
+      WHERE schemaname = 'public'
+    `;
+    const indexSet = new Set(indexes.map((i) => i.indexname));
+    const missingPartialIndexes = EXPECTED_PARTIAL_INDEXES.filter(
+      (idx) => !indexSet.has(idx)
+    );
+
     const ok =
       missingTables.length === 0 &&
       missingEnums.length === 0 &&
-      missingChecks.length === 0;
+      missingChecks.length === 0 &&
+      missingExclusions.length === 0 &&
+      missingPartialIndexes.length === 0;
 
     console.log(
       JSON.stringify(
@@ -76,6 +127,8 @@ async function main() {
           missingTables,
           missingEnums,
           missingChecks,
+          missingExclusions,
+          missingPartialIndexes,
         },
         null,
         2

@@ -130,13 +130,16 @@ test.describe("Guardas de rotas protegidas e experiências autenticadas", () => 
 
     const bottomNav = page.getByRole("navigation", { name: "Navegação rápida do painel" });
     await expect(bottomNav).toBeVisible();
-    const contaQuickLink = bottomNav.getByRole("link", { name: "Conta" });
-    const quickBox = await contaQuickLink.boundingBox();
+    const agendaQuickLink = bottomNav.getByRole("link", { name: "Agenda" });
+    const quickBox = await agendaQuickLink.boundingBox();
     expect(quickBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 
-    await contaQuickLink.click();
-    await page.waitForURL("**/painel/conta");
-    await expect(page.locator(".app-topbar-title")).toHaveText("Minha conta e segurança");
+    await agendaQuickLink.click();
+    await page.waitForURL("**/painel/agenda");
+    await expect(page.locator(".app-topbar-title")).toHaveText("Agenda");
+
+    const moreBtn = bottomNav.getByRole("button", { name: "Mais opções do menu" });
+    await expect(moreBtn).toBeVisible();
 
     const drawerBtn = page.getByRole("button", { name: "Abrir menu" });
     await drawerBtn.click();

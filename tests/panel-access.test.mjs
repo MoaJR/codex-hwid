@@ -10,7 +10,7 @@ import {
   sectionForPath,
 } from "../src/modules/account/panel-access.mjs";
 
-test("Dr. Douglas Vaz (DOCTOR + ADMIN) receives unified Professional Panel without role switcher or duplicate modules", () => {
+test("Dr. Douglas Vaz (DOCTOR + ADMIN) receives unified 5-module Professional Panel without role switcher or duplicates", () => {
   const roles = [ROLES.DOCTOR, ROLES.ADMIN];
   assert.equal(experienceForRoles(roles), "professional");
 
@@ -19,28 +19,21 @@ test("Dr. Douglas Vaz (DOCTOR + ADMIN) receives unified Professional Panel witho
   assert.equal(profile?.panelTitle, "Painel profissional");
   assert.equal(profile?.badgeLabel, "Médico e administrador");
 
-  // Active implemented modules in Marco 2 (schedule remains false until Marco 3)
   const active = modulesForRoles(roles);
   const activeIds = active.map((m) => m.id);
   assert.equal(new Set(activeIds).size, activeIds.length, "Zero duplicate module IDs");
-  assert.deepEqual(activeIds, ["overview", "content", "admin", "account"]);
+  assert.deepEqual(activeIds, ["overview", "schedule", "content", "admin", "account"]);
 
   const activeMobile = mobileNavigationForRoles(roles);
   assert.deepEqual(
     activeMobile.items.map((m) => m.id),
-    ["overview", "content", "account"]
+    ["overview", "schedule", "content"]
   );
-  assert.equal(activeMobile.hasMore, true, "Admin stays in drawer behind 'Mais'");
-
-  // Full catalog union (including planned modules) still produces zero duplicates
-  const full = modulesForRoles(roles, { includeUnimplemented: true });
-  assert.deepEqual(
-    full.map((m) => m.id),
-    ["overview", "schedule", "content", "admin", "account"]
-  );
+  assert.equal(activeMobile.hasMore, true);
+  assert.equal(activeMobile.items.some((m) => m.id === "admin"), false);
 });
 
-test("Patient receives dedicated Patient Portal experience isolated from professional modules", () => {
+test("Patient receives dedicated 3-module Patient Portal isolated from professional modules", () => {
   const roles = [ROLES.PATIENT];
   assert.equal(experienceForRoles(roles), "patient");
 
@@ -51,49 +44,40 @@ test("Patient receives dedicated Patient Portal experience isolated from profess
   const active = modulesForRoles(roles);
   assert.deepEqual(
     active.map((m) => m.id),
-    ["overview", "account"]
-  );
-  assert.equal(active[0]?.title, "Início");
-
-  const full = modulesForRoles(roles, { includeUnimplemented: true });
-  assert.deepEqual(
-    full.map((m) => m.id),
     ["overview", "patient", "account"]
   );
+  assert.equal(active[0]?.title, "Início");
+  assert.equal(active[1]?.title, "Meus atendimentos");
+
+  const mobile = mobileNavigationForRoles(roles);
+  assert.deepEqual(
+    mobile.items.map((m) => m.id),
+    ["overview", "patient", "account"]
+  );
+  assert.equal(mobile.hasMore, false);
 });
 
-test("Secretary receives Professional Panel restricted strictly to operational grants", () => {
+test("Secretary receives Professional Panel restricted strictly to overview, schedule, and account", () => {
   const roles = [ROLES.SECRETARY];
   assert.equal(experienceForRoles(roles), "professional");
   assert.equal(profileForRoles(roles)?.badgeLabel, "Secretaria");
 
-  const full = modulesForRoles(roles, { includeUnimplemented: true });
+  const active = modulesForRoles(roles);
   assert.deepEqual(
-    full.map((m) => m.id),
+    active.map((m) => m.id),
     ["overview", "schedule", "account"]
   );
 });
 
-test("Mobile bottom navigation caps at 3 items and never includes admin", () => {
+test("sectionForPath matches exact /painel and nested subroutes accurately across both experiences", () => {
   const titularRoles = [ROLES.DOCTOR, ROLES.ADMIN];
-  const mobileFull = mobileNavigationForRoles(titularRoles, { includeUnimplemented: true });
+  const patientRoles = [ROLES.PATIENT];
 
-  assert.equal(mobileFull.items.length, 3);
-  assert.equal(
-    mobileFull.items.some((m) => m.id === "admin"),
-    false,
-    "Admin module must never enter mobile bottom navigation"
-  );
-  assert.equal(mobileFull.hasMore, true);
-});
-
-test("sectionForPath matches exact /painel and nested subroutes accurately", () => {
-  const roles = [ROLES.DOCTOR, ROLES.ADMIN];
-  assert.equal(sectionForPath("/painel", roles).activeId, "overview");
-  assert.equal(sectionForPath("/painel/conta", roles).activeId, "account");
-  assert.equal(
-    sectionForPath("/painel/conteudos/novo", roles, { includeUnimplemented: true }).activeId,
-    "content"
-  );
+  assert.equal(sectionForPath("/painel", titularRoles).activeId, "overview");
+  assert.equal(sectionForPath("/painel/agenda", titularRoles).activeId, "schedule");
+  assert.equal(sectionForPath("/painel/conteudos/novo", titularRoles).activeId, "content");
+  assert.equal(sectionForPath("/painel/administracao", titularRoles).activeId, "admin");
+  assert.equal(sectionForPath("/painel/conta", titularRoles).activeId, "account");
+  assert.equal(sectionForPath("/painel/acompanhamento", patientRoles).activeId, "patient");
   assert.equal(navigationForRoles([]).length, 0);
 });

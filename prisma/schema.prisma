@@ -34,6 +34,37 @@ enum ArticleBlockType {
   CALLOUT
 }
 
+enum AppointmentModality {
+  IN_PERSON
+  ONLINE
+}
+
+enum AvailabilityExceptionKind {
+  BLOCK
+  EXTRA_OPENING
+}
+
+enum AppointmentStatus {
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+enum AppointmentEventKind {
+  CREATED
+  RESCHEDULED
+  CANCELLED
+}
+
+enum AppointmentRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+  EXPIRED
+}
+
 model User {
   id            String   @id @default(uuid())
   email         String   @unique
@@ -43,15 +74,21 @@ model User {
   createdAt     DateTime @default(now()) @db.Timestamptz(6)
   updatedAt     DateTime @updatedAt @db.Timestamptz(6)
 
-  sessions          Session[]
-  accounts          Account[]
-  roles             UserRole[]
-  doctorProfile     Doctor?
-  patientProfile    Patient?
-  authoredArticles  Article[]    @relation("ArticleAuthor")
-  reviewedArticles  Article[]    @relation("ArticleReviewer")
-  actorAudits       AuditEvent[] @relation("AuditActor")
-  subjectAudits     AuditEvent[] @relation("AuditSubject")
+  sessions                  Session[]
+  accounts                  Account[]
+  roles                     UserRole[]
+  doctorProfile             Doctor?
+  patientProfile            Patient?
+  authoredArticles          Article[]            @relation("ArticleAuthor")
+  reviewedArticles          Article[]            @relation("ArticleReviewer")
+  actorAudits               AuditEvent[]         @relation("AuditActor")
+  subjectAudits             AuditEvent[]         @relation("AuditSubject")
+  createdAppointments       Appointment[]        @relation("AppointmentCreatedBy")
+  updatedAppointments       Appointment[]        @relation("AppointmentUpdatedBy")
+  cancelledAppointments     Appointment[]        @relation("AppointmentCancelledBy")
+  appointmentEvents         AppointmentEvent[]   @relation("AppointmentEventActor")
+  createdAppointmentReqs    AppointmentRequest[] @relation("AppointmentReqCreatedBy")
+  decidedAppointmentReqs    AppointmentRequest[] @relation("AppointmentReqDecidedBy")
 }
 
 model Session {
@@ -138,8 +175,13 @@ model Doctor {
   createdAt   DateTime @default(now()) @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @db.Timestamptz(6)
 
-  user        User             @relation(fields: [userId], references: [id], onDelete: Restrict)
-  assignments CareAssignment[]
+  user                   User                    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  assignments            CareAssignment[]
+  services               AppointmentService[]
+  availabilityRules      AvailabilityRule[]
+  availabilityExceptions AvailabilityException[]
+  appointments           Appointment[]
+  appointmentRequests    AppointmentRequest[]
 }
 
 model Patient {
@@ -148,8 +190,10 @@ model Patient {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
-  user        User             @relation(fields: [userId], references: [id], onDelete: Restrict)
-  assignments CareAssignment[]
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  assignments         CareAssignment[]
+  appointments        Appointment[]
+  appointmentRequests AppointmentRequest[]
 }
 
 model CareAssignment {
@@ -221,4 +265,147 @@ model ArticleBlock {
   article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
 
   @@unique([articleId, position])
+}
+
+model AppointmentService {
+  id                  String              @id @default(uuid())
+  doctorId            String
+  code                String
+  label               String
+  modality            AppointmentModality
+  durationMinutes     Int
+  slotStepMinutes     Int                 @default(30)
+  bufferBeforeMinutes Int                 @default(0)
+  bufferAfterMinutes  Int                 @default(10)
+  active              Boolean             @default(true)
+  createdAt           DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime            @updatedAt @db.Timestamptz(6)
+
+  doctor              Doctor               @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  appointments        Appointment[]
+  appointmentRequests AppointmentRequest[]
+
+  @@unique([doctorId, code])
+  @@index([doctorId, active])
+}
+
+model AvailabilityRule {
+  id          String   @id @default(uuid())
+  doctorId    String
+  dayOfWeek   Int
+  startMinute Int
+  endMinute   Int
+  timezone    String   @default("America/Sao_Paulo")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  doctor Doctor @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+
+  @@index([doctorId, active, dayOfWeek])
+}
+
+model AvailabilityException {
+  id        String                    @id @default(uuid())
+  doctorId  String
+  kind      AvailabilityExceptionKind
+  startsAt  DateTime                  @db.Timestamptz(6)
+  endsAt    DateTime                  @db.Timestamptz(6)
+  createdAt DateTime                  @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime                  @updatedAt @db.Timestamptz(6)
+
+  doctor Doctor @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+
+  @@index([doctorId, startsAt, endsAt])
+}
+
+model Appointment {
+  id                  String              @id @default(uuid())
+  doctorId            String
+  patientId           String
+  serviceId           String
+  serviceCode         String
+  serviceLabel        String
+  modality            AppointmentModality
+  durationMinutes     Int
+  bufferBeforeMinutes Int
+  bufferAfterMinutes  Int
+  startsAt            DateTime            @db.Timestamptz(6)
+  endsAt              DateTime            @db.Timestamptz(6)
+  blockedFrom         DateTime            @db.Timestamptz(6)
+  blockedUntil        DateTime            @db.Timestamptz(6)
+  timezone            String              @default("America/Sao_Paulo")
+  status              AppointmentStatus   @default(CONFIRMED)
+  version             Int                 @default(1)
+  idempotencyKey      String              @unique
+  createdByUserId     String?
+  updatedByUserId     String?
+  cancelledByUserId   String?
+  cancelledAt         DateTime?           @db.Timestamptz(6)
+  createdAt           DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime            @updatedAt @db.Timestamptz(6)
+
+  doctor            Doctor              @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  patient           Patient             @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  service           AppointmentService  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  createdBy         User?               @relation("AppointmentCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy         User?               @relation("AppointmentUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  cancelledBy       User?               @relation("AppointmentCancelledBy", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
+  events            AppointmentEvent[]
+  originatingReq    AppointmentRequest?
+
+  @@index([doctorId, startsAt])
+  @@index([patientId, startsAt])
+  @@index([status, startsAt])
+}
+
+model AppointmentEvent {
+  id            String               @id @default(uuid())
+  appointmentId String
+  kind          AppointmentEventKind
+  fromStartsAt  DateTime?            @db.Timestamptz(6)
+  fromEndsAt    DateTime?            @db.Timestamptz(6)
+  toStartsAt    DateTime             @db.Timestamptz(6)
+  toEndsAt      DateTime             @db.Timestamptz(6)
+  actorUserId   String?
+  createdAt     DateTime             @default(now()) @db.Timestamptz(6)
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  actor       User?       @relation("AppointmentEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([appointmentId, createdAt])
+}
+
+model AppointmentRequest {
+  id                String                   @id @default(uuid())
+  doctorId          String
+  patientId         String
+  serviceId         String
+  serviceCode       String
+  serviceLabel      String
+  modality          AppointmentModality
+  durationMinutes   Int
+  startsAt          DateTime                 @db.Timestamptz(6)
+  endsAt            DateTime                 @db.Timestamptz(6)
+  expiresAt         DateTime                 @db.Timestamptz(6)
+  timezone          String                   @default("America/Sao_Paulo")
+  status            AppointmentRequestStatus @default(PENDING)
+  version           Int                      @default(1)
+  idempotencyKey    String                   @unique
+  requestedByUserId String?
+  decidedByUserId   String?
+  decidedAt         DateTime?                @db.Timestamptz(6)
+  appointmentId     String?                  @unique
+  createdAt         DateTime                 @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime                 @updatedAt @db.Timestamptz(6)
+
+  doctor      Doctor             @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  patient     Patient            @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  service     AppointmentService @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  requestedBy User?              @relation("AppointmentReqCreatedBy", fields: [requestedByUserId], references: [id], onDelete: SetNull)
+  decidedBy   User?              @relation("AppointmentReqDecidedBy", fields: [decidedByUserId], references: [id], onDelete: SetNull)
+  appointment Appointment?       @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+
+  @@index([doctorId, status, startsAt])
+  @@index([patientId, status, startsAt])
 }

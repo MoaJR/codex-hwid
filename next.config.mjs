@@ -66,6 +66,16 @@ const nextConfig = {
         destination: "/painel/conteudos/:id",
         permanent: true,
       },
+      {
+        source: "/medico/agenda",
+        destination: "/painel/agenda",
+        permanent: true,
+      },
+      {
+        source: "/paciente",
+        destination: "/painel/acompanhamento",
+        permanent: true,
+      },
     ];
   },
 };

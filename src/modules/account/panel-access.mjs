@@ -37,7 +37,7 @@ export const PANEL_MODULES = Object.freeze([
     icon: "calendar",
     roles: [ROLES.DOCTOR, ROLES.SECRETARY],
     mobilePriority: 2,
-    implemented: false,
+    implemented: true,
   },
   {
     id: "content",
@@ -79,7 +79,7 @@ export const PANEL_MODULES = Object.freeze([
     icon: "calendar",
     roles: [ROLES.PATIENT],
     mobilePriority: 2,
-    implemented: false,
+    implemented: true,
   },
   {
     id: "account",
