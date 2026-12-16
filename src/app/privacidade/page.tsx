@@ -56,11 +56,10 @@ export default function PrivacidadePage() {
               </li>
               <li>
                 <strong>Isolamento do paciente:</strong> no Portal do paciente, toda consulta de
-                dados deriva estritamente do usuário autenticado na sessão do servidor. Quando os
-                fluxos operacionais de agenda estiverem habilitados, pacientes consultam apenas os
-                próprios atendimentos e solicitações de horário (que dependem de análise e aprovação
-                da equipe, sem reserva automática e sem coleta de motivos clínicos, texto livre ou
-                anexos).
+                dados deriva estritamente do usuário autenticado na sessão do servidor. Nos fluxos
+                operacionais de agenda, pacientes consultam apenas os próprios atendimentos e
+                solicitações de horário (que dependem de análise e aprovação da equipe, sem reserva
+                automática e sem coleta de motivos clínicos, texto livre ou anexos).
               </li>
               <li>
                 <strong>Sem prontuário eletrônico neste marco:</strong> o sistema não armazena

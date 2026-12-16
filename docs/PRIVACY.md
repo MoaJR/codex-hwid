@@ -2,12 +2,12 @@
 
 **Situação: D1–D6 aprovadas em 10/11/2026; Fase 5B autorizada para implementação.** As decisões da seção 5 foram aprovadas pelo responsável (registro na seção 8 e em `docs/DECISIONS.md`) e as consequências técnicas já foram executadas: rotina de retenção (`npm run retention:apply`) e teste de restauração (`docs/BACKUP_RESTORE.md`). O uso com dado real de paciente continua condicionado à publicação do canal oficial do titular em `/privacidade`. Este documento não substitui parecer jurídico.
 
-Atualizado em 25/10/2026. Fatos conferidos em `prisma/schema.prisma`, no código de `src/`, nos scripts de aceite e na configuração registrada em `docs/INTEGRATIONS.md`.
+Atualizado em 16/12/2026. Fatos conferidos no schema reconstruído limpo de 19 tabelas (`prisma/schema.prisma`, sem tabelas legadas `MoodEntry`/`TwoFactor` nem colunas residuais de MFA), no código de `src/`, em `scripts/check-privacy.mjs`, `scripts/apply-retention.mjs` e nos scripts de aceite.
 
 ## 1. Escopo atual
 
 - Público: home, páginas institucionais, blog e API pública somente leitura.
-- Autenticado: `/painel`, `/paciente`, `/medico/agenda`, `/medico/conteudos`, `/admin` e `/conta`.
+- Autenticado: `/painel`, `/painel/acompanhamento`, `/painel/agenda`, `/painel/conteudos*`, `/painel/administracao` e `/painel/conta` (com redirects permanentes `308` das rotas antigas).
 - Fase 5A: agenda operacional interna para médico e secretaria, com pacientes provisionados em terminal confiável.
 - Fase 5B: o paciente autenticado solicita horário real do catálogo, retira a própria pendência e cancela o próprio atendimento; a confirmação depende da aprovação da equipe.
 - Fora de escopo neste marco: cadastro público, reagendamento pelo paciente, prontuário, prescrições, mensagens clínicas, documentos, uploads, pagamentos e lembretes.

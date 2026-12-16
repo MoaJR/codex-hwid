@@ -51,6 +51,21 @@ Contagens idênticas entre origem e destino após a restauração:
 Identidades e dados são fictícios. Nenhum identificador, e-mail, horário individual ou
 credencial foi impresso pela conferência — apenas contagens agregadas.
 
+## Evidência da execução — 16/12/2026 (schema reconstruído limpo de 19 tabelas + GiST)
+
+Ensaio repetido no PostgreSQL 17 local (`douglas_vaz_dev` → `douglas_vaz_restore_test` com `ON_ERROR_STOP=1`, seguido de descarte do banco e do dump temporário):
+
+| Métrica | Origem | Restaurado |
+| --- | --- | --- |
+| tabelas base (`public`, incl. `_prisma_migrations`) | 20 | 20 |
+| migrations aplicadas | 2 | 2 |
+| usuários | 4 | 4 |
+| consultas | 4 | 4 |
+| eventos de consulta | 9 | 9 |
+| solicitações de agenda | 4 | 4 |
+| eventos de auditoria | 55 | 55 |
+| artigos | 4 | 4 |
+
 ## O que este teste não cobre
 
 - Backup gerenciado e retenção de 30 dias: são configuração do provedor (Vercel/Prisma Postgres)

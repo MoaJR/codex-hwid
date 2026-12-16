@@ -17,15 +17,14 @@ Aplicação web exclusiva da operação clínica e presença institucional do **
 ## Comandos principais de desenvolvimento local
 
 ```bash
-docker compose -f compose.dev.yml up -d --wait
-npm run db:generate
-npm run db:migrate:deploy
-npm run db:inspect:schema
-npm run db:seed:articles
+npm run local:bootstrap
 
 npm test
 npm run typecheck
 npm run build:next
+npm run scheduling:check
+npm run privacy:check
+npm run retention:apply
 npm run e2e:frontend
 ```
 
