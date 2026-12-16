@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+env.local.accounts
+.e2e-account.lock
+node_modules/
+.next/
+test-results/
+playwright-report/
+blob-report/

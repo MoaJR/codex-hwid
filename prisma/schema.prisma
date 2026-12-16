@@ -1,0 +1,224 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  DOCTOR
+  ADMIN
+  SECRETARY
+  PATIENT
+}
+
+enum AuditOutcome {
+  ALLOWED
+  DENIED
+  FAILED
+}
+
+enum ArticleStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ArticleBlockType {
+  PARAGRAPH
+  HEADING
+  LIST_ITEM
+  CALLOUT
+}
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  name          String
+  emailVerified Boolean  @default(false)
+  image         String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(6)
+
+  sessions          Session[]
+  accounts          Account[]
+  roles             UserRole[]
+  doctorProfile     Doctor?
+  patientProfile    Patient?
+  authoredArticles  Article[]    @relation("ArticleAuthor")
+  reviewedArticles  Article[]    @relation("ArticleReviewer")
+  actorAudits       AuditEvent[] @relation("AuditActor")
+  subjectAudits     AuditEvent[] @relation("AuditSubject")
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  expiresAt DateTime @db.Timestamptz(6)
+  ipAddress String?
+  userAgent String?
+  userId    String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Account {
+  id                    String    @id @default(uuid())
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(6)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(6)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(uuid())
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([identifier])
+  @@index([expiresAt])
+}
+
+model RateLimit {
+  id          String @id @default(uuid())
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+}
+
+model ApiRateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime @db.Timestamptz(6)
+
+  @@index([resetAt])
+}
+
+model UserRole {
+  id        String   @id @default(uuid())
+  userId    String
+  role      Role
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, role])
+  @@index([role])
+}
+
+model Doctor {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  displayName String
+  timezone    String   @default("America/Sao_Paulo")
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  user        User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  assignments CareAssignment[]
+}
+
+model Patient {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  user        User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  assignments CareAssignment[]
+}
+
+model CareAssignment {
+  id        String    @id @default(uuid())
+  patientId String
+  doctorId  String
+  startedAt DateTime  @default(now()) @db.Timestamptz(6)
+  endedAt   DateTime? @db.Timestamptz(6)
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctor  Doctor  @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+
+  @@index([doctorId, endedAt])
+  @@index([patientId, endedAt])
+}
+
+model AuditEvent {
+  id            String       @id @default(uuid())
+  action        String
+  outcome       AuditOutcome @default(ALLOWED)
+  source        String
+  actorUserId   String?
+  subjectUserId String?
+  resourceType  String?
+  resourceId    String?
+  createdAt     DateTime     @default(now()) @db.Timestamptz(6)
+
+  actor   User? @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  subject User? @relation("AuditSubject", fields: [subjectUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([actorUserId])
+  @@index([subjectUserId])
+  @@index([resourceType, resourceId])
+}
+
+model Article {
+  id             String        @id @default(uuid())
+  slug           String        @unique
+  title          String
+  summary        String
+  category       String
+  readingMinutes Int
+  status         ArticleStatus @default(DRAFT)
+  version        Int           @default(1)
+  publishedAt    DateTime?     @db.Timestamptz(6)
+  authorUserId   String?
+  reviewerUserId String?
+  createdAt      DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(6)
+
+  author   User?          @relation("ArticleAuthor", fields: [authorUserId], references: [id], onDelete: Restrict)
+  reviewer User?          @relation("ArticleReviewer", fields: [reviewerUserId], references: [id], onDelete: Restrict)
+  blocks   ArticleBlock[]
+
+  @@index([status, publishedAt])
+  @@index([status, category])
+}
+
+model ArticleBlock {
+  id        String           @id @default(uuid())
+  articleId String
+  position  Int
+  kind      ArticleBlockType @default(PARAGRAPH)
+  text      String
+  createdAt DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime         @updatedAt @db.Timestamptz(6)
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, position])
+}

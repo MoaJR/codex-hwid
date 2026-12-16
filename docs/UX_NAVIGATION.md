@@ -36,17 +36,16 @@ Não mostrar CMS, gestão, configurações profissionais, pacientes de terceiros
 - Desktop (1024px+): sidebar persistente, colapsável; conteúdo fluido com limite de largura quando apropriado.
 Os breakpoints são referências iniciais; validar com o layout e conteúdo real, não tratar como valores rígidos.
 
-## Estado implementado (11/11/2026)
-A casca real é `src/app/painel/layout.tsx` + `src/components/dashboard/app-shell.tsx`. O que existe hoje:
+## Estado implementado (16/12/2026 — Marco 1 da reconstrução do zero)
+A casca real é `src/app/painel/layout.tsx` + `src/components/dashboard/app-shell.tsx`, alimentada por `src/modules/account/panel-access.mjs`:
 
-- **Menu único** derivado de `navigationForRoles` (grupos Geral, Atendimento, Site, Gestão, Conta), sem item duplicado por papel. `profileForRoles` produz três perfis de interface: Médico e administrador, Secretaria e Paciente.
-- **Desktop (≥ 901 px)**: sidebar persistente em azul profundo e **recolhível** pelo botão do cabeçalho (`aria-expanded`, `aria-controls`). Recolhida, ela mantém `--sidebar-width-collapsed` (76 px), mostra só ícones e o monograma, preserva o rótulo na árvore de acessibilidade (texto clipado, não removido) e oferece `title` como tooltip nativa. A preferência fica em `localStorage` e é restaurada depois da hidratação, sem atributo divergente no HTML e sem animação no carregamento. O conteúdo acompanha a largura via `--sidebar-current-width`.
-- **Tablet (768–1023 px)**: a faixa 768–900 usa a gaveta; 901–1023 mantém a sidebar completa, que pode ser recolhida manualmente quando o conteúdo precisar de espaço.
-- **Mobile (≤ 900 px)**: topbar fixa com o **título da seção atual** (fallback “Painel”), acionador “Abrir menu” e uma **barra inferior** com até três destinos frequentes (`--app-bottom-nav-height`, alvos de 44 px, `aria-current`, indicador além da cor) mais o botão “Mais opções do menu”, que abre a gaveta com o menu completo. A barra some enquanto a gaveta está aberta e respeita `env(safe-area-inset-bottom)`.
-- **Prioridade da barra**: Início, Agenda, Conteúdos, Acompanhar, Conta — respeitando os módulos autorizados. Administração nunca entra na barra; o titular a alcança pelo drawer.
-- **Gaveta**: Escape, clique no overlay, foco movido para o primeiro link, foco devolvido ao acionador e fundo `inert`.
-- **Autorização**: o menu e a barra são apenas apresentação. Cada rota `/painel/*` mantém `requirePanelPage`/`requirePermissionPage`/`requirePatientPage`; rotas legadas respondem 308 em `next.config.mjs`.
-- **Testes**: `tests/panel-access.test.mjs` cobre prioridades e negações; `tests/design-tokens.test.mjs` guarda tokens, piso de 12 px e alvos de 44 px; `tests/e2e/dashboard-shell.spec.ts` cobre colapso, persistência, título da topbar, barra inferior por perfil, Escape e overflow.
+- **Duas experiências autenticadas distintas (`data-experience`)**:
+  - **Painel profissional (`professional`)**: superfície estruturada em Azul Profundo (`#023859`) para a conta única do Dr. Douglas Vaz (`DOCTOR` + `ADMIN` → rótulo `"Médico e administrador"`, sem seletor de papel e sem itens duplicados) e para a `Secretaria` dentro do escopo autorizado.
+  - **Portal do paciente (`patient`)**: superfície clara e acolhedora (`#FFFFFF` / `#EAF2F8`) exclusiva para `PATIENT`, com rótulos orientados ao paciente (`"Portal do paciente"`, `"Início"`, `"Minha conta e segurança"`), sem termos ou links profissionais.
+- **Honestidade de módulos (`implemented`)**: `modulesForRoles` retorna por padrão somente módulos com `implemented: true`. No Marco 1 estão ativos `Visão geral` (`/painel`) e `Minha conta e segurança` (`/painel/conta`). `Conteúdos` e `Administração` serão ativados no Marco 2; `Agenda` e `Meus atendimentos`, no Marco 3.
+- **Desktop (≥ 901 px)**: sidebar persistente (`284 px`) e **recolhível** (`76 px`) pelo botão do cabeçalho (`aria-expanded`, `aria-controls`). Preferência persistida por experiência em `localStorage` após a hidratação (`data-ready`), rótulos preservados na árvore de acessibilidade (clip 1×1 px) e `title` nativo.
+- **Mobile (≤ 900 px)**: topbar fixa com o **título da seção atual** (`sectionForPath`), acionador `"Abrir menu"` para a gaveta acessível (`Escape`, clique no overlay, foco movido ao primeiro link, retorno de foco ao acionador e fundo `inert`) e **barra inferior** com até três destinos frequentes (alvos ≥ 44 px, `aria-current="page"`, indicador superior além da cor e `env(safe-area-inset-bottom)`), mais `"Mais"` quando `hasMore` for verdadeiro (`admin` nunca entra na barra).
+- **Autorização e testes**: guardas server-only em todas as páginas (`requirePanelPage`, `requireAccountPage`, `requirePermissionPage`), redirect 308 `/conta` → `/painel/conta` em `next.config.mjs`, cobertura unitária em `tests/panel-access.test.mjs` e `tests/role-matrix.test.mjs`, e aceite em navegador real em `tests/e2e/shells-and-roles.spec.ts` (desktop e mobile).
 
 
 ## Componentes e acessibilidade

@@ -1,5 +1,7 @@
 # Rotas implementadas
 
+> **Estado da reconstrução do zero em 16/12/2026 (Marco 1):** estão ativas e validadas no código atual todas as rotas públicas (`/`, `/sobre`, `/tratamentos`, `/tratamentos/[slug]`, `/consulta-online`, `/agendar`, `/contato`, `/privacidade`, `/blog`, `/blog/[slug]`, `/api/articles`, `/api/health`) e as rotas autenticadas de base e conta (`/login`, `/painel`, `/painel/conta`, redirect 308 `/conta` → `/painel/conta`, `/api/auth/[...all]`, `/api/account/sessions/revoke-others`, `/api/account/password`). As rotas editoriais (`/painel/conteudos*`, `/painel/administracao`, `/api/admin/articles*`) entram no **Marco 2**, e as rotas operacionais de agenda (`/painel/agenda`, `/painel/acompanhamento`, `/api/medico/*`, `/api/paciente/*`) entram no **Marco 3**, mantendo os contratos canônicos da tabela abaixo.
+
 | Rota | Estado |
 | --- | --- |
 | / | Home React |

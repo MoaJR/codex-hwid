@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+
+# Environment & local secrets (never commit)
+.env
+.env.*
+!.env.example
+env.local.accounts
+
+# Local E2E & locks
+.e2e-account.lock
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Logs & OS
+npm-debug.log*
+*.tsbuildinfo
+.DS_Store
+Thumbs.db

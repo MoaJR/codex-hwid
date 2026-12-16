@@ -1,0 +1,44 @@
+{
+  "name": "douglas-vaz-sistema",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "node scripts/build.mjs",
+    "build:next": "prisma generate && next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "db:generate": "prisma generate",
+    "db:validate": "prisma validate",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:check": "node scripts/db-check.mjs",
+    "db:inspect:schema": "node scripts/inspect-schema.mjs",
+    "db:seed:articles": "node scripts/seed-articles.mjs",
+    "services:check": "node scripts/services-check.mjs",
+    "auth:check": "node scripts/auth-check.mjs",
+    "auth:provision": "node scripts/provision-access.mjs",
+    "e2e:account": "node scripts/e2e-account.mjs",
+    "e2e:frontend": "playwright test",
+    "e2e:frontend:ui": "playwright test --ui",
+    "e2e:frontend:report": "playwright show-report",
+    "e2e:frontend:install": "playwright install chromium"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.5.0",
+    "better-auth": "^1.2.5",
+    "next": "^15.2.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "server-only": "^0.0.1",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.1",
+    "@types/node": "^22.13.10",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "prisma": "^6.5.0",
+    "typescript": "^5.8.2"
+  }
+}

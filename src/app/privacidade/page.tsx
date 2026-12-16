@@ -1,0 +1,120 @@
+import type { Metadata } from "next";
+import { SiteShell } from "@/components/site/site-shell";
+import { DOCTOR_CONFIG } from "@/config/doctor";
+
+export const metadata: Metadata = {
+  title: "Privacidade e proteção de dados",
+  description:
+    "Transparência sobre tratamento de dados pessoais, segurança da conta, cookies estritamente necessários e direitos do titular (LGPD).",
+};
+
+export default function PrivacidadePage() {
+  return (
+    <SiteShell>
+      <section className="page-hero">
+        <div className="container page-hero-inner">
+          <span className="eyebrow">Transparência e LGPD</span>
+          <h1>Privacidade e proteção de dados</h1>
+          <p className="lead">
+            Esta página descreve com exatidão quais dados o sistema trata atualmente, onde são
+            processados e quais controles técnicos protegem sua conta.
+          </p>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="container prose-stack" style={{ marginInline: 0 }}>
+          <div className="panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+            <h2>1. Controlador, encarregado e canal do titular</h2>
+            <p>
+              O controlador dos dados pessoais tratados nesta operação exclusiva e o responsável
+              pela função de encarregado (DPO) é o próprio profissional titular,{" "}
+              <strong>{DOCTOR_CONFIG.name}</strong>.
+            </p>
+            <div className="context-notice">
+              <strong style={{ color: "var(--brand-deep)" }}>Canal oficial em confirmação</strong>
+              <p>
+                O endereço eletrônico oficial exclusivo para solicitações de direitos do titular
+                previstos na Lei Geral de Proteção de Dados (Lei nº 13.709/2018) encontra-se em
+                confirmação institucional e será publicado nesta seção antes de qualquer operação
+                com dados reais de pacientes.
+              </p>
+            </div>
+          </div>
+
+          <div className="panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+            <h2>2. Escopo atual e minimização de dados</h2>
+            <ul>
+              <li>
+                <strong>Navegação pública:</strong> as páginas institucionais e o blog educativo
+                não possuem formulários públicos de coleta pessoal nem rastreadores de publicidade.
+              </li>
+              <li>
+                <strong>Contas autenticadas:</strong> tratam exclusivamente dados cadastrais mínimos
+                de identificação (nome e e-mail), credencial de senha protegida por hash
+                criptográfico, sessão autenticada no servidor e papéis de acesso.
+              </li>
+              <li>
+                <strong>Isolamento do paciente:</strong> no Portal do paciente, toda consulta de
+                dados deriva estritamente do usuário autenticado na sessão do servidor. Quando os
+                fluxos operacionais de agenda estiverem habilitados, pacientes consultam apenas os
+                próprios atendimentos e solicitações de horário (que dependem de análise e aprovação
+                da equipe, sem reserva automática e sem coleta de motivos clínicos, texto livre ou
+                anexos).
+              </li>
+              <li>
+                <strong>Sem prontuário eletrônico neste marco:</strong> o sistema não armazena
+                evoluções clínicas, diagnósticos, receitas, documentos ou anexos de saúde.
+              </li>
+            </ul>
+          </div>
+
+          <div className="panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+            <h2>3. Finalidades, bases legais e cookies</h2>
+            <ul>
+              <li>
+                <strong>Autenticação e gestão da conta:</strong> execução de contrato ou de
+                procedimentos preliminares relacionados ao atendimento solicitado pelo titular.
+              </li>
+              <li>
+                <strong>Segurança e trilha de auditoria:</strong> legítimo interesse para prevenção
+                a fraudes e segurança da informação, registrando apenas metadados técnicos mínimos
+                (ação, horário e identificadores internos), sem conteúdo clínico.
+              </li>
+              <li>
+                <strong>Cookies:</strong> utilizamos exclusivamente o cookie técnico de sessão
+                autenticada (<code>HTTPOnly</code>, <code>SameSite</code> e <code>Secure</code> em
+                HTTPS). Não há cookies analíticos, pixels de terceiros ou perfis comportamentais.
+              </li>
+            </ul>
+          </div>
+
+          <div className="panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+            <h2>4. Operadores, infraestrutura e retenção</h2>
+            <p>
+              A aplicação é hospedada na plataforma <strong>Vercel</strong> e utiliza banco de dados
+              gerenciado <strong>Prisma Postgres</strong> em região nos Estados Unidos (
+              <code>iad1</code>), configurando transferência internacional amparada por contratos
+              padrão de processamento e segurança dos provedores. Não há integrações externas de
+              marketing, chat ou mídia de terceiros.
+            </p>
+            <ul>
+              <li>
+                <strong>Sessões expiradas e controles efêmeros de limite:</strong> descartados em
+                rotina de retenção técnica após o vencimento.
+              </li>
+              <li>
+                <strong>Registros de auditoria de segurança:</strong> prazo de guarda de 5 anos.
+              </li>
+              <li>
+                <strong>Registros operacionais de consultas (quando aplicáveis):</strong> prazo de
+                guarda de 20 anos, alinhado às normas de preservação documental em saúde, com
+                rotina diária de backup gerenciado (retenção de 30 dias).
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </SiteShell>
+  );
+}

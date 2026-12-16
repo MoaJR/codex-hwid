@@ -1,0 +1,136 @@
+/* ==========================================================================
+   Design Tokens — Dr. Douglas Vaz (Identidade Visual Oficial)
+   Fonte: docs/VISUAL_IDENTITY.md e docs/identidade visual/
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* 1. Paleta institucional oficial (inalterável) */
+  --brand-primary: #0367A6; /* Azul Suave — ação principal e links */
+  --brand-deep: #023859;    /* Azul Profundo — estrutura, navegação e títulos */
+  --brand-serene: #0378A6;  /* Azul Sereno — apoio e estados secundários */
+  --brand-light: #049DBF;   /* Azul Claro — acentos gráficos, foco e destaques */
+  --neutral-100: #F2F2F2;   /* Cinza Neutro — base neutra luminosa */
+
+  /* Aliases compatíveis com documentação */
+  --brand-neutral: var(--neutral-100);
+  --brand-cyan: var(--brand-light);
+
+  /* 2. Superfícies e neutros funcionais derivados (WCAG 2.2 AA) */
+  --color-bg: var(--neutral-100);
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F8FAFC;
+  --color-surface-tinted: #EAF2F8;
+  --color-surface-serene: #E3F1F7;
+  --color-ink: #0B1D30;
+  --color-ink-secondary: #243B53;
+  --color-muted: #4A5B73;
+  --color-border: #D5E0EC;
+  --color-border-strong: #9FBDD4;
+  --color-on-brand: #FFFFFF;
+  --color-sidebar-text: #F4F8FB;
+  --color-sidebar-muted: #C9DCEB;
+  --color-overlay: rgba(2, 56, 89, 0.48);
+
+  /* 3. Ações e foco */
+  --color-action: var(--brand-primary);
+  --color-action-hover: var(--brand-deep);
+  --color-focus-ring: var(--brand-primary);
+  --focus-outline: 2px solid var(--color-focus-ring);
+  --focus-outline-on-dark: 2px solid var(--brand-light);
+
+  /* 4. Estados semânticos (sempre combinados com ícone/forma + texto) */
+  --color-success: #1D6946;
+  --color-success-soft: #DCEFE4;
+  --color-success-border: #9ACBB0;
+
+  --color-warning-text: #74530E;
+  --color-warning-soft: #FFF2D6;
+  --color-warning-border: #E0BE74;
+
+  --color-danger: #9B3B24;
+  --color-danger-soft: #FFF0EC;
+  --color-danger-border: #E5B0A2;
+
+  --color-info-strong: #023859;
+  --color-info-soft: #EAF2F8;
+  --color-info-border: #A9C7DF;
+
+  --color-neutral-strong: #4A5568;
+  --color-neutral-soft: #EAECEF;
+  --color-neutral-border: #CBD5E0;
+
+  /* 5. Tipografia (DM Sans principal, Gantari complementar via next/font) */
+  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: var(--font-gantari), var(--font-dm-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Escala tipográfica com piso absoluto de 12px e piso funcional de 14px */
+  --text-xs: 0.75rem;    /* 12px — apenas micro-rótulos/badges em caixa alta */
+  --text-sm: 0.875rem;   /* 14px — piso funcional para controles, tabelas e apoio */
+  --text-base: 1rem;     /* 16px — texto principal e campos de formulário */
+  --text-md: 1.125rem;   /* 18px — lead e subtítulos */
+  --text-lg: 1.25rem;    /* 20px — títulos de card e seção compacta */
+  --text-xl: 1.5rem;     /* 24px — títulos de bloco */
+  --text-2xl: clamp(1.75rem, 2.8vw, 2.375rem); /* 28px–38px */
+  --text-3xl: clamp(2.125rem, 4vw, 3.25rem);   /* 34px–52px */
+
+  --leading-tight: 1.2;
+  --leading-snug: 1.35;
+  --leading-normal: 1.6;
+  --leading-relaxed: 1.72;
+
+  --tracking-tight: -0.02em;
+  --tracking-normal: 0em;
+  --tracking-wide: 0.08em;
+
+  /* 6. Espaçamento (base 4px) */
+  --space-1: 0.25rem;  /* 4px */
+  --space-2: 0.5rem;   /* 8px */
+  --space-3: 0.75rem;  /* 12px */
+  --space-4: 1rem;     /* 16px */
+  --space-5: 1.25rem;  /* 20px */
+  --space-6: 1.5rem;   /* 24px */
+  --space-8: 2rem;     /* 32px */
+  --space-10: 2.5rem;  /* 40px */
+  --space-12: 3rem;    /* 48px */
+  --space-16: 4rem;    /* 64px */
+  --space-20: 5rem;    /* 80px */
+
+  /* 7. Raios, bordas e elevação discreta */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-pill: 999px;
+
+  --shadow-xs: 0 1px 2px rgba(2, 56, 89, 0.05);
+  --shadow-sm: 0 2px 8px rgba(2, 56, 89, 0.06);
+  --shadow-md: 0 8px 24px rgba(2, 56, 89, 0.09);
+
+  /* 8. Dimensões de layout e alvos de toque */
+  --touch-target-min: 44px;
+  --site-max-width: 1160px;
+  --reading-max-width: 720px;
+  --header-height: 72px;
+
+  /* Shells autenticadas (Painel Profissional e Portal do Paciente) */
+  --sidebar-width: 284px;
+  --sidebar-width-collapsed: 76px;
+  --topbar-height: 60px;
+  --app-bottom-nav-height: 64px;
+  --app-content-max: 1120px;
+
+  /* 9. Camadas (z-index) */
+  --z-header: 100;
+  --z-sidebar: 150;
+  --z-overlay: 200;
+  --z-drawer: 250;
+  --z-modal: 300;
+  --z-skip-link: 500;
+
+  /* 10. Movimento */
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}

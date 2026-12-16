@@ -1,0 +1,103 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+const ROOT = process.cwd();
+const tokensCss = fs.readFileSync(path.join(ROOT, "src/styles/tokens.css"), "utf8");
+const globalsCss = fs.readFileSync(path.join(ROOT, "src/app/globals.css"), "utf8");
+
+function hexToRgb(hex) {
+  const clean = hex.replace("#", "");
+  const full =
+    clean.length === 3
+      ? clean
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : clean;
+  const intVal = Number.parseInt(full, 16);
+  return [(intVal >> 16) & 255, (intVal >> 8) & 255, intVal & 255];
+}
+
+function relativeLuminance([r, g, b]) {
+  const channel = (v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+function contrastRatio(hexA, hexB) {
+  const l1 = relativeLuminance(hexToRgb(hexA));
+  const l2 = relativeLuminance(hexToRgb(hexB));
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+test("tokens.css declares exact official 5 brand colors and official fonts", () => {
+  assert.match(tokensCss, /--brand-primary:\s*#0367A6;/i);
+  assert.match(tokensCss, /--brand-deep:\s*#023859;/i);
+  assert.match(tokensCss, /--brand-serene:\s*#0378A6;/i);
+  assert.match(tokensCss, /--brand-light:\s*#049DBF;/i);
+  assert.match(tokensCss, /--neutral-100:\s*#F2F2F2;/i);
+  assert.match(tokensCss, /--font-dm-sans/);
+  assert.match(tokensCss, /--font-gantari/);
+});
+
+test("globals.css contains zero hardcoded hex colors and zero retired serif/navy values", () => {
+  const globalsWithoutComments = globalsCss.replace(/\/\*[\s\S]*?\*\//g, "");
+  const hexMatches = globalsWithoutComments.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
+  assert.deepEqual(
+    hexMatches,
+    [],
+    `Expected zero raw hex colors in globals.css, found: ${hexMatches.join(", ")}`
+  );
+  assert.doesNotMatch(globalsCss, /Georgia/i);
+  assert.doesNotMatch(tokensCss, /Georgia/i);
+  assert.doesNotMatch(tokensCss, /#0a1f44|#1d4ed8/i);
+});
+
+test("typography scale respects 12px floor and touch target token is 44px", () => {
+  assert.match(tokensCss, /--touch-target-min:\s*44px;/);
+  assert.match(tokensCss, /--sidebar-width-collapsed:\s*76px;/);
+
+  const pxFontSizes = [...tokensCss.matchAll(/--text-[a-z0-9-]+:\s*([0-9.]+)rem/g)].map(
+    (m) => Number(m[1]) * 16
+  );
+  assert.ok(pxFontSizes.length >= 6);
+  for (const px of pxFontSizes) {
+    assert.ok(px >= 12, `Font token below 12px floor: ${px}px`);
+  }
+});
+
+test("brand and semantic text/background pairs satisfy WCAG 2.2 AA contrast", () => {
+  const normalTextPairs = [
+    ["#023859", "#F2F2F2"], // brand-deep on neutral-100
+    ["#023859", "#FFFFFF"], // brand-deep on surface
+    ["#0367A6", "#F2F2F2"], // brand-primary on neutral-100
+    ["#0367A6", "#FFFFFF"], // brand-primary on surface
+    ["#FFFFFF", "#0367A6"], // white on brand-primary button
+    ["#FFFFFF", "#023859"], // white on brand-deep sidebar/footer
+    ["#C9DCEB", "#023859"], // sidebar-muted on brand-deep
+    ["#0B1D30", "#F2F2F2"], // color-ink on neutral-100
+    ["#4A5B73", "#F2F2F2"], // color-muted on neutral-100
+    ["#4A5B73", "#EAF2F8"], // color-muted on tinted surface
+    ["#1D6946", "#DCEFE4"], // success on success-soft
+    ["#74530E", "#FFF2D6"], // warning on warning-soft
+    ["#9B3B24", "#FFF0EC"], // danger on danger-soft
+    ["#023859", "#EAF2F8"], // info-strong on info-soft
+  ];
+
+  for (const [fg, bg] of normalTextPairs) {
+    const ratio = contrastRatio(fg, bg);
+    assert.ok(
+      ratio >= 4.5,
+      `Expected contrast >= 4.5:1 for ${fg} on ${bg}, got ${ratio.toFixed(2)}:1`
+    );
+  }
+
+  // UI graphical indicator contrast >= 3.0:1
+  assert.ok(contrastRatio("#049DBF", "#023859") >= 3.0);
+});

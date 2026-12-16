@@ -1,8 +1,9 @@
 # Design system — identidade visual Dr. Douglas Vaz
 
-Status: **aplicado em código a partir de 09/11/2026**, com pendências registradas na seção 9.
-Fonte da marca: `docs/identidade visual/Apresentação Identidade Visual Douglas Vaz.pdf`
-(apresentação exportada do Figma; ver observação metodológica na seção 8).
+> **Atualização de 16/12/2026 (reconstrução do zero — Marco 1):** a implementação em `src/styles/tokens.css` e `src/app/globals.css` já nasce sem qualquer dívida hexadecimal legada (**0** cores hex em `globals.css`), carregando oficialmente `DM Sans` (`--font-sans`) e `Gantari` (`--font-display`) via `next/font/google` auto-hospedado e utilizando os assets PNG oficiais copiados sem alteração destrutiva de `docs/identidade visual/` para `public/brand/` (`logo-completa-azul-marinho.png`, `icone-logo.png`, `nome-logo.png`) e `public/images/dr-douglas-vaz.png`. A largura expandida da sidebar desktop foi calibrada em `284px` (`--sidebar-width`) e a recolhida em `76px` (`--sidebar-width-collapsed`).
+
+Status histórico anterior: aplicado originalmente em 09/11/2026.
+Fonte da marca: `docs/identidade visual/` e `Apresentação Identidade Visual Douglas Vaz.pdf`.
 
 ## 1. Marca
 
