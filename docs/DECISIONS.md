@@ -326,3 +326,20 @@ Esta decisão atualiza a apresentação e a organização de navegação; não a
 
 **Consequências.** O cofre privado está pronto para receber a Fase 6A (prontuário) e 6B (documentos assinados) sem nova infraestrutura. A UI do paciente para `/painel/documentos` (módulo do portal) fica para a entrega seguinte, junto do PEP. Nada foi publicado: a branch `feat/fase6-onda1` não foi mesclada em `main`, não há deploy e a produção continua sem escopo clínico ativo. Guardas: `tests/clinical-foundation.test.mjs` (7 casos) e `tests/role-matrix.test.mjs` (escopo clínico e documentos privados).
 
+
+---
+
+## 2026-12-17 — Fase 6A (domínio do PEP): prontuário cifrado, imutável e com sessão fresca (Gate G4-A)
+
+**Contexto.** Com a fundação 6C entregue, faltava a camada de domínio do Prontuário Eletrônico Psiquiátrico: conteúdo estruturado, integridade verificável, imutabilidade após finalização, adendos, reforço de autenticação e auditoria sem texto clínico.
+
+**Escolhas.**
+1. **Schema aditivo** (`20261217200000_add_clinical_encounters`): `ClinicalEncounterStatus`, `Session.clinicalStepUpAt` (nullable) e `PatientClinicalSummary`, `ClinicalEncounter`, `ClinicalEncounterAddendum` com FKs `Restrict`. Checks: `version >= 1`, formato do `sha256`, `keyVersion >= 1` no adendo e `FINALIZED` sempre com `finalizedAt` + `contentSha256`. `db:inspect:schema` atualizado (24 tabelas, 12 enums, 22 checks, `ready`).
+2. **Conteúdo estruturado** (`src/modules/clinical/encounter-content.mjs`): quatro blocos fixos (`anamnese`, `exameEstadoMental`, `hipotesesDiagnosticas`, `conduta`) com limites por campo, rejeição de campo desconhecido, canonização em ordem fixa (hash determinístico) e texto de adendo normalizado. Campos desconhecidos são recusados (evita texto clínico fora do prontuário).
+3. **Criptografia e integridade**: todo o conteúdo narrativo é gravado só como envelope `AES-256-GCM` com AAD por recurso (`ClinicalEncounter`/`ClinicalEncounterAddendum`), `contentSha256` sobre o canônico; na abertura o servidor decifra, reverifica o hash e falha fechado em divergência (`INTEGRITY_MISMATCH`). Chave apenas em `CLINICAL_ENCRYPTION_KEY`; sem chave, as operações respondem `ENCRYPTION_UNAVAILABLE`.
+4. **Imutabilidade**: rascunho `IN_PROGRESS` usa versão otimista; `FINALIZED` não aceita update nem delete (inexiste função de exclusão) — retificações só por adendo com carimbo UTC. As transições usam `updateMany` condicionado a `status: "IN_PROGRESS"` + `version`, fechando corrida entre dois salvamentos/finalizações.
+5. **Gate G4-A**: abrir, salvar, finalizar e adendar exigem `Session.clinicalStepUpAt` dentro de 15 minutos; a marcação só é concedida por `POST /api/clinical/step-up` (senha atual via Better Auth, origem canônica, rate limit 5/15 min, auditoria `CLINICAL_STEP_UP_GRANTED`/`REJECTED`, marcação apenas da sessão atual).
+6. **Autorização e escopo**: `clinical.read`/`clinical.write` exclusivos de `DOCTOR`; médico resolvido por `Doctor.userId = actor.userId`; nenhum `patientId`/`doctorId` do cliente é autoridade. Auditoria `CLINICAL_ENCOUNTER_CREATED`/`UPDATED`/`FINALIZED`/`ADDENDUM_ADDED`/`OPENED` sem texto clínico.
+
+**Consequências.** O prontuário está pronto em domínio/persistência e coberto por testes unitários e de contrato (`tests/clinical-encounters.test.mjs`). **Ainda não há UI nem API HTTP de prontuário**: `/painel/prontuarios`, o módulo no painel, o atalho na agenda e a seção pública de `/privacidade` (aprovada em D8) ficam para a entrega seguinte. Nada saiu da branch `feat/fase6-onda1`: sem merge em `main` e sem deploy.
+

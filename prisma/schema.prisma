@@ -77,6 +77,11 @@ enum PrivateDocumentKind {
   ISSUED_DOCUMENT
 }
 
+enum ClinicalEncounterStatus {
+  IN_PROGRESS
+  FINALIZED
+}
+
 model User {
   id            String   @id @default(uuid())
   email         String   @unique
@@ -103,6 +108,8 @@ model User {
   decidedAppointmentReqs    AppointmentRequest[] @relation("AppointmentReqDecidedBy")
   updatedClinicSettings     ClinicSettings[]     @relation("ClinicSettingsUpdatedBy")
   uploadedPrivateDocuments  PrivateDocument[]    @relation("PrivateDocumentUploadedBy")
+  updatedClinicalSummaries  PatientClinicalSummary[] @relation("ClinicalSummaryUpdatedBy")
+  authoredClinicalAddendums ClinicalEncounterAddendum[] @relation("ClinicalAddendumAuthor")
 }
 
 model Session {
@@ -114,6 +121,7 @@ model Session {
   userId    String
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  clinicalStepUpAt DateTime? @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -196,6 +204,7 @@ model Doctor {
   availabilityExceptions AvailabilityException[]
   appointments           Appointment[]
   appointmentRequests    AppointmentRequest[]
+  clinicalEncounters     ClinicalEncounter[]
 }
 
 model Patient {
@@ -209,6 +218,8 @@ model Patient {
   appointments        Appointment[]
   appointmentRequests AppointmentRequest[]
   privateDocuments    PrivateDocument[]
+  clinicalSummary     PatientClinicalSummary?
+  clinicalEncounters  ClinicalEncounter[]
 }
 
 model CareAssignment {
@@ -368,6 +379,7 @@ model Appointment {
   cancelledBy       User?               @relation("AppointmentCancelledBy", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
   events            AppointmentEvent[]
   originatingReq    AppointmentRequest?
+  clinicalEncounter ClinicalEncounter?
 
   @@index([doctorId, startsAt])
   @@index([patientId, startsAt])
@@ -466,4 +478,66 @@ model PrivateDocument {
 
   @@index([patientId, createdAt])
   @@index([uploadedByUserId])
+}
+
+/// Prontuário Eletrônico Psiquiátrico (Fase 6A). Campos narrativos existem apenas
+/// como envelope AES-256-GCM (ciphertext/iv/authTag/keyVersion); nenhum texto clínico
+/// legível é persistido. Acesso exclusivo de ROLES.DOCTOR com reforço de sessão (G4-A).
+model PatientClinicalSummary {
+  id                String   @id @default(uuid())
+  patientId         String   @unique
+  contentCiphertext String?
+  contentIv         String?
+  contentAuthTag    String?
+  contentKeyVersion Int?
+  version           Int      @default(1)
+  updatedByUserId   String?
+  createdAt         DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @db.Timestamptz(6)
+
+  patient   Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  updatedBy User?   @relation("ClinicalSummaryUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+}
+
+model ClinicalEncounter {
+  id                String                  @id @default(uuid())
+  patientId         String
+  doctorId          String
+  appointmentId     String?                 @unique
+  status            ClinicalEncounterStatus @default(IN_PROGRESS)
+  contentCiphertext String?
+  contentIv         String?
+  contentAuthTag    String?
+  contentKeyVersion Int?
+  contentSha256     String?
+  version           Int                     @default(1)
+  finalizedAt       DateTime?               @db.Timestamptz(6)
+  createdAt         DateTime                @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime                @updatedAt @db.Timestamptz(6)
+
+  patient     Patient                     @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctor      Doctor                      @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  appointment Appointment?                @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  addendums   ClinicalEncounterAddendum[]
+
+  @@index([patientId, createdAt])
+  @@index([doctorId, createdAt])
+}
+
+/// Adendos de retificação: após FINALIZED o encontro não é editado nem excluído.
+model ClinicalEncounterAddendum {
+  id                String   @id @default(uuid())
+  encounterId       String
+  authorUserId      String
+  contentCiphertext String
+  contentIv         String
+  contentAuthTag    String
+  contentKeyVersion Int
+  contentSha256     String
+  createdAt         DateTime @default(now()) @db.Timestamptz(6)
+
+  encounter ClinicalEncounter @relation(fields: [encounterId], references: [id], onDelete: Restrict)
+  author    User              @relation("ClinicalAddendumAuthor", fields: [authorUserId], references: [id], onDelete: Restrict)
+
+  @@index([encounterId, createdAt])
 }

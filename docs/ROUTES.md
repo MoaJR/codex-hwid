@@ -54,6 +54,7 @@
 | /api/paciente/documents/[id]/download | GET protegido do próprio documento (anexo, `nosniff`, `private, no-store`, auditoria `PRIVATE_DOCUMENT_DOWNLOADED`); documento de terceiro responde 404 — Fase 6C |
 | /api/medico/appointment-requests/[id]/approve | POST protegido; aprova e cria a consulta na mesma transação |
 | /api/medico/appointment-requests/[id]/reject | POST protegido; recusa a solicitação preservando o registro |
+| /api/clinical/step-up | POST protegido do médico (`clinical.read` exclusivo de `DOCTOR`): origem canônica, senha atual verificada pelo Better Auth, rate limit de 5 tentativas/15 min e marcação apenas da sessão atual (`Session.clinicalStepUpAt`) para o reforço de autenticação do Gate G4-A. Nenhum usuário, sessão ou marcação vem do cliente — Fase 6A, branch `feat/fase6-onda1` |
 | /api/health | Saúde da aplicação, não verifica banco |
 | /robots.txt | Metadata route dinâmica (`src/app/robots.ts`): permite `/`, bloqueia `/painel`, `/api/`, `/login` e `/primeiro-acesso` e publica `Host` + `Sitemap` apenas quando há origem canônica válida (`BETTER_AUTH_URL`, ou `http://localhost:3000` fora de Produção). É orientação de rastreamento, não controle de acesso |
 | /sitemap.xml | Metadata route dinâmica (`src/app/sitemap.ts`): rotas institucionais públicas + artigos `PUBLISHED` não futuros via `listPublicArticles`; nunca lista `/painel`, `/api/*`, `/login` ou `/primeiro-acesso`; sem origem canônica (Produção mal configurada) ou em falha de banco, não derruba a rota |

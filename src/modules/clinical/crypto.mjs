@@ -51,6 +51,18 @@ export function parseClinicalKeyVersion(raw) {
 }
 
 /**
+ * Lê a chave e a versão exclusivamente do ambiente (nunca do cliente, banco ou log).
+ * Retorna `null` (fail closed) quando a chave está ausente ou inválida.
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {{ key: Buffer, keyVersion: number } | null}
+ */
+export function readClinicalEncryptionKey(env = process.env) {
+  const key = parseClinicalEncryptionKey(env?.CLINICAL_ENCRYPTION_KEY);
+  if (!key) return null;
+  return { key, keyVersion: parseClinicalKeyVersion(env?.CLINICAL_ENCRYPTION_KEY_VERSION) };
+}
+
+/**
  * Monta o AAD canônico do envelope.
  * @param {{ scope?: string, resourceType: string, resourceId: string, field: string }} parts
  * @returns {string}

@@ -13,6 +13,9 @@ export interface ClinicalEnvelope {
 
 export function parseClinicalEncryptionKey(raw: unknown): Buffer | null;
 export function parseClinicalKeyVersion(raw: unknown): number;
+export function readClinicalEncryptionKey(
+  env?: Record<string, string | undefined>
+): { key: Buffer; keyVersion: number } | null;
 export function buildClinicalEnvelopeAad(parts: {
   scope?: string;
   resourceType: string;
