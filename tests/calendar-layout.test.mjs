@@ -6,6 +6,7 @@ import {
   computeDraggedRange,
   computeNowIndicator,
   computeResizedExceptionRange,
+  computeSteppedExceptionBounds,
   computeVisibleHourBounds,
   findNextAvailableSlot,
   getMonthGridCells,
@@ -315,3 +316,77 @@ test("PATCH /api/medico/availability/[id] enforces canonical origin, strict sche
   assert.match(storeSrc, /export async function updateAvailabilityException/);
   assert.match(storeSrc, /AVAILABILITY_EXCEPTION_UPDATED/);
 });
+
+test("computeSteppedExceptionBounds adjusts duration cleanly within limits and tracks changes", () => {
+  const startIso = "2026-12-17T15:00:00.000Z";
+  const endIso = "2026-12-17T16:00:00.000Z"; // 60 min
+
+  const expanded = computeSteppedExceptionBounds({
+    startsAtIso: startIso,
+    endsAtIso: endIso,
+    deltaEndMinutes: 30,
+  });
+  assert.equal(expanded.changed, true);
+  assert.equal(expanded.durationMinutes, 90);
+  assert.equal(expanded.endsAtIso, "2026-12-17T16:30:00.000Z");
+
+  const shrunk = computeSteppedExceptionBounds({
+    startsAtIso: startIso,
+    endsAtIso: endIso,
+    deltaEndMinutes: -30,
+  });
+  assert.equal(shrunk.changed, true);
+  assert.equal(shrunk.durationMinutes, 30);
+  assert.equal(shrunk.endsAtIso, "2026-12-17T15:30:00.000Z");
+
+  const atGridMin = computeSteppedExceptionBounds({
+    startsAtIso: startIso,
+    endsAtIso: "2026-12-17T15:30:00.000Z",
+    deltaEndMinutes: -30,
+    minDurationMinutes: 30,
+  });
+  assert.equal(atGridMin.changed, false);
+  assert.equal(atGridMin.durationMinutes, 30);
+
+  const shrunkToFloor = computeSteppedExceptionBounds({
+    startsAtIso: startIso,
+    endsAtIso: "2026-12-17T15:30:00.000Z",
+    deltaEndMinutes: -30,
+    minDurationMinutes: 15,
+  });
+  assert.equal(shrunkToFloor.changed, true);
+  assert.equal(shrunkToFloor.durationMinutes, 15);
+  assert.equal(shrunkToFloor.endsAtIso, "2026-12-17T15:15:00.000Z");
+
+  const invalid = computeSteppedExceptionBounds({
+    startsAtIso: "invalid",
+    endsAtIso: endIso,
+    deltaEndMinutes: 30,
+  });
+  assert.equal(invalid.changed, false);
+});
+
+test("calendar view preserves touch vertical scrolling, slider keyboard controls, and availability -30/+30 actions", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const calendarSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/components/scheduling/agenda-calendar-view.tsx"),
+    "utf8"
+  );
+  const availTabSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/components/scheduling/staff-availability-tab.tsx"),
+    "utf8"
+  );
+
+  assert.match(calendarSrc, /e\.pointerType !== "touch"/);
+  assert.match(calendarSrc, /pointerSelection\.pointerType === "touch"/);
+  assert.match(calendarSrc, /role="slider"/);
+  assert.match(calendarSrc, /aria-orientation="vertical"/);
+  assert.match(calendarSrc, /computeSteppedExceptionBounds/);
+  assert.match(calendarSrc, /if \(!sameStart \|\| !sameEnd\)/);
+
+  assert.match(availTabSrc, /computeSteppedExceptionBounds/);
+  assert.match(availTabSrc, /-30 min/);
+  assert.match(availTabSrc, /\+30 min/);
+});
+

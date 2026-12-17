@@ -26,6 +26,7 @@ import {
   computeDraggedRange,
   computeNowIndicator,
   computeResizedExceptionRange,
+  computeSteppedExceptionBounds,
   computeVisibleHourBounds,
   findNextAvailableSlot,
   getMonthGridCells,
@@ -206,6 +207,7 @@ function CalendarBackgroundBand({
   onEndResize,
   onCancelResize,
   onRemoveException,
+  onUpdateException,
 }: {
   band: {
     id: string;
@@ -233,6 +235,7 @@ function CalendarBackgroundBand({
   onEndResize: (pointerId: number) => void;
   onCancelResize: () => void;
   onRemoveException?: (id: string) => void;
+  onUpdateException?: (exceptionId: string, startsAt: string, endsAt: string) => void;
 }) {
   const isEx = band.kind === "BLOCK" || band.kind === "EXTRA_OPENING";
   const topVal = resizingPreview ? resizingPreview.topPct : band.topPct;
@@ -240,6 +243,12 @@ function CalendarBackgroundBand({
   const startLbl = resizingPreview ? resizingPreview.startLabel : band.startLabel;
   const endLbl = resizingPreview ? resizingPreview.endLabel : band.endLabel;
   const canEdit = Boolean(canManageAvailability && rawException && !busy);
+  const currentDurationMin = rawException
+    ? Math.max(
+        snapStep,
+        Math.round((Date.parse(rawException.endsAt) - Date.parse(rawException.startsAt)) / 60_000)
+      )
+    : Math.max(snapStep, band.endMinute - band.startMinute);
 
   const cls =
     band.kind === "BLOCK"
@@ -290,8 +299,43 @@ function CalendarBackgroundBand({
           )}
           {canEdit && (
             <div
+              role="slider"
+              tabIndex={0}
+              aria-orientation="vertical"
+              aria-label={
+                band.kind === "BLOCK"
+                  ? `Ajustar duração do bloqueio (${startLbl} às ${endLbl})`
+                  : `Ajustar duração do turno extra (${startLbl} às ${endLbl})`
+              }
+              aria-valuemin={snapStep}
+              aria-valuemax={24 * 60}
+              aria-valuenow={currentDurationMin}
+              aria-valuetext={`${startLbl} às ${endLbl} (${currentDurationMin} minutos)`}
               className="agenda-band-resize-handle"
-              title="Arraste a borda inferior para redimensionar"
+              title="Arraste a borda inferior ou use as setas para ajustar a duração"
+              onKeyDown={(ev) => {
+                if (!rawException || !onUpdateException || busy) return;
+                let delta = 0;
+                if (ev.key === "ArrowDown" || ev.key === "ArrowRight") {
+                  delta = snapStep;
+                } else if (ev.key === "ArrowUp" || ev.key === "ArrowLeft") {
+                  delta = -snapStep;
+                } else {
+                  return;
+                }
+                ev.preventDefault();
+                ev.stopPropagation();
+                const stepped = computeSteppedExceptionBounds({
+                  startsAtIso: rawException.startsAt,
+                  endsAtIso: rawException.endsAt,
+                  deltaEndMinutes: delta,
+                  minDurationMinutes: snapStep,
+                  maxDurationMinutes: 24 * 60,
+                });
+                if (stepped.changed) {
+                  onUpdateException(rawException.id, stepped.startsAtIso, stepped.endsAtIso);
+                }
+              }}
               onPointerDown={(ev) => {
                 ev.stopPropagation();
                 ev.preventDefault();
@@ -558,11 +602,14 @@ export function AgendaCalendarView({
 
   const [pointerSelection, setPointerSelection] = useState<{
     pointerId: number;
+    pointerType: string;
     dateKey: string;
+    startClientX: number;
     startClientY: number;
     startRatio: number;
     currentRatio: number;
     dragged: boolean;
+    movedTooFarForTap: boolean;
   } | null>(null);
 
   const [resizingEx, setResizingEx] = useState<{
@@ -570,6 +617,8 @@ export function AgendaCalendarView({
     exceptionId: string;
     dateKey: string;
     startMinuteFixed: number;
+    originalStartsAt: string;
+    originalEndsAt: string;
     preview: DraggedRangeResult;
   } | null>(null);
 
@@ -865,7 +914,13 @@ export function AgendaCalendarView({
         timeLabel: preview.timeLabel,
       });
     } else if (payload.kind === "EXCEPTION" && onUpdateException) {
-      onUpdateException(payload.exception.id, preview.startsAtIso, preview.endsAtIso);
+      const sameStart =
+        Date.parse(preview.startsAtIso) === Date.parse(payload.exception.startsAt);
+      const sameEnd =
+        Date.parse(preview.endsAtIso) === Date.parse(payload.exception.endsAt);
+      if (!sameStart || !sameEnd) {
+        onUpdateException(payload.exception.id, preview.startsAtIso, preview.endsAtIso);
+      }
     }
   }
 
@@ -873,6 +928,9 @@ export function AgendaCalendarView({
     if (!pointerSelection) return;
     const sel = pointerSelection;
     setPointerSelection(null);
+    if (sel.pointerType === "touch" && sel.movedTooFarForTap) {
+      return;
+    }
     if (sel.dragged && onSelectDraggedRange) {
       const computed = computeDraggedRange({
         dateKey: dk,
@@ -1288,18 +1346,23 @@ export function AgendaCalendarView({
                         const rect = e.currentTarget.getBoundingClientRect();
                         if (rect.height <= 0) return;
                         const ratio = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-                        try {
-                          e.currentTarget.setPointerCapture(e.pointerId);
-                        } catch {
-                          // Ignore
+                        if (e.pointerType !== "touch") {
+                          try {
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                          } catch {
+                            // Ignore
+                          }
                         }
                         setPointerSelection({
                           pointerId: e.pointerId,
+                          pointerType: e.pointerType || "mouse",
                           dateKey: dk,
+                          startClientX: e.clientX,
                           startClientY: e.clientY,
                           startRatio: ratio,
                           currentRatio: ratio,
                           dragged: false,
+                          movedTooFarForTap: false,
                         });
                       }}
                       onPointerMove={(e) => {
@@ -1307,17 +1370,29 @@ export function AgendaCalendarView({
                         const rect = e.currentTarget.getBoundingClientRect();
                         if (rect.height <= 0) return;
                         const ratio = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-                        const moved = Math.abs(e.clientY - pointerSelection.startClientY) >= 10;
+                        const movedY = Math.abs(e.clientY - pointerSelection.startClientY) >= 10;
+                        if (pointerSelection.pointerType === "touch") {
+                          const movedTouch =
+                            movedY || Math.abs(e.clientX - pointerSelection.startClientX) >= 10;
+                          if (movedTouch && !pointerSelection.movedTooFarForTap) {
+                            setPointerSelection((prev) =>
+                              prev ? { ...prev, movedTooFarForTap: true } : null
+                            );
+                          }
+                          return;
+                        }
                         setPointerSelection((prev) =>
-                          prev ? { ...prev, currentRatio: ratio, dragged: prev.dragged || moved } : null
+                          prev ? { ...prev, currentRatio: ratio, dragged: prev.dragged || movedY } : null
                         );
                       }}
                       onPointerUp={(e) => {
                         if (!pointerSelection || pointerSelection.pointerId !== e.pointerId) return;
-                        try {
-                          e.currentTarget.releasePointerCapture(e.pointerId);
-                        } catch {
-                          // Ignore
+                        if (e.pointerType !== "touch") {
+                          try {
+                            e.currentTarget.releasePointerCapture(e.pointerId);
+                          } catch {
+                            // Ignore
+                          }
                         }
                         const rect = e.currentTarget.getBoundingClientRect();
                         if (rect.height <= 0) return;
@@ -1375,6 +1450,8 @@ export function AgendaCalendarView({
                                 exceptionId: exId,
                                 dateKey: dk,
                                 startMinuteFixed: startMin,
+                                originalStartsAt: rawEx?.startsAt ?? "",
+                                originalEndsAt: rawEx?.endsAt ?? "",
                                 preview,
                               })
                             }
@@ -1387,14 +1464,25 @@ export function AgendaCalendarView({
                               if (!resizingEx || resizingEx.pointerId !== pid) return;
                               const done = resizingEx;
                               setResizingEx(null);
-                              onUpdateException?.(
-                                done.exceptionId,
-                                done.preview.startsAtIso,
-                                done.preview.endsAtIso
-                              );
+                              const sameStart =
+                                done.originalStartsAt !== "" &&
+                                Date.parse(done.preview.startsAtIso) ===
+                                  Date.parse(done.originalStartsAt);
+                              const sameEnd =
+                                done.originalEndsAt !== "" &&
+                                Date.parse(done.preview.endsAtIso) ===
+                                  Date.parse(done.originalEndsAt);
+                              if (!sameStart || !sameEnd) {
+                                onUpdateException?.(
+                                  done.exceptionId,
+                                  done.preview.startsAtIso,
+                                  done.preview.endsAtIso
+                                );
+                              }
                             }}
                             onCancelResize={() => setResizingEx(null)}
                             onRemoveException={onRemoveException}
+                            onUpdateException={onUpdateException}
                           />
                         );
                       })}

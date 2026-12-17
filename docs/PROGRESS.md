@@ -1,5 +1,25 @@
 # Progresso — atualizado em 17/12/2026
 
+## Hardening de Acessibilidade (WCAG 2.2 AA), Estabilidade de Foco, Rolagem Touch na Agenda e Preservação de Janela Remota (52/52 Unit Pure Node; ambiente offline sem `node_modules`) — 17/12/2026
+- **Estabilidade de foco em modais/drawers (`src/components/dashboard/panel-dialog.tsx`)**:
+  - `onClose` armazenado em `onCloseRef` sincronizado por `useEffect`, removendo `onClose` do array de dependências do efeito de foco/teclado (`[open]`). Evita que re-renderizações periódicas do componente pai (como o intervalo de 30s de `nowMs` em `StaffAgendaWorkspace`) desmontem e reapliquem foco indevido durante o preenchimento de formulários em modais ou drawers.
+- **Rolagem touch vertical, controle por teclado em exceções e prevenção de *PATCH* no-op (`src/modules/scheduling/calendar-layout.mjs`, `calendar-layout.d.mts`, `src/components/scheduling/agenda-calendar-view.tsx`, `src/app/globals.css`)**:
+  - Criado helper puro `computeSteppedExceptionBounds` para ajuste incremental seguro de duração de bloqueios e aberturas extras (`[minDurationMinutes, maxDurationMinutes]`, com sinalizador `changed`).
+  - Em `.agenda-day-lane`, gestos com `pointerType === "touch"` não executam `setPointerCapture`/`releasePointerCapture` nem disparam criação por arraste ao rolar verticalmente; apenas toques curtos sem deslocamento (`< 10px`) abrem o agendamento no slot, preservando integralmente o `drag-to-create` por mouse/caneta.
+  - Alça `.agenda-band-resize-handle` passou a expor semântica `role="slider"`, `tabIndex={0}`, `aria-orientation="vertical"`, `aria-valuetext` e ajuste por setas (`ArrowUp`/`ArrowDown`/`ArrowLeft`/`ArrowRight`), acompanhada de estilo `:focus-visible` com tokens em `src/app/globals.css` (zero cores hexadecimais literais).
+  - Soltura (`executeLaneDrop`) e redimensionamento (`onEndResize`) de exceções agora comparam timestamps originais para ignorar mutações sem alteração (`PATCH` no-op).
+- **Alternativas por teclado/toque e consistência de janela navegável (`src/components/scheduling/staff-agenda-workspace.tsx`, `src/components/scheduling/staff-availability-tab.tsx`)**:
+  - `StaffAvailabilityTab` recebeu botões `-30 min` e `+30 min` (via `onUpdateException`) nas versões desktop e mobile da tabela de exceções, oferecendo alternativa acessível por teclado/toque ao redimensionamento na grade.
+  - Linhas e cards mobile de consultas confirmadas, solicitações pendentes e pacientes em `StaffAgendaWorkspace` receberam botões focáveis `Detalhes` / `Ficha` (além do clique na linha).
+  - `handleAddException` foi memoizado com `useCallback` (corrigindo a dependência de `handleQuickBlockSlot`), e `activeRemoteRangeRef` preserva e ressincroniza janelas navegadas remotas (`?from=&to=`) após `router.refresh()`.
+- **Cobertura de testes (`tests/calendar-layout.test.mjs`, `tests/panel-access.test.mjs`)**:
+  - Adicionados testes unitários para `computeSteppedExceptionBounds`, proteção de rolagem touch e controles slider/botões `-30 min` / `+30 min`, além de regressão para `PanelDialog` (`onCloseRef` + `[open]`), `activeRemoteRangeRef`, `Detalhes` e `Ficha`.
+- **Checks executados em 17/12/2026 nesta VM offline:**
+  - `node --check src/modules/scheduling/calendar-layout.mjs`: aprovado.
+  - `node --test tests/calendar-layout.test.mjs tests/design-tokens.test.mjs tests/dev-live-reload.test.mjs tests/editorial-workflow.test.mjs tests/institutional-settings.test.mjs tests/panel-access.test.mjs tests/publication.test.mjs tests/role-matrix.test.mjs tests/scheduling-engine.test.mjs tests/web-provisioning.test.mjs`: **52/52** subtestes aprovados (incluindo invariantes de tokens/CSS em `tests/design-tokens.test.mjs`).
+  - `npm test`: **52/54** aprovados; `tests/privacy-and-retention.test.mjs` e `tests/security-contracts.test.mjs` falharam unicamente por ausência de `@prisma/client` em ambiente offline sem `node_modules` (`npm ci` bloqueado por DNS `EAI_AGAIN` para `registry.npmjs.org`).
+  - `npm run typecheck`, `npm run build:next` e `npm run e2e:frontend` (Playwright desktop/mobile): pendentes de execução em ambiente com rede/dependências instaladas.
+
 ## Agenda Interativa Avançada com Drag-and-Drop Completo (*Drag-to-Create*, *Drag-to-Move* / *Drag-to-Resize* de Exceções, Dock de Pacientes, Validação Semântica de Conflito e `PATCH /api/medico/availability/[id]`) (60/60 Unit + 38/38 Playwright + 27/27 Scheduling E2E) — 17/12/2026
 - **Novas funções puras de geometria e validação (`src/modules/scheduling/calendar-layout.mjs`, `calendar-layout.d.mts`, `tests/calendar-layout.test.mjs`)**:
   - `validateDropSlot` (reaproveita `isSlotAvailableForBooking` no cliente com rótulos em português por motivo: `Horário já decorrido`, `Fora do expediente`, `Período bloqueado`, `Conflito com consulta/preparo`), `computeDraggedRange` (normaliza arraste para cima/baixo com encaixe no passo escolhido), `computeResizedExceptionRange` (redimensionamento mantendo o início fixo), `computeDayOccupancy` (minutos abertos, agendados e `%` de ocupação diária) e `findNextAvailableSlot` (localiza a próxima vaga livre no catálogo).

@@ -108,9 +108,38 @@ export function StaffAgendaWorkspace({
   const router = useRouter();
   const [remoteWorkspace, setRemoteWorkspace] = useState<StaffSchedulingWorkspaceDto | null>(null);
   const [loadingWindow, setLoadingWindow] = useState(false);
+  const activeRemoteRangeRef = useRef<{ startDateKey: string; endDateKey: string } | null>(null);
 
   useEffect(() => {
-    setRemoteWorkspace(null);
+    const range = activeRemoteRangeRef.current;
+    if (!range) {
+      setRemoteWorkspace((prev) => (prev === null ? prev : null));
+      return;
+    }
+    let cancelled = false;
+    fetch(
+      `/api/medico/agenda?from=${encodeURIComponent(range.startDateKey)}&to=${encodeURIComponent(range.endDateKey)}`,
+      { cache: "no-store" }
+    )
+      .then((res) =>
+        res.ok
+          ? (res.json().catch(() => null) as Promise<{
+              ok?: boolean;
+              workspace?: StaffSchedulingWorkspaceDto;
+            } | null>)
+          : null
+      )
+      .then((data) => {
+        if (!cancelled && data?.ok && data.workspace) {
+          setRemoteWorkspace(data.workspace);
+        }
+      })
+      .catch(() => {
+        // Keep current loaded window on transient network failure
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [initialWorkspace]);
 
   const ws = remoteWorkspace ?? initialWorkspace;
@@ -430,39 +459,42 @@ export function StaffAgendaWorkspace({
     }
   }
 
-  async function handleAddException(payload: {
-    kind: "BLOCK" | "EXTRA_OPENING";
-    startsAt: string;
-    endsAt: string;
-  }) {
-    if (busyKey) return;
-    clearFeedback();
-    setBusyKey("add-exception");
-    try {
-      const response = await fetch("/api/medico/availability", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "EXCEPTION", ...payload }),
-      });
-      const data = (await response.json().catch(() => null)) as
-        | { ok?: boolean; message?: string }
-        | null;
-      if (!response.ok || !data?.ok) {
-        setFeedbackError(data?.message ?? "Não foi possível salvar a exceção de agenda.");
-        return;
+  const handleAddException = useCallback(
+    async (payload: {
+      kind: "BLOCK" | "EXTRA_OPENING";
+      startsAt: string;
+      endsAt: string;
+    }) => {
+      if (busyKey) return;
+      clearFeedback();
+      setBusyKey("add-exception");
+      try {
+        const response = await fetch("/api/medico/availability", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ type: "EXCEPTION", ...payload }),
+        });
+        const data = (await response.json().catch(() => null)) as
+          | { ok?: boolean; message?: string }
+          | null;
+        if (!response.ok || !data?.ok) {
+          setFeedbackError(data?.message ?? "Não foi possível salvar a exceção de agenda.");
+          return;
+        }
+        setFeedbackSuccess(
+          payload.kind === "BLOCK"
+            ? "Bloqueio de agenda registrado com sucesso."
+            : "Abertura extra registrada com sucesso."
+        );
+        router.refresh();
+      } catch {
+        setFeedbackError("Falha de conexão ao salvar exceção.");
+      } finally {
+        setBusyKey(null);
       }
-      setFeedbackSuccess(
-        payload.kind === "BLOCK"
-          ? "Bloqueio de agenda registrado com sucesso."
-          : "Abertura extra registrada com sucesso."
-      );
-      router.refresh();
-    } catch {
-      setFeedbackError("Falha de conexão ao salvar exceção.");
-    } finally {
-      setBusyKey(null);
-    }
-  }
+    },
+    [busyKey, router]
+  );
 
   const handleRemoveAvailability = useCallback(
     async (entryId: string) => {
@@ -493,12 +525,35 @@ export function StaffAgendaWorkspace({
 
   const handleVisibleRangeChange = useCallback(
     async (startDateKey: string, endDateKey: string) => {
-      const rangeStartMs = localDateTimeToUtc(startDateKey, 0, ws.timezone).getTime();
-      const rangeEndMs = localDateTimeToUtc(endDateKey, 1439, ws.timezone).getTime();
+      const rangeStartMs = localDateTimeToUtc(
+        startDateKey,
+        0,
+        initialWorkspace.timezone
+      ).getTime();
+      const rangeEndMs = localDateTimeToUtc(
+        endDateKey,
+        1439,
+        initialWorkspace.timezone
+      ).getTime();
+      const initFromMs = Date.parse(initialWorkspace.windowFromIso);
+      const initUntilMs = Date.parse(initialWorkspace.windowUntilIso);
+
+      if (
+        !Number.isNaN(initFromMs) &&
+        !Number.isNaN(initUntilMs) &&
+        rangeStartMs >= initFromMs &&
+        rangeEndMs <= initUntilMs
+      ) {
+        activeRemoteRangeRef.current = null;
+        setRemoteWorkspace((prev) => (prev === null ? prev : null));
+        return;
+      }
+
       const loadedFromMs = Date.parse(ws.windowFromIso);
       const loadedUntilMs = Date.parse(ws.windowUntilIso);
 
       if (
+        remoteWorkspace &&
         !Number.isNaN(loadedFromMs) &&
         !Number.isNaN(loadedUntilMs) &&
         rangeStartMs >= loadedFromMs &&
@@ -507,6 +562,7 @@ export function StaffAgendaWorkspace({
         return;
       }
 
+      activeRemoteRangeRef.current = { startDateKey, endDateKey };
       setLoadingWindow(true);
       try {
         const res = await fetch(
@@ -525,7 +581,14 @@ export function StaffAgendaWorkspace({
         setLoadingWindow(false);
       }
     },
-    [ws.timezone, ws.windowFromIso, ws.windowUntilIso]
+    [
+      initialWorkspace.timezone,
+      initialWorkspace.windowFromIso,
+      initialWorkspace.windowUntilIso,
+      remoteWorkspace,
+      ws.windowFromIso,
+      ws.windowUntilIso,
+    ]
   );
 
   const openBookingAtSlot = useCallback(
@@ -647,7 +710,7 @@ export function StaffAgendaWorkspace({
         endsAt: endsAtIso,
       });
     },
-    []
+    [handleAddException]
   );
 
   const counts = useMemo(() => {
@@ -812,6 +875,16 @@ export function StaffAgendaWorkspace({
           }
           return (
             <div className="action-cluster">
+              <button
+                type="button"
+                className="button button-ghost button-sm"
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  setInspectApptId(appt.id);
+                }}
+              >
+                Detalhes
+              </button>
               {canOutcome && (
                 <>
                   <button
@@ -903,6 +976,17 @@ export function StaffAgendaWorkspace({
             <div className="action-cluster">
               <button
                 type="button"
+                className="button button-ghost button-sm"
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  setInspectApptId(null);
+                  setInspectPatientId(req.patientId);
+                }}
+              >
+                Ficha
+              </button>
+              <button
+                type="button"
                 className="button button-sm"
                 disabled={Boolean(busyKey)}
                 aria-busy={busyKey === `req-approve-${req.id}`}
@@ -980,6 +1064,17 @@ export function StaffAgendaWorkspace({
           const pat = row.original;
           return (
             <div className="action-cluster">
+              <button
+                type="button"
+                className="button button-ghost button-sm"
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  setInspectApptId(null);
+                  setInspectPatientId(pat.id);
+                }}
+              >
+                Ficha
+              </button>
               <button
                 type="button"
                 className="button button-sm"
@@ -1302,18 +1397,30 @@ export function StaffAgendaWorkspace({
                   <span className="muted">
                     {appt.serviceLabel} • {formatDateTimeSp(appt.startsAt, appt.timezone)}
                   </span>
-                  {isConfirmed && (
-                    <div className="action-cluster">
-                      {canOutcome && (
-                        <>
-                          <button type="button" className="button button-sm" disabled={Boolean(busyKey)} onClick={() => setPendingConfirm({ kind: "COMPLETED", appointment: appt })}>Concluída</button>
-                          <button type="button" className="button button-secondary button-sm" disabled={Boolean(busyKey)} onClick={() => setPendingConfirm({ kind: "NO_SHOW", appointment: appt })}>Não compareceu</button>
-                        </>
-                      )}
-                      <button type="button" className="button button-secondary button-sm" disabled={Boolean(busyKey)} onClick={() => setRescheduleTarget(appt)}>Reagendar</button>
-                      <button type="button" className="button button-danger button-sm" disabled={Boolean(busyKey)} onClick={() => setPendingConfirm({ kind: "CANCEL", appointment: appt })}>Cancelar</button>
-                    </div>
-                  )}
+                  <div className="action-cluster">
+                    <button
+                      type="button"
+                      className="button button-ghost button-sm"
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        setInspectApptId(appt.id);
+                      }}
+                    >
+                      Detalhes
+                    </button>
+                    {isConfirmed && (
+                      <>
+                        {canOutcome && (
+                          <>
+                            <button type="button" className="button button-sm" disabled={Boolean(busyKey)} onClick={() => setPendingConfirm({ kind: "COMPLETED", appointment: appt })}>Concluída</button>
+                            <button type="button" className="button button-secondary button-sm" disabled={Boolean(busyKey)} onClick={() => setPendingConfirm({ kind: "NO_SHOW", appointment: appt })}>Não compareceu</button>
+                          </>
+                        )}
+                        <button type="button" className="button button-secondary button-sm" disabled={Boolean(busyKey)} onClick={() => setRescheduleTarget(appt)}>Reagendar</button>
+                        <button type="button" className="button button-danger button-sm" disabled={Boolean(busyKey)} onClick={() => setPendingConfirm({ kind: "CANCEL", appointment: appt })}>Cancelar</button>
+                      </>
+                    )}
+                  </div>
                 </div>
               );
             }}
@@ -1375,6 +1482,17 @@ export function StaffAgendaWorkspace({
                 <div className="action-cluster">
                   <button
                     type="button"
+                    className="button button-ghost button-sm"
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      setInspectApptId(null);
+                      setInspectPatientId(req.patientId);
+                    }}
+                  >
+                    Ficha
+                  </button>
+                  <button
+                    type="button"
                     className="button button-sm"
                     disabled={Boolean(busyKey)}
                     aria-busy={busyKey === `req-approve-${req.id}`}
@@ -1429,6 +1547,17 @@ export function StaffAgendaWorkspace({
                 <div className="action-cluster">
                   <button
                     type="button"
+                    className="button button-ghost button-sm"
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      setInspectApptId(null);
+                      setInspectPatientId(pat.id);
+                    }}
+                  >
+                    Ficha
+                  </button>
+                  <button
+                    type="button"
                     className="button button-sm"
                     onClick={() => {
                       clearFeedback();
@@ -1477,6 +1606,7 @@ export function StaffAgendaWorkspace({
             busyKey={busyKey}
             onAddRule={handleAddRule}
             onAddException={handleAddException}
+            onUpdateException={handleUpdateException}
             onRemoveEntry={handleRemoveAvailability}
             onValidationError={(msg) => setFeedbackError(msg)}
           />

@@ -124,8 +124,20 @@ test("modern panel primitives and overview aggregator preserve RBAC, reduced-mot
   assert.match(panelDialog, /role="dialog"/);
   assert.match(panelDialog, /aria-modal="true"/);
   assert.match(panelDialog, /drag="x"/);
+  assert.match(panelDialog, /onCloseRef/);
+  assert.doesNotMatch(panelDialog, /\}, \[open, onClose\]\);/);
 
   assert.match(panelTabs, /role="tablist"/);
   assert.match(panelTabs, /role="tab"/);
   assert.match(panelTabs, /role="tabpanel"/);
+
+  const staffAgendaWorkspace = fs.readFileSync(
+    path.join(root, "src/components/scheduling/staff-agenda-workspace.tsx"),
+    "utf8"
+  );
+  assert.match(staffAgendaWorkspace, /activeRemoteRangeRef/);
+  assert.match(staffAgendaWorkspace, />\s*Detalhes\s*</);
+  assert.match(staffAgendaWorkspace, />\s*Ficha\s*</);
+  assert.match(staffAgendaWorkspace, /onUpdateException=\{handleUpdateException\}/);
 });
+

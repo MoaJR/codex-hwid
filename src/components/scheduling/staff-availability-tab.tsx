@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   formatMinutesLabel,
   localDateTimeToUtc,
   WEEKDAY_LABELS_PT,
 } from "@/modules/scheduling/availability.mjs";
+import { computeSteppedExceptionBounds } from "@/modules/scheduling/calendar-layout.mjs";
 import type {
   StaffExceptionDto,
   StaffRuleDto,
@@ -46,6 +47,7 @@ export function StaffAvailabilityTab({
   busyKey,
   onAddRule,
   onAddException,
+  onUpdateException,
   onRemoveEntry,
   onValidationError,
 }: {
@@ -59,6 +61,7 @@ export function StaffAvailabilityTab({
     startsAt: string;
     endsAt: string;
   }) => Promise<void>;
+  onUpdateException?: (entryId: string, startsAt: string, endsAt: string) => Promise<void>;
   onRemoveEntry: (entryId: string) => Promise<void>;
   onValidationError: (msg: string) => void;
 }) {
@@ -70,6 +73,25 @@ export function StaffAvailabilityTab({
   const [exceptionDate, setExceptionDate] = useState("");
   const [exceptionStartTime, setExceptionStartTime] = useState("13:00");
   const [exceptionEndTime, setExceptionEndTime] = useState("17:00");
+
+  const adjustExceptionDuration = useCallback(
+    async (ex: StaffExceptionDto, deltaMinutes: number) => {
+      if (!onUpdateException || busyKey) return;
+      const stepped = computeSteppedExceptionBounds({
+        startsAtIso: ex.startsAt,
+        endsAtIso: ex.endsAt,
+        deltaEndMinutes: deltaMinutes,
+        minDurationMinutes: 15,
+        maxDurationMinutes: 24 * 60,
+      });
+      if (!stepped.changed) {
+        onValidationError("A exceção já atingiu o limite mínimo ou máximo permitido.");
+        return;
+      }
+      await onUpdateException(ex.id, stepped.startsAtIso, stepped.endsAtIso);
+    },
+    [busyKey, onUpdateException, onValidationError]
+  );
 
   const ruleColumns = useMemo<Array<ColumnDef<StaffRuleDto>>>(
     () => [
@@ -149,20 +171,51 @@ export function StaffAvailabilityTab({
         id: "actions",
         header: "Ação",
         enableSorting: false,
-        cell: ({ row }) => (
-          <button
-            type="button"
-            className="button button-secondary button-sm"
-            disabled={Boolean(busyKey)}
-            aria-busy={busyKey === `del-avail-${row.original.id}`}
-            onClick={() => void onRemoveEntry(row.original.id)}
-          >
-            Remover
-          </button>
-        ),
+        cell: ({ row }) => {
+          const ex = row.original;
+          const durMin = Math.round((Date.parse(ex.endsAt) - Date.parse(ex.startsAt)) / 60_000);
+          const kindLabel = ex.kind === "BLOCK" ? "bloqueio" : "abertura extra";
+          return (
+            <div className="action-cluster">
+              {onUpdateException && (
+                <>
+                  <button
+                    type="button"
+                    className="button button-secondary button-sm"
+                    disabled={Boolean(busyKey) || durMin <= 15}
+                    aria-busy={busyKey === `upd-avail-${ex.id}`}
+                    aria-label={`-30 min (reduzir duração de ${kindLabel})`}
+                    onClick={() => void adjustExceptionDuration(ex, -30)}
+                  >
+                    -30 min
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-secondary button-sm"
+                    disabled={Boolean(busyKey) || durMin >= 24 * 60}
+                    aria-busy={busyKey === `upd-avail-${ex.id}`}
+                    aria-label={`+30 min (estender duração de ${kindLabel})`}
+                    onClick={() => void adjustExceptionDuration(ex, 30)}
+                  >
+                    +30 min
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="button button-secondary button-sm"
+                disabled={Boolean(busyKey)}
+                aria-busy={busyKey === `del-avail-${ex.id}`}
+                onClick={() => void onRemoveEntry(ex.id)}
+              >
+                Remover
+              </button>
+            </div>
+          );
+        },
       },
     ],
-    [busyKey, onRemoveEntry, timezone]
+    [adjustExceptionDuration, busyKey, onRemoveEntry, onUpdateException, timezone]
   );
 
   async function submitRule(event: React.FormEvent<HTMLFormElement>) {
@@ -309,34 +362,67 @@ export function StaffAvailabilityTab({
             data={exceptions}
             columns={exceptionColumns}
             getRowId={(row) => row.id}
-            renderMobileCard={(ex) => (
-              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-                <div className="action-cluster" style={{ justifyContent: "space-between" }}>
-                  <span
-                    className={
-                      ex.kind === "BLOCK"
-                        ? "status-badge status-danger"
-                        : "status-badge status-success"
-                    }
-                  >
-                    <span className="status-badge-dot" aria-hidden="true" />
-                    {ex.kind === "BLOCK" ? "Bloqueio" : "Abertura extra"}
+            renderMobileCard={(ex) => {
+              const durMin = Math.round(
+                (Date.parse(ex.endsAt) - Date.parse(ex.startsAt)) / 60_000
+              );
+              const kindLabel = ex.kind === "BLOCK" ? "bloqueio" : "abertura extra";
+              return (
+                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                  <div className="action-cluster" style={{ justifyContent: "space-between" }}>
+                    <span
+                      className={
+                        ex.kind === "BLOCK"
+                          ? "status-badge status-danger"
+                          : "status-badge status-success"
+                      }
+                    >
+                      <span className="status-badge-dot" aria-hidden="true" />
+                      {ex.kind === "BLOCK" ? "Bloqueio" : "Abertura extra"}
+                    </span>
+                  </div>
+                  <span className="muted">
+                    {formatDateTimeSp(ex.startsAt, timezone)} até{" "}
+                    {formatDateTimeSp(ex.endsAt, timezone)}
                   </span>
-                  <button
-                    type="button"
-                    className="button button-secondary button-sm"
-                    disabled={Boolean(busyKey)}
-                    onClick={() => void onRemoveEntry(ex.id)}
-                  >
-                    Remover
-                  </button>
+                  <div className="action-cluster">
+                    {onUpdateException && (
+                      <>
+                        <button
+                          type="button"
+                          className="button button-secondary button-sm"
+                          disabled={Boolean(busyKey) || durMin <= 15}
+                          aria-busy={busyKey === `upd-avail-${ex.id}`}
+                          aria-label={`-30 min (reduzir duração de ${kindLabel})`}
+                          onClick={() => void adjustExceptionDuration(ex, -30)}
+                        >
+                          -30 min
+                        </button>
+                        <button
+                          type="button"
+                          className="button button-secondary button-sm"
+                          disabled={Boolean(busyKey) || durMin >= 24 * 60}
+                          aria-busy={busyKey === `upd-avail-${ex.id}`}
+                          aria-label={`+30 min (estender duração de ${kindLabel})`}
+                          onClick={() => void adjustExceptionDuration(ex, 30)}
+                        >
+                          +30 min
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className="button button-secondary button-sm"
+                      disabled={Boolean(busyKey)}
+                      aria-busy={busyKey === `del-avail-${ex.id}`}
+                      onClick={() => void onRemoveEntry(ex.id)}
+                    >
+                      Remover
+                    </button>
+                  </div>
                 </div>
-                <span className="muted">
-                  {formatDateTimeSp(ex.startsAt, timezone)} até{" "}
-                  {formatDateTimeSp(ex.endsAt, timezone)}
-                </span>
-              </div>
-            )}
+              );
+            }}
             emptyTitle="Nenhum bloqueio ou abertura extra ativo"
             emptyDescription="Registre ausências programadas ou turnos extraordinários no formulário ao lado."
           />

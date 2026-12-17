@@ -4335,6 +4335,13 @@ code {
   touch-action: none;
 }
 
+.agenda-band-resize-handle:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in srgb, var(--brand-sky) 18%, transparent);
+}
+
 .agenda-band-resize-grip {
   width: 28px;
   height: 4px;
