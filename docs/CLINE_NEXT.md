@@ -24,39 +24,43 @@ Não apague o histórico útil deste arquivo: substitua apenas o registro da ses
 
 ---
 
-## Registro da sessão atual — 17/12/2026 (Consolidação PRs #6 e #7: Hardening de Estado, Foco em Modais, Rolagem Touch, A11y Slider/Botões e Preservação de Janela Remota)
+## Registro da sessão atual — 17/12/2026 (Merge PRs #6/#7 + Auditoria Completa Desktop/Mobile: CSS Tokens, Swipe Guard, Focus Encadeado, Race Remoto e E2E)
 
-1. **Correções de estado em diálogos e ações da agenda (PR #6 — `src/components/scheduling/staff-agenda-dialogs.tsx`, `staff-agenda-workspace.tsx`)**:
-   - `NewAppointmentDialog`: `useEffect` redefine `patientId`, `serviceCode` e `slotIso` na abertura quando `initialServiceCode`/`initialSlotIso` vêm vazios e removeu `patientId` das dependências do efeito (evitando reversão ao trocar paciente no `<select>`).
-   - `NewPatientDialog`: limpa `name`, `email`, `password`, `submitting` e `errorMsg` nas transições de abertura/fechamento.
-   - `RescheduleAppointmentDialog`: zera `selectedSlot` sempre que `appointment?.id` muda.
-   - `StaffAgendaWorkspace`: `handleQuickBlockSlot` convertido em função assíncrona regular (sem closure obsoleta sobre `handleAddException`), e ações `+ Agendar` (lista/cards de pacientes e `onOpenNewAppointmentForPatient`) limpam `newApptServiceCode`, `newApptSlotIso`, `clickedSlotLabel` e `clickedSlotStartsAt`.
-   - `AgendaCalendarView`: botões inline `.agenda-band-block-remove` receberam `aria-label` descritivo (`"Liberar bloqueio de horário"` / `"Remover turno extra de horário"`).
+1. **Consolidação inicial na `main`**:
+   - PR `#6` mesclado na `main` (`--merge --delete-branch`); conflitos entre PR `#6` e PR `#7` (`fix/scheduling-a11y-touch-focus`) resolvidos, validados em `55/55` unitários *pure Node* e check `Vercel` `SUCCESS`, e PR `#7` mesclado na `main` (fila de PRs abertos zerada antes da auditoria local).
 
-2. **Estabilidade de foco no `PanelDialog` (PR #7 — `src/components/dashboard/panel-dialog.tsx`)**:
-   - `onClose` movido para `onCloseRef` atualizado via `useEffect`, removendo `onClose` das dependências do efeito de foco/teclado (`[open]`). Elimina perda/roubo de foco durante re-renderizações periódicas do pai (ex.: ticker de 30s em `StaffAgendaWorkspace`).
+2. **Tokens CSS, camada visual e layout mobile (`src/app/globals.css`, `tests/design-tokens.test.mjs`)**:
+   - Corrigido o token inexistente `var(--brand-sky)` para `var(--brand-light)` em `.agenda-band-resize-handle:focus-visible`.
+   - Novo teste em `tests/design-tokens.test.mjs` garante que todos os `var(--*)` de `src/app/globals.css` sejam definidos em `src/styles/tokens.css`, `src/app/globals.css` ou `--font-dm-sans`/`--font-gantari`.
+   - Centralizado texto de `.app-bottom-nav-action`; adicionado truncamento em `.agenda-band-block-label` e `.agenda-band-extra-label`; ajustado `z-index` entre `.agenda-band-block-remove` (`2`) e `.agenda-band-resize-handle` (`1`).
 
-3. **Rolagem touch vertical, controle slider por teclado e guarda anti-*PATCH* no-op (PRs #6 e #7 — `src/modules/scheduling/calendar-layout.mjs`, `calendar-layout.d.mts`, `src/components/scheduling/agenda-calendar-view.tsx`, `src/app/globals.css`)**:
-   - Criado `computeSteppedExceptionBounds` para ajuste incremental seguro de duração de exceções (`changed` booleano + limites configuráveis).
-   - Em `.agenda-day-lane`, interações com `e.pointerType === "touch"` não capturam ponteiro nem acionam seleção por arraste ao rolar a grade; toques curtos sem deslocamento continuam abrindo agendamento no slot, mantendo `drag-to-create` completo em mouse/caneta.
-   - Alça `.agenda-band-resize-handle` passou a expor `role="slider"`, `tabIndex={0}`, `aria-orientation="vertical"`, `aria-valuetext` e ajuste por setas (`ArrowUp`/`ArrowDown`/`ArrowLeft`/`ArrowRight`), com foco visível via token em `src/app/globals.css` (zero hex literal).
-   - Soltura (`executeLaneDrop`) e fim de redimensionamento (`onEndResize`) verificam alteração efetiva de timestamp (`unchanged`, null-safe) antes de chamar `onUpdateException`.
+3. **Gestos mobile e estabilidade de foco encadeado (`src/components/dashboard/panel-tabs.tsx`, `panel-dialog.tsx`)**:
+   - `PanelTabs.handleTouchEnd` ignora swipe iniciado em `.agenda-timegrid-scroll`, `.agenda-calendar-card`, `.data-table-scroll`, `.slot-day-strip` e `[data-no-tab-swipe='true']`.
+   - `PanelDialog` só executa `restoreEl.focus()` dentro de `requestAnimationFrame` quando `!document.querySelector('[role="dialog"]') && restoreEl.isConnected`, evitando perda de foco ao fechar drawer abrindo um diálogo em sequência.
 
-4. **Acessibilidade por teclado/toque e consistência de janela remota (PR #7 — `src/components/scheduling/staff-agenda-workspace.tsx`, `src/components/scheduling/staff-availability-tab.tsx`)**:
-   - `StaffAvailabilityTab` passou a oferecer botões `-30 min` e `+30 min` (`onUpdateException`) tanto na tabela desktop quanto nos cards mobile.
-   - Adicionados botões focáveis `Detalhes` (consultas, incluindo mobile para todos os status) e `Ficha` (solicitações e pacientes) em desktop e mobile.
-   - `handleAddException` memoizado com `useCallback` e `activeRemoteRangeRef` preservando/ressincronizando a janela remota navegada (`?from=&to=`) após `router.refresh()`.
+4. **Calendário, diálogos, race remoto e acessibilidade (`src/components/scheduling/agenda-calendar-view.tsx`, `staff-agenda-dialogs.tsx`, `staff-agenda-workspace.tsx`)**:
+   - `CalendarBackgroundBand` ignora `onPointerMove` sem arraste (`resizingActiveRef`); `.agenda-day-lane` `onPointerUp` aplica checagem `movedTouch` antes de abrir agendamento em toque; busca do dock recebeu `minWidth: "min(220px, 100%)"`; `.agenda-month-mobile-detail` exibe resumo de consultas e solicitações do dia selecionado.
+   - `NewAppointmentDialog` usa `prevSyncKeyRef` para não descartar alterações do usuário quando `patients`/`services` atualizam em segundo plano; `ConfirmStaffActionDialog` mantém `<PanelDialog open={Boolean(pending)}>` montado com fallbacks seguros.
+   - `StaffAgendaWorkspace` adiciona `remoteFetchSeqRef` e `remoteWorkspaceRef` (evitando sobrescrita por respostas fora de ordem e estabilizando `handleVisibleRangeChange`), limpa estados residuais em `initialQuery?.acao === "nova-consulta"`, limpa `inspectPatientId` ao abrir `Detalhes` e acrescenta `aria-label` descritivo em `Detalhes` e `Ficha` no desktop e mobile.
 
-5. **Contexto consolidado (mantido para continuidade)**:
-   - Produção (`https://drdouglasvaz.vercel.app`) verificada anteriormente em leitura: `/api/health` `200`, `/api/auth/get-session` `200`, `/primeiro-acesso` encerrado com conta titular única ativada; `/sobre` e `/privacidade` com `"Pós Graduado em Psiquiatria"` dinâmico; resta ao titular preencher `/painel/administracao/configuracoes` (CRM/RQE, canais e e-mail LGPD **D1**).
-   - Agenda Gráfica base (`Semana`/`Dia`/`Mês`, `TimeGrid`, drag-and-drop avançado, `PATCH /api/medico/availability/[id]`) e Roadmap Clínico Fase 6 (`docs/ROADMAP_CLINICAL.md`, Fases 6A–6F com *Gates* G1–G4) vigentes; escopo clínico permanece bloqueado até o fechamento dos Gates.
+5. **Testes e validação no ambiente atual (VM offline sem `node_modules`)**:
+   - Adicionadas asserções estáticas em `tests/agenda-contracts.test.mjs` e `tests/panel-access.test.mjs` e novo teste E2E completo em `tests/e2e/scheduling-and-portal.spec.ts`.
+   - **Unitários *pure Node* (11 arquivos)**: **56/56 passaram** (`fail 0`).
+   - **`npm test`**: **56 passaram / 2 falharam** (`tests/privacy-and-retention.test.mjs` e `tests/security-contracts.test.mjs` bloqueados por `@prisma/client` ausente na VM offline).
+   - **`npm run services:check` e `npm run auth:check -- --report-only`**: **exit 0**.
+   - **`node --check src/modules/scheduling/calendar-layout.mjs`**: **exit 0**; `prettier --check` sem erros de sintaxe nos 10 arquivos alterados.
+   - **`typecheck`, `build:next` e Playwright (`npm run e2e:frontend`)**: não executáveis na VM offline; build completo validado via check `Vercel` no PR antes do merge.
+
+6. **Contexto consolidado (mantido para continuidade)**:
+   - Produção (`https://drdouglasvaz.vercel.app`) configurada com `/primeiro-acesso` encerrado e conta titular única ativada; resta ao Dr. Douglas Vaz preencher `/painel/administracao/configuracoes` (CRM/RQE, canais e e-mail LGPD **D1**).
+   - Escopo clínico Fase 6 (`docs/ROADMAP_CLINICAL.md`, Fases 6A–6F com *Gates* G1–G4) permanece bloqueado até fechamento formal dos Gates.
 
 ---
 
-## Próxima tarefa — Validação Online Completa das Melhorias + Fechamento dos Gates G1–G4 (`docs/ROADMAP_CLINICAL.md`)
+## Próxima tarefa — Validação Online Pós-Merge + Fechamento dos Gates G1–G4 (`docs/ROADMAP_CLINICAL.md`)
 
-1. **Executar suíte completa em ambiente com dependências e Postgres (`E2E_CONFIRM=E2E`)**:
-   - Rodar `npm ci`, `npm test`, `npm run typecheck`, `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next` e `npm run e2e:frontend` (desktop e mobile no Playwright para resets de diálogos, `PanelDialog`, rolagem touch na grade, slider por setas e botões `-30 min`/`+30 min` / `Detalhes` / `Ficha`).
+1. **Executar suíte completa em ambiente online com dependências e Postgres (`E2E_CONFIRM=E2E`)**:
+   - Rodar `npm ci`, `npm test`, `npm run typecheck`, `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next` e `npm run e2e:frontend` (validando desktop e mobile no Playwright para `tests/e2e/scheduling-and-portal.spec.ts`, incluindo foco drawer -> modal, swipe guards, `NewAppointmentDialog` sync, slider `ArrowDown`, `-30 min`/`+30 min` e `Detalhes`/`Ficha`).
 2. **Fechamento dos Gates G1–G4 antes de abrir tabelas de saúde (`docs/ROADMAP_CLINICAL.md` §2)**:
    - Preencher em Produção (`/painel/administracao/configuracoes`) os dados institucionais confirmados pelo Dr. Douglas Vaz e o e-mail oficial LGPD (**D1**);
    - Obter aprovação formal para a política **D7** (retenção de 5 anos para `AppointmentRequest` decididas em `docs/PRIVACY.md` e `docs/DECISIONS.md`);

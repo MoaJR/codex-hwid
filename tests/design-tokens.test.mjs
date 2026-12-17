@@ -198,3 +198,26 @@ test("site icons and decorative vectors use official CSS tokens, zero hardcoded 
     assert.match(content, /focusable/);
   }
 });
+
+test("all CSS custom properties referenced in globals.css and src/ are defined", () => {
+  const definedVars = new Set([
+    ...Array.from(tokensCss.matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)).map((m) => m[1]),
+    ...Array.from(globalsCss.matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)).map((m) => m[1]),
+    "--font-dm-sans",
+    "--font-gantari",
+  ]);
+
+  const missing = [];
+  for (const match of globalsCss.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/g)) {
+    const token = match[1];
+    if (token && !definedVars.has(token)) {
+      missing.push(`src/app/globals.css:${token}`);
+    }
+  }
+
+  assert.deepEqual(
+    missing,
+    [],
+    `Found undefined CSS custom properties: ${missing.join(", ")}`
+  );
+});

@@ -77,7 +77,11 @@ export function PanelTabs<T extends string = string>({
   function handleTouchEnd(event: React.TouchEvent<HTMLDivElement>) {
     if (touchStartX.current === null || touchStartY.current === null) return;
     const targetEl = event.target as HTMLElement | null;
-    if (targetEl?.closest("input, select, textarea, button, a, table")) {
+    if (
+      targetEl?.closest(
+        "input, select, textarea, button, a, table, .agenda-timegrid-scroll, .agenda-calendar-card, .data-table-scroll, .slot-day-strip, [data-no-tab-swipe='true']"
+      )
+    ) {
       touchStartX.current = null;
       touchStartY.current = null;
       return;
