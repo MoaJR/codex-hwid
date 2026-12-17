@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { CalendarPlus, CheckCircle2, RefreshCw, UserX, XCircle } from "lucide-react";
+import Link from "next/link";
+import { CalendarPlus, CheckCircle2, FileText, RefreshCw, UserX, XCircle } from "lucide-react";
 import {
   canRecordAppointmentOutcome,
   getStaffAppointmentStatusMeta,
@@ -34,6 +35,7 @@ export function AppointmentInspectDrawer({
   patientAppointments,
   nowMs,
   busyKey,
+  canOpenClinicalRecord = false,
   onClose,
   onOpenNewAppointmentForPatient,
   onRequestOutcome,
@@ -47,6 +49,7 @@ export function AppointmentInspectDrawer({
   patientAppointments: StaffAppointmentDto[];
   nowMs: number;
   busyKey: string | null;
+  canOpenClinicalRecord?: boolean;
   onClose: () => void;
   onOpenNewAppointmentForPatient: (patientId: string) => void;
   onRequestOutcome: (appt: StaffAppointmentDto, status: "COMPLETED" | "NO_SHOW") => void;
@@ -78,17 +81,29 @@ export function AppointmentInspectDrawer({
       }
       footer={
         targetPatientId ? (
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              onClose();
-              onOpenNewAppointmentForPatient(targetPatientId);
-            }}
-          >
-            <CalendarPlus className="site-icon-sm" aria-hidden="true" focusable="false" />
-            <span>Agendar nova consulta</span>
-          </button>
+          <div className="action-cluster">
+            {canOpenClinicalRecord && (
+              <Link
+                href={`/painel/prontuarios?paciente=${encodeURIComponent(targetPatientId)}`}
+                className="button button-secondary"
+                prefetch={false}
+              >
+                <FileText className="site-icon-sm" aria-hidden="true" focusable="false" />
+                <span>Abrir prontuário</span>
+              </Link>
+            )}
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                onClose();
+                onOpenNewAppointmentForPatient(targetPatientId);
+              }}
+            >
+              <CalendarPlus className="site-icon-sm" aria-hidden="true" focusable="false" />
+              <span>Agendar nova consulta</span>
+            </button>
+          </div>
         ) : undefined
       }
     >

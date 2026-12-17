@@ -99,10 +99,12 @@ function resolveValidStatus(raw: string | undefined): StatusFilter {
 export function StaffAgendaWorkspace({
   initialWorkspace,
   canManageAvailability = true,
+  canOpenClinicalRecord = false,
   initialQuery,
 }: {
   initialWorkspace: StaffSchedulingWorkspaceDto;
   canManageAvailability?: boolean;
+  canOpenClinicalRecord?: boolean;
   initialQuery?: StaffAgendaInitialQuery;
 }) {
   const router = useRouter();
@@ -1657,6 +1659,7 @@ export function StaffAgendaWorkspace({
         patientAppointments={patientAppointmentsForDrawer}
         nowMs={nowMs}
         busyKey={busyKey}
+        canOpenClinicalRecord={canOpenClinicalRecord}
         onClose={() => {
           setInspectApptId(null);
           setInspectPatientId(null);

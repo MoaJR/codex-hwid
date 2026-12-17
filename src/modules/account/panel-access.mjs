@@ -40,6 +40,20 @@ export const PANEL_MODULES = Object.freeze([
     implemented: true,
   },
   {
+    id: "records",
+    experience: "professional",
+    group: "Atendimento",
+    title: "Prontuários",
+    shortTitle: "Prontuários",
+    description:
+      "Prontuário eletrônico criptografado do médico responsável, com finalização imutável e adendos.",
+    href: "/painel/prontuarios",
+    icon: "record",
+    roles: [ROLES.DOCTOR],
+    mobilePriority: null, // Acesso exclusivo do médico; permanece no drawer mobile
+    implemented: true,
+  },
+  {
     id: "content",
     experience: "professional",
     group: "Conteúdo e presença",
