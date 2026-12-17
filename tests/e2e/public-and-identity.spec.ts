@@ -131,6 +131,16 @@ test.describe("Site institucional público e identidade visual oficial", () => {
     await toggle.click();
     const dialog = page.getByRole("dialog", { name: "Menu institucional" });
     await expect(dialog).toBeVisible();
+    await expect(page.locator("header.site-header")).toHaveAttribute("inert", "");
+    await expect(page.locator("div.site-main")).toHaveAttribute("inert", "");
+
+    await page.keyboard.press("Tab");
+    const focusInsideDrawer = await page.evaluate(() => {
+      const el = document.activeElement;
+      const drawerEl = document.getElementById("menu-institucional-mobile");
+      return Boolean(el && drawerEl && drawerEl.contains(el));
+    });
+    expect(focusInsideDrawer).toBe(true);
 
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();

@@ -64,6 +64,11 @@ p {
   margin: 0;
 }
 
+code,
+dd {
+  overflow-wrap: anywhere;
+}
+
 a {
   color: var(--color-action);
   text-decoration-thickness: 1px;
@@ -166,7 +171,7 @@ a:hover {
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  padding: var(--space-6);
+  padding: var(--space-4);
   box-shadow: var(--shadow-xs);
 }
 
@@ -174,14 +179,22 @@ a:hover {
   background-color: var(--color-surface-subtle);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  padding: var(--space-6);
+  padding: var(--space-4);
 }
 
 .tinted-panel {
   background-color: var(--color-surface-tinted);
   border: 1px solid var(--color-info-border);
   border-radius: var(--radius-lg);
-  padding: var(--space-6);
+  padding: var(--space-4);
+}
+
+@media (min-width: 480px) {
+  .panel,
+  .soft-panel,
+  .tinted-panel {
+    padding: var(--space-6);
+  }
 }
 
 .context-notice {
@@ -386,6 +399,32 @@ a:hover {
 @media (min-width: 640px) {
   .form-grid-2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.agenda-filters-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+}
+
+@media (min-width: 640px) {
+  .agenda-filters-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .agenda-filters-grid > .field:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 960px) {
+  .agenda-filters-grid {
+    grid-template-columns: 1.4fr 1fr 1fr;
+  }
+
+  .agenda-filters-grid > .field:first-child {
+    grid-column: auto;
   }
 }
 
@@ -620,6 +659,13 @@ a:hover {
   flex-direction: column;
   gap: var(--space-4);
   overflow-y: auto;
+}
+
+@media (min-width: 980px) {
+  .site-mobile-drawer,
+  .site-wrapper .drawer-backdrop {
+    display: none;
+  }
 }
 
 .site-mobile-drawer-header {
@@ -1420,9 +1466,17 @@ a:hover {
   box-shadow: var(--shadow-md);
 }
 
+@media (min-width: 901px) {
+  .app-drawer,
+  .app-shell .drawer-backdrop {
+    display: none;
+  }
+}
+
 /* Conteúdo principal da área autenticada */
 .app-body {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   padding-bottom: calc(var(--app-bottom-nav-height) + env(safe-area-inset-bottom, 0px) + var(--space-6));
@@ -1443,6 +1497,7 @@ a:hover {
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
+  overflow-wrap: anywhere;
 }
 
 @media (min-width: 768px) {
@@ -1562,11 +1617,17 @@ a:hover {
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
-  padding: var(--space-8);
+  padding: var(--space-5);
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
+}
+
+@media (min-width: 640px) {
+  .auth-card {
+    padding: var(--space-8);
+  }
 }
 
 /* Respeito estrito a prefers-reduced-motion */
@@ -1590,8 +1651,14 @@ a:hover {
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr;
   gap: var(--space-4);
+}
+
+@media (min-width: 420px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (min-width: 800px) {

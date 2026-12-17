@@ -101,3 +101,34 @@ test("brand and semantic text/background pairs satisfy WCAG 2.2 AA contrast", ()
   // UI graphical indicator contrast >= 3.0:1
   assert.ok(contrastRatio("#049DBF", "#023859") >= 3.0);
 });
+
+test("responsive rules and component style contracts disallow dead alert classes and container overrides", () => {
+  assert.match(globalsCss, /\.agenda-filters-grid\s*\{/);
+  assert.match(globalsCss, /@media\s*\(min-width:\s*901px\)\s*\{\s*\.app-drawer/);
+  assert.match(globalsCss, /@media\s*\(min-width:\s*980px\)\s*\{\s*\.site-mobile-drawer/);
+
+  const scanDirs = [path.join(ROOT, "src/app"), path.join(ROOT, "src/components")];
+  function walk(dir) {
+    const out = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...walk(full));
+      else if (/\.(ts|tsx)$/.test(entry.name)) out.push(full);
+    }
+    return out;
+  }
+
+  for (const file of scanDirs.flatMap(walk)) {
+    const content = fs.readFileSync(file, "utf8");
+    assert.doesNotMatch(
+      content,
+      /\balert-banner\b/,
+      `Undefined CSS class alert-banner referenced in ${file}`
+    );
+    assert.doesNotMatch(
+      content,
+      /className="container"[^>]*marginInline:\s*0/,
+      `Unaligned container override found in ${file}`
+    );
+  }
+});

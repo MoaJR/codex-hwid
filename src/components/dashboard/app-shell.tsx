@@ -48,6 +48,8 @@ export function AppShell({
   const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
   const firstDrawerLinkRef = useRef<HTMLAnchorElement | null>(null);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
+  const shouldRestoreFocusRef = useRef(false);
 
   // Restore collapse preference after hydration to prevent SSR attribute mismatch or flash
   useEffect(() => {
@@ -66,27 +68,83 @@ export function AppShell({
   }, [storageKey]);
 
   useEffect(() => {
+    shouldRestoreFocusRef.current = false;
     setDrawerOpen(false);
   }, [pathname]);
 
   useEffect(() => {
-    if (!drawerOpen) return;
+    if (!drawerOpen) {
+      if (shouldRestoreFocusRef.current) {
+        shouldRestoreFocusRef.current = false;
+        (lastTriggerRef.current ?? drawerTriggerRef.current)?.focus();
+      }
+      return;
+    }
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     firstDrawerLinkRef.current?.focus();
 
+    const media =
+      typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 901px)") : null;
+    const handleViewportChange = () => {
+      if (media?.matches) {
+        shouldRestoreFocusRef.current = false;
+        setDrawerOpen(false);
+      }
+    };
+    if (media?.matches) {
+      setDrawerOpen(false);
+      return () => {
+        document.body.style.overflow = previousOverflow;
+      };
+    }
+    media?.addEventListener("change", handleViewportChange);
+
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
+        shouldRestoreFocusRef.current = true;
         setDrawerOpen(false);
-        (lastTriggerRef.current ?? drawerTriggerRef.current)?.focus();
+        return;
+      }
+
+      if (event.key === "Tab" && drawerRef.current) {
+        const focusables = Array.from(
+          drawerRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => {
+          const style = window.getComputedStyle(el);
+          return style.display !== "none" && style.visibility !== "hidden" && !el.hasAttribute("inert");
+        });
+
+        if (focusables.length === 0) {
+          event.preventDefault();
+          drawerRef.current.focus();
+          return;
+        }
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+
+        if (event.shiftKey) {
+          if (!active || !drawerRef.current.contains(active) || active === first) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (!active || !drawerRef.current.contains(active) || active === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = previousOverflow;
+      media?.removeEventListener("change", handleViewportChange);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [drawerOpen]);
@@ -109,8 +167,8 @@ export function AppShell({
   };
 
   const closeDrawer = () => {
+    shouldRestoreFocusRef.current = true;
     setDrawerOpen(false);
-    (lastTriggerRef.current ?? drawerTriggerRef.current)?.focus();
   };
 
   const handleSignOut = async () => {
@@ -151,7 +209,11 @@ export function AppShell({
       data-collapsed={collapsed ? "true" : "false"}
       data-ready={hydratedReady ? "true" : "false"}
     >
-      <a href="#painel-conteudo-principal" className="skip-link">
+      <a
+        href="#painel-conteudo-principal"
+        className="skip-link"
+        tabIndex={drawerOpen ? -1 : undefined}
+      >
         Pular para o conteúdo do painel
       </a>
 
@@ -160,6 +222,7 @@ export function AppShell({
         id="app-desktop-sidebar"
         className={`app-sidebar ${sidebarThemeClass}`}
         aria-label={profile.panelTitle}
+        {...(drawerOpen ? ({ inert: true } as React.HTMLAttributes<HTMLElement>) : {})}
       >
         <div className="app-sidebar-header">
           <Link
@@ -245,7 +308,10 @@ export function AppShell({
       </aside>
 
       {/* Mobile Topbar (≤ 900px) */}
-      <header className="app-topbar">
+      <header
+        className="app-topbar"
+        {...(drawerOpen ? ({ inert: true } as React.HTMLAttributes<HTMLElement>) : {})}
+      >
         <div className="app-topbar-brand">
           <span className="app-brand-mark" style={{ backgroundColor: "var(--color-surface-tinted)" }}>
             <Image
@@ -278,10 +344,12 @@ export function AppShell({
         <>
           <div className="drawer-backdrop" onClick={closeDrawer} aria-hidden="true" />
           <div
+            ref={drawerRef}
             id="app-mobile-drawer"
             role="dialog"
             aria-modal="true"
             aria-label={drawerNavLabel}
+            tabIndex={-1}
             className={`app-drawer ${sidebarThemeClass}`}
           >
             <div className="app-sidebar-header">
@@ -308,7 +376,7 @@ export function AppShell({
                 onClick={closeDrawer}
                 aria-label="Fechar menu"
               >
-                ✕
+                <PanelIcon name="close" />
               </button>
             </div>
 

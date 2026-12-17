@@ -9,6 +9,9 @@ export function AccountSecurityForms() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordErrorField, setPasswordErrorField] = useState<"current" | "new" | "confirm" | null>(
+    null
+  );
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
 
   // Revoke other sessions state
@@ -22,22 +25,27 @@ export function AccountSecurityForms() {
     if (passwordBusy) return;
 
     setPasswordError(null);
+    setPasswordErrorField(null);
     setPasswordSuccess(null);
 
     if (!currentPassword) {
       setPasswordError("Informe sua senha atual.");
+      setPasswordErrorField("current");
       return;
     }
     if (newPassword.length < 12) {
       setPasswordError("A nova senha deve ter pelo menos 12 caracteres.");
+      setPasswordErrorField("new");
       return;
     }
     if (newPassword !== confirmPassword) {
       setPasswordError("A confirmação precisa coincidir exatamente com a nova senha.");
+      setPasswordErrorField("confirm");
       return;
     }
     if (newPassword === currentPassword) {
       setPasswordError("Escolha uma nova senha diferente da senha em uso.");
+      setPasswordErrorField("new");
       return;
     }
 
@@ -158,8 +166,12 @@ export function AccountSecurityForms() {
               autoComplete="current-password"
               required
               value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
+              onChange={(e) => {
+                setCurrentPassword(e.target.value);
+                if (passwordErrorField === "current") setPasswordErrorField(null);
+              }}
               className="field-input"
+              aria-invalid={passwordErrorField === "current" ? true : undefined}
               aria-describedby={passwordError ? "erro-troca-senha" : undefined}
               disabled={passwordBusy}
             />
@@ -178,9 +190,15 @@ export function AccountSecurityForms() {
               maxLength={128}
               required
               value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
+              onChange={(e) => {
+                setNewPassword(e.target.value);
+                if (passwordErrorField === "new") setPasswordErrorField(null);
+              }}
               className="field-input"
-              aria-describedby="dica-nova-senha"
+              aria-invalid={passwordErrorField === "new" ? true : undefined}
+              aria-describedby={
+                passwordError ? "erro-troca-senha dica-nova-senha" : "dica-nova-senha"
+              }
               disabled={passwordBusy}
             />
             <span id="dica-nova-senha" className="field-hint">
@@ -201,8 +219,13 @@ export function AccountSecurityForms() {
               maxLength={128}
               required
               value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
+              onChange={(e) => {
+                setConfirmPassword(e.target.value);
+                if (passwordErrorField === "confirm") setPasswordErrorField(null);
+              }}
               className="field-input"
+              aria-invalid={passwordErrorField === "confirm" ? true : undefined}
+              aria-describedby={passwordError ? "erro-troca-senha" : undefined}
               disabled={passwordBusy}
             />
           </div>

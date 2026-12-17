@@ -164,4 +164,10 @@ test("protected pages invoke server-only guards and raw Better Auth endpoints re
   // Privacy page invariants: pending titular channel, no removed 2FA claim
   assert.match(privacidadePage, /em confirmação/i);
   assert.doesNotMatch(privacidadePage, /duas etapas|QR Code|autenticador/i);
+
+  // Panel error boundary safety: client-only and zero leaked error/stack strings
+  const painelError = fs.readFileSync(path.join(ROOT, "src/app/painel/error.tsx"), "utf8");
+  assert.match(painelError, /^"use client";/);
+  assert.doesNotMatch(painelError, /@prisma\/client|@\/server\//);
+  assert.doesNotMatch(painelError, /error\.message|error\.stack/);
 });

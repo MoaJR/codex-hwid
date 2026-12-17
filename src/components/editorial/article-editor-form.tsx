@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArticleStatusBadge } from "@/components/editorial/status-badge";
 import {
   ARTICLE_STATUS_LABELS,
+  isValidArticleSlug,
   slugifyTitle,
   type ArticleStatusName,
   type EditorialActionName,
@@ -105,6 +106,9 @@ export function ArticleEditorForm({
 
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorField, setErrorField] = useState<
+    "title" | "slug" | "category" | "readingMinutes" | "summary" | "blocks" | null
+  >(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const [pendingTransition, setPendingTransition] =
@@ -183,11 +187,43 @@ export function ArticleEditorForm({
     if (saving || !isEditableDraft) return;
 
     setErrorMessage(null);
+    setErrorField(null);
     setSuccessMessage(null);
+
+    const trimmedTitle = title.trim();
+    if (trimmedTitle.length < 4 || trimmedTitle.length > 160) {
+      setErrorMessage("O título deve ter entre 4 e 160 caracteres.");
+      setErrorField("title");
+      return;
+    }
+
+    const normalizedSlug = slug.trim().toLowerCase();
+    if (!isValidArticleSlug(normalizedSlug)) {
+      setErrorMessage(
+        "O slug deve ter entre 3 e 120 caracteres usando apenas letras minúsculas, números e hífens."
+      );
+      setErrorField("slug");
+      return;
+    }
+
+    const trimmedCategory = category.trim();
+    if (trimmedCategory.length < 2 || trimmedCategory.length > 60) {
+      setErrorMessage("Informe uma categoria entre 2 e 60 caracteres.");
+      setErrorField("category");
+      return;
+    }
 
     const parsedMinutes = Number.parseInt(readingMinutes, 10);
     if (Number.isNaN(parsedMinutes) || parsedMinutes < 1 || parsedMinutes > 180) {
       setErrorMessage("Informe um tempo de leitura válido entre 1 e 180 minutos.");
+      setErrorField("readingMinutes");
+      return;
+    }
+
+    const trimmedSummary = summary.trim();
+    if (trimmedSummary.length < 12 || trimmedSummary.length > 420) {
+      setErrorMessage("O resumo deve ter entre 12 e 420 caracteres.");
+      setErrorField("summary");
       return;
     }
 
@@ -196,8 +232,17 @@ export function ArticleEditorForm({
       text: b.text.trim(),
     }));
 
-    if (cleanedBlocks.some((b) => b.text.length === 0)) {
-      setErrorMessage("Preencha o texto de todos os blocos ou remova blocos em branco.");
+    if (cleanedBlocks.length === 0 || cleanedBlocks.length > 40) {
+      setErrorMessage("O artigo deve conter entre 1 e 40 blocos estruturados.");
+      setErrorField("blocks");
+      return;
+    }
+
+    if (cleanedBlocks.some((b) => b.text.length === 0 || b.text.length > 4000)) {
+      setErrorMessage(
+        "Cada bloco deve conter entre 1 e 4000 caracteres. Preencha ou remova blocos em branco."
+      );
+      setErrorField("blocks");
       return;
     }
 
@@ -212,18 +257,18 @@ export function ArticleEditorForm({
       const payload =
         mode === "create"
           ? {
-              title: title.trim(),
-              slug: slug.trim().toLowerCase(),
-              summary: summary.trim(),
-              category: category.trim(),
+              title: trimmedTitle,
+              slug: normalizedSlug,
+              summary: trimmedSummary,
+              category: trimmedCategory,
               readingMinutes: parsedMinutes,
               blocks: cleanedBlocks,
             }
           : {
-              title: title.trim(),
-              slug: slug.trim().toLowerCase(),
-              summary: summary.trim(),
-              category: category.trim(),
+              title: trimmedTitle,
+              slug: normalizedSlug,
+              summary: trimmedSummary,
+              category: trimmedCategory,
               readingMinutes: parsedMinutes,
               blocks: cleanedBlocks,
               version,
@@ -436,9 +481,13 @@ export function ArticleEditorForm({
               required
               maxLength={160}
               value={title}
-              onChange={(e) => handleTitleChange(e.target.value)}
+              onChange={(e) => {
+                handleTitleChange(e.target.value);
+                if (errorField === "title") setErrorField(null);
+              }}
               className="field-input"
               disabled={!isEditableDraft || saving}
+              aria-invalid={errorField === "title" ? true : undefined}
               aria-describedby={errorMessage ? "editorial-form-error" : undefined}
             />
           </div>
@@ -457,10 +506,12 @@ export function ArticleEditorForm({
               onChange={(e) => {
                 setSlugTouched(true);
                 setSlug(e.target.value);
+                if (errorField === "slug") setErrorField(null);
               }}
               className="field-input"
               disabled={!isEditableDraft || saving}
-              aria-describedby="dica-slug"
+              aria-invalid={errorField === "slug" ? true : undefined}
+              aria-describedby={errorMessage ? "editorial-form-error dica-slug" : "dica-slug"}
             />
             <span id="dica-slug" className="field-hint">
               Apenas letras minúsculas, números e hífens (ex.: sono-e-saude-mental).
@@ -480,9 +531,14 @@ export function ArticleEditorForm({
               required
               maxLength={60}
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
+              onChange={(e) => {
+                setCategory(e.target.value);
+                if (errorField === "category") setErrorField(null);
+              }}
               className="field-input"
               disabled={!isEditableDraft || saving}
+              aria-invalid={errorField === "category" ? true : undefined}
+              aria-describedby={errorMessage ? "editorial-form-error" : undefined}
             />
           </div>
 
@@ -499,9 +555,14 @@ export function ArticleEditorForm({
               max={180}
               required
               value={readingMinutes}
-              onChange={(e) => setReadingMinutes(e.target.value)}
+              onChange={(e) => {
+                setReadingMinutes(e.target.value);
+                if (errorField === "readingMinutes") setErrorField(null);
+              }}
               className="field-input"
               disabled={!isEditableDraft || saving}
+              aria-invalid={errorField === "readingMinutes" ? true : undefined}
+              aria-describedby={errorMessage ? "editorial-form-error" : undefined}
             />
           </div>
         </div>
@@ -517,9 +578,14 @@ export function ArticleEditorForm({
             required
             maxLength={420}
             value={summary}
-            onChange={(e) => setSummary(e.target.value)}
+            onChange={(e) => {
+              setSummary(e.target.value);
+              if (errorField === "summary") setErrorField(null);
+            }}
             className="field-textarea"
             disabled={!isEditableDraft || saving}
+            aria-invalid={errorField === "summary" ? true : undefined}
+            aria-describedby={errorMessage ? "editorial-form-error" : undefined}
           />
         </div>
 
@@ -570,7 +636,7 @@ export function ArticleEditorForm({
                         updateBlock(index, { kind: e.target.value as StaticBlockKind })
                       }
                       className="field-select"
-                      style={{ width: "auto", minWidth: "200px" }}
+                      style={{ width: "auto", minWidth: "200px", maxWidth: "100%" }}
                       disabled={!isEditableDraft || saving}
                     >
                       {(Object.keys(BLOCK_KIND_LABELS) as StaticBlockKind[]).map((k) => (

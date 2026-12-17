@@ -18,9 +18,9 @@ Não existe formulário público que receba dado pessoal. A única entrada de da
 
 | Categoria | Onde | Dados | Finalidade atual |
 | --- | --- | --- | --- |
-| Identidade | `User` | `id`, `email`, `name`, `emailVerified`, `image`, datas de criação/atualização, `twoFactorEnabled` (legado) | autenticar e identificar a conta |
+| Identidade | `User` | `id`, `email`, `name`, `emailVerified`, `image`, datas de criação/atualização | autenticar e identificar a conta |
 | Credencial | `Account` | `providerId`, `accountId`, hash de senha do Better Auth, campos de token previstos pelo provedor (não usados no fluxo somente-senha) | login por e-mail e senha |
-| Sessão | `Session` | `token`, `expiresAt`, `userId`, `ipAddress` e `userAgent` opcionais gravados pelo provedor, `mfaVerifiedAt` (legado) | manter o acesso autenticado |
+| Sessão | `Session` | `token`, `expiresAt`, `userId`, `ipAddress` e `userAgent` opcionais gravados pelo provedor | manter o acesso autenticado |
 | Limite de tentativas | `RateLimit` (provedor) e `ApiRateLimit` (aplicação) | chave `escopo:userId:janela`, contador e expiração | conter abuso e força bruta |
 | Papéis e vínculos | `UserRole`, `Patient`, `Doctor`, `CareAssignment` | papel, `userId` do titular, fuso do médico, vínculo paciente–médico | autorização e escopo |
 | Catálogo e disponibilidade | `AppointmentService`, `AvailabilityRule`, `AvailabilityException` | código, nome do serviço, modalidade, duração, intervalos, buffers, janelas semanais e exceções | calcular horários |
@@ -33,8 +33,7 @@ Observações verificadas:
 
 - A agenda não guarda motivo da consulta, diagnóstico, observação clínica, anexo ou texto livre.
 - `AuditEvent` não recebe nome, e-mail, IP, user-agent, corpo HTTP ou identificador de paciente em texto.
-- `MoodEntry` existe no schema e não é usado por nenhuma rota ou tela.
-- `TwoFactor` e `Session.mfaVerifiedAt` permanecem no schema sem uso desde a remoção do segundo fator em 25/10/2026; nenhuma migration destrutiva foi executada.
+- Tabelas legadas pré-reconstrução (`MoodEntry`, `TwoFactor`) e colunas residuais de MFA (`twoFactorEnabled`, `Session.mfaVerifiedAt`) foram removidas do schema limpo atual (19 tabelas e 9 enums); em bancos pré-existentes com sobras legadas, o bootstrap executa reconciliação única antes de aplicar a baseline limpa.
 - `Verification` e `CareAssignment` não são usados pelo fluxo atual (não há signup, recuperação de senha ou atribuição de cuidado).
 - Não são tratados: dados de saúde, documentos, arquivos, imagens de paciente, pagamentos, geolocalização, biometria ou dados de criança e adolescente.
 
@@ -50,7 +49,7 @@ Observações verificadas:
 ## 4. Controles já implementados
 
 - Autorização negada por padrão, resolvida no servidor a partir da sessão e do banco (`docs/SECURITY.md`, `docs/PERMISSIONS.md`).
-- Titularidade: `/paciente` parte do `userId` autenticado e projeta somente rótulo do serviço, modalidade, estado, início, fim e fuso, sem identificador de paciente.
+- Titularidade: `/painel/acompanhamento` (com redirect `308` de `/paciente`) parte do `userId` autenticado e projeta somente rótulo do serviço, modalidade, estado, início, fim e fuso, sem identificador de paciente.
 - Escopo da equipe: médico opera a própria agenda; secretaria opera a clínica única; administrador não recebe agenda, paciente ou prontuário por herança.
 - Mutações exigem origem canônica exata, JSON estrito com limite de tamanho, campos conhecidos e limite de requisições por usuário.
 - Auditoria transacional sem conteúdo clínico.

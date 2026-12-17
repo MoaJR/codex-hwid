@@ -60,3 +60,50 @@ test("web provisioning APIs enforce 12-char password floor, canonical origin, RB
   assert.match(provisioningStore, /SETUP_ALREADY_COMPLETED/);
   assert.match(provisioningStore, /hashPassword/);
 });
+
+test("client provisioning forms, navigation drawers, and /painel/error.tsx meet feedback, focus-trap, and safety invariants", () => {
+  const secForm = fs.readFileSync(
+    path.join(ROOT, "src/components/admin/secretary-access-panel.tsx"),
+    "utf8"
+  );
+  const setupForm = fs.readFileSync(
+    path.join(ROOT, "src/components/auth/initial-setup-form.tsx"),
+    "utf8"
+  );
+  const appShell = fs.readFileSync(
+    path.join(ROOT, "src/components/dashboard/app-shell.tsx"),
+    "utf8"
+  );
+  const siteShell = fs.readFileSync(
+    path.join(ROOT, "src/components/site/site-shell.tsx"),
+    "utf8"
+  );
+  const painelError = fs.readFileSync(
+    path.join(ROOT, "src/app/painel/error.tsx"),
+    "utf8"
+  );
+
+  for (const [label, src] of [
+    ["secretary-access-panel", secForm],
+    ["initial-setup-form", setupForm],
+  ]) {
+    assert.match(src, /context-notice/, `Expected .context-notice in ${label}`);
+    assert.match(src, /aria-invalid/, `Expected aria-invalid in ${label}`);
+    assert.match(src, /aria-describedby/, `Expected aria-describedby in ${label}`);
+  }
+
+  for (const [label, src] of [
+    ["app-shell", appShell],
+    ["site-shell", siteShell],
+  ]) {
+    assert.match(src, /inert:\s*true/, `Expected modal inert background in ${label}`);
+    assert.match(src, /event\.key\s*===\s*"Tab"/, `Expected Tab focus trap in ${label}`);
+    assert.match(src, /matchMedia/, `Expected desktop resize auto-close in ${label}`);
+  }
+
+  assert.match(painelError, /^"use client";/);
+  assert.match(painelError, /Tentar novamente/);
+  assert.match(painelError, /href="\/painel"/);
+  assert.doesNotMatch(painelError, /@prisma\/client|@\/server\//);
+  assert.doesNotMatch(painelError, /error\.message|error\.stack/);
+});
