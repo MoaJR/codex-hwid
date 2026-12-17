@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   formatMinutesLabel,
@@ -66,6 +66,7 @@ export function StaffAgendaWorkspace({
     return () => window.clearInterval(interval);
   }, []);
 
+  const feedbackAnchorRef = useRef<HTMLDivElement>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -104,6 +105,9 @@ export function StaffAgendaWorkspace({
   const [newPatientName, setNewPatientName] = useState("");
   const [newPatientEmail, setNewPatientEmail] = useState("");
   const [newPatientPassword, setNewPatientPassword] = useState("");
+  const [patientInvalidField, setPatientInvalidField] = useState<
+    "name" | "email" | "password" | null
+  >(null);
 
   // Appointment list filter state
   const [filterStatus, setFilterStatus] = useState<
@@ -122,9 +126,36 @@ export function StaffAgendaWorkspace({
       ? selectedSlotIso
       : availableSlotsForCreate[0]?.startsAt ?? "";
 
+  function scrollFeedbackIntoView() {
+    if (typeof window === "undefined") return;
+    const reducedMotion =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        : false;
+    window.requestAnimationFrame(() => {
+      feedbackAnchorRef.current?.scrollIntoView({
+        behavior: reducedMotion ? "auto" : "smooth",
+        block: "nearest",
+      });
+    });
+  }
+
   function clearFeedback() {
     setFeedbackError(null);
     setFeedbackSuccess(null);
+    setPatientInvalidField(null);
+  }
+
+  function showFeedbackError(message: string) {
+    setFeedbackSuccess(null);
+    setFeedbackError(message);
+    scrollFeedbackIntoView();
+  }
+
+  function showFeedbackSuccess(message: string) {
+    setFeedbackError(null);
+    setFeedbackSuccess(message);
+    scrollFeedbackIntoView();
   }
 
   async function handleCreateAppointment(event: React.FormEvent<HTMLFormElement>) {
@@ -133,7 +164,7 @@ export function StaffAgendaWorkspace({
     clearFeedback();
 
     if (!effectivePatientId || !selectedServiceCode || !effectiveCreateSlot) {
-      setFeedbackError(
+      showFeedbackError(
         "Selecione um paciente, um serviço e um horário disponível para agendar."
       );
       return;
@@ -159,17 +190,20 @@ export function StaffAgendaWorkspace({
         | null;
 
       if (!response.ok || !data?.ok) {
-        setFeedbackError(
+        if (response.status === 409) {
+          router.refresh();
+        }
+        showFeedbackError(
           data?.message ?? "Não foi possível confirmar o agendamento."
         );
         return;
       }
 
       setSelectedSlotIso("");
-      setFeedbackSuccess("Consulta agendada e confirmada com sucesso.");
+      showFeedbackSuccess("Consulta agendada e confirmada com sucesso.");
       router.refresh();
     } catch {
-      setFeedbackError("Falha de conexão ao registrar a consulta.");
+      showFeedbackError("Falha de conexão ao registrar a consulta.");
     } finally {
       setBusyKey(null);
     }
@@ -195,7 +229,12 @@ export function StaffAgendaWorkspace({
         | null;
 
       if (!response.ok || !data?.ok) {
-        setFeedbackError(
+        if (response.status === 409) {
+          setReschedulingId(null);
+          setRescheduleSlotIso("");
+          router.refresh();
+        }
+        showFeedbackError(
           data?.message ?? "Não foi possível reagendar a consulta."
         );
         return;
@@ -203,10 +242,10 @@ export function StaffAgendaWorkspace({
 
       setReschedulingId(null);
       setRescheduleSlotIso("");
-      setFeedbackSuccess("Consulta reagendada com sucesso.");
+      showFeedbackSuccess("Consulta reagendada com sucesso.");
       router.refresh();
     } catch {
-      setFeedbackError("Falha de conexão ao reagendar a consulta.");
+      showFeedbackError("Falha de conexão ao reagendar a consulta.");
     } finally {
       setBusyKey(null);
     }
@@ -229,15 +268,19 @@ export function StaffAgendaWorkspace({
         | null;
 
       if (!response.ok || !data?.ok) {
-        setFeedbackError(data?.message ?? "Não foi possível cancelar a consulta.");
+        if (response.status === 409) {
+          setConfirmCancelId(null);
+          router.refresh();
+        }
+        showFeedbackError(data?.message ?? "Não foi possível cancelar a consulta.");
         return;
       }
 
       setConfirmCancelId(null);
-      setFeedbackSuccess("Consulta cancelada e horário liberado na agenda.");
+      showFeedbackSuccess("Consulta cancelada e horário liberado na agenda.");
       router.refresh();
     } catch {
-      setFeedbackError("Falha de conexão ao cancelar a consulta.");
+      showFeedbackError("Falha de conexão ao cancelar a consulta.");
     } finally {
       setBusyKey(null);
     }
@@ -264,21 +307,25 @@ export function StaffAgendaWorkspace({
         | null;
 
       if (!response.ok || !data?.ok) {
-        setFeedbackError(
+        if (response.status === 409) {
+          setConfirmOutcome(null);
+          router.refresh();
+        }
+        showFeedbackError(
           data?.message ?? "Não foi possível registrar o desfecho da consulta."
         );
         return;
       }
 
       setConfirmOutcome(null);
-      setFeedbackSuccess(
+      showFeedbackSuccess(
         status === "COMPLETED"
           ? "Consulta marcada como concluída."
           : "Ausência do paciente registrada."
       );
       router.refresh();
     } catch {
-      setFeedbackError("Falha de conexão ao registrar o desfecho da consulta.");
+      showFeedbackError("Falha de conexão ao registrar o desfecho da consulta.");
     } finally {
       setBusyKey(null);
     }
@@ -308,21 +355,25 @@ export function StaffAgendaWorkspace({
         | null;
 
       if (!response.ok || !data?.ok) {
-        setFeedbackError(
+        if (response.status === 409) {
+          setConfirmRejectReqId(null);
+          router.refresh();
+        }
+        showFeedbackError(
           data?.message ?? "Não foi possível registrar a decisão da solicitação."
         );
         return;
       }
 
       setConfirmRejectReqId(null);
-      setFeedbackSuccess(
+      showFeedbackSuccess(
         decision === "approve"
           ? "Solicitação aprovada e consulta confirmada na agenda."
           : "Solicitação recusada com registro preservado."
       );
       router.refresh();
     } catch {
-      setFeedbackError("Falha de conexão ao processar a solicitação.");
+      showFeedbackError("Falha de conexão ao processar a solicitação.");
     } finally {
       setBusyKey(null);
     }
@@ -336,7 +387,7 @@ export function StaffAgendaWorkspace({
     const startMinute = parseTimeToMinutes(ruleStartTime);
     const endMinute = parseTimeToMinutes(ruleEndTime);
     if (startMinute === null || endMinute === null || endMinute <= startMinute) {
-      setFeedbackError("Informe horários inicial e final válidos (ex.: 09:00 até 18:00).");
+      showFeedbackError("Informe horários inicial e final válidos (ex.: 09:00 até 18:00).");
       return;
     }
 
@@ -358,14 +409,14 @@ export function StaffAgendaWorkspace({
         | null;
 
       if (!response.ok || !data?.ok) {
-        setFeedbackError(data?.message ?? "Não foi possível adicionar a regra semanal.");
+        showFeedbackError(data?.message ?? "Não foi possível adicionar a regra semanal.");
         return;
       }
 
-      setFeedbackSuccess("Regra semanal de disponibilidade adicionada.");
+      showFeedbackSuccess("Regra semanal de disponibilidade adicionada.");
       router.refresh();
     } catch {
-      setFeedbackError("Falha de conexão ao salvar regra semanal.");
+      showFeedbackError("Falha de conexão ao salvar regra semanal.");
     } finally {
       setBusyKey(null);
     }
@@ -379,7 +430,7 @@ export function StaffAgendaWorkspace({
     const startMin = parseTimeToMinutes(exceptionStartTime);
     const endMin = parseTimeToMinutes(exceptionEndTime);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(exceptionDate) || startMin === null || endMin === null || endMin <= startMin) {
-      setFeedbackError("Informe uma data e janela de horário válidas para a exceção.");
+      showFeedbackError("Informe uma data e janela de horário válidas para a exceção.");
       return;
     }
 
@@ -404,18 +455,18 @@ export function StaffAgendaWorkspace({
         | null;
 
       if (!response.ok || !data?.ok) {
-        setFeedbackError(data?.message ?? "Não foi possível salvar a exceção de agenda.");
+        showFeedbackError(data?.message ?? "Não foi possível salvar a exceção de agenda.");
         return;
       }
 
-      setFeedbackSuccess(
+      showFeedbackSuccess(
         exceptionKind === "BLOCK"
           ? "Bloqueio de agenda registrado com sucesso."
           : "Abertura extra registrada com sucesso."
       );
       router.refresh();
     } catch {
-      setFeedbackError("Falha de conexão ao salvar exceção.");
+      showFeedbackError("Falha de conexão ao salvar exceção.");
     } finally {
       setBusyKey(null);
     }
@@ -435,16 +486,19 @@ export function StaffAgendaWorkspace({
         | null;
 
       if (!response.ok || !data?.ok) {
-        setFeedbackError(
+        if (response.status === 409) {
+          router.refresh();
+        }
+        showFeedbackError(
           data?.message ?? "Não foi possível remover o item de disponibilidade."
         );
         return;
       }
 
-      setFeedbackSuccess("Disponibilidade atualizada com sucesso.");
+      showFeedbackSuccess("Disponibilidade atualizada com sucesso.");
       router.refresh();
     } catch {
-      setFeedbackError("Falha de conexão ao remover item de disponibilidade.");
+      showFeedbackError("Falha de conexão ao remover item de disponibilidade.");
     } finally {
       setBusyKey(null);
     }
@@ -455,8 +509,24 @@ export function StaffAgendaWorkspace({
     if (busyKey) return;
     clearFeedback();
 
+    const trimmedName = newPatientName.trim();
+    const trimmedEmail = newPatientEmail.trim();
+
+    if (trimmedName.length < 2) {
+      setPatientInvalidField("name");
+      showFeedbackError("Informe o nome completo do paciente (mínimo de 2 caracteres).");
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setPatientInvalidField("email");
+      showFeedbackError("Informe um e-mail válido para o acesso do paciente.");
+      return;
+    }
+
     if (newPatientPassword.length < 12) {
-      setFeedbackError("A senha inicial do paciente deve ter pelo menos 12 caracteres.");
+      setPatientInvalidField("password");
+      showFeedbackError("A senha inicial do paciente deve ter pelo menos 12 caracteres.");
       return;
     }
 
@@ -466,8 +536,8 @@ export function StaffAgendaWorkspace({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: newPatientName.trim(),
-          email: newPatientEmail.trim(),
+          name: trimmedName,
+          email: trimmedEmail,
           initialPassword: newPatientPassword,
         }),
       });
@@ -477,7 +547,10 @@ export function StaffAgendaWorkspace({
         | null;
 
       if (!response.ok || !data?.ok || !data.patient) {
-        setFeedbackError(data?.message ?? "Não foi possível cadastrar o acesso do paciente.");
+        if (response.status === 409) {
+          setPatientInvalidField("email");
+        }
+        showFeedbackError(data?.message ?? "Não foi possível cadastrar o acesso do paciente.");
         return;
       }
 
@@ -486,12 +559,12 @@ export function StaffAgendaWorkspace({
       setNewPatientEmail("");
       setNewPatientPassword("");
       setShowPatientForm(false);
-      setFeedbackSuccess(
+      showFeedbackSuccess(
         `Paciente ${data.patient.name} cadastrado com acesso ao Portal do paciente.`
       );
       router.refresh();
     } catch {
-      setFeedbackError("Falha de conexão ao cadastrar paciente.");
+      showFeedbackError("Falha de conexão ao cadastrar paciente.");
     } finally {
       setBusyKey(null);
     }
@@ -523,17 +596,24 @@ export function StaffAgendaWorkspace({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
-      {feedbackError && (
-        <div className="context-notice context-notice-danger" role="alert">
-          <p className="form-error">{feedbackError}</p>
-        </div>
-      )}
+      <div
+        ref={feedbackAnchorRef}
+        id="staff-agenda-feedback"
+        hidden={!feedbackError && !feedbackSuccess}
+        style={!feedbackError && !feedbackSuccess ? { display: "none" } : undefined}
+      >
+        {feedbackError && (
+          <div className="context-notice context-notice-danger" role="alert">
+            <p className="form-error">{feedbackError}</p>
+          </div>
+        )}
 
-      {feedbackSuccess && (
-        <div className="context-notice context-notice-success" role="status">
-          <p style={{ fontWeight: 600 }}>{feedbackSuccess}</p>
-        </div>
-      )}
+        {feedbackSuccess && (
+          <div className="context-notice context-notice-success" role="status">
+            <p style={{ fontWeight: 600 }}>{feedbackSuccess}</p>
+          </div>
+        )}
+      </div>
 
       {/* 1. Fila "Aguardando confirmação" (Fase 5B) */}
       <section className="panel" aria-labelledby="titulo-fila-solicitacoes" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
@@ -559,7 +639,7 @@ export function StaffAgendaWorkspace({
             {ws.pendingRequests.map((req) => (
               <article key={req.id} className="soft-panel" style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)", minWidth: 0 }}>
                     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-2)" }}>
                       <span className="status-badge status-warning">
                         <span className="status-badge-dot" aria-hidden="true" />
@@ -656,12 +736,13 @@ export function StaffAgendaWorkspace({
 
           <button
             type="button"
-            className={showPatientForm ? "button button-secondary" : "button button-secondary"}
+            className="button button-secondary"
             onClick={() => {
               clearFeedback();
               setShowPatientForm((prev) => !prev);
             }}
             aria-expanded={showPatientForm}
+            aria-controls="form-cadastro-paciente"
           >
             {showPatientForm ? "Fechar cadastro de paciente" : "+ Cadastrar paciente"}
           </button>
@@ -669,6 +750,7 @@ export function StaffAgendaWorkspace({
 
         {showPatientForm && (
           <form
+            id="form-cadastro-paciente"
             className="soft-panel form-stack"
             style={{ padding: "var(--space-4)", marginBottom: "var(--space-4)" }}
             onSubmit={handleProvisionPatient}
@@ -694,7 +776,16 @@ export function StaffAgendaWorkspace({
                   required
                   maxLength={120}
                   value={newPatientName}
-                  onChange={(e) => setNewPatientName(e.target.value)}
+                  onChange={(e) => {
+                    setNewPatientName(e.target.value);
+                    if (patientInvalidField === "name") setPatientInvalidField(null);
+                  }}
+                  aria-invalid={patientInvalidField === "name"}
+                  aria-describedby={
+                    patientInvalidField === "name" && feedbackError
+                      ? "staff-agenda-feedback"
+                      : undefined
+                  }
                   className="field-input"
                   disabled={Boolean(busyKey)}
                 />
@@ -707,10 +798,20 @@ export function StaffAgendaWorkspace({
                 <input
                   id="novo-paciente-email"
                   type="email"
+                  inputMode="email"
                   required
                   maxLength={180}
                   value={newPatientEmail}
-                  onChange={(e) => setNewPatientEmail(e.target.value)}
+                  onChange={(e) => {
+                    setNewPatientEmail(e.target.value);
+                    if (patientInvalidField === "email") setPatientInvalidField(null);
+                  }}
+                  aria-invalid={patientInvalidField === "email"}
+                  aria-describedby={
+                    patientInvalidField === "email" && feedbackError
+                      ? "staff-agenda-feedback"
+                      : undefined
+                  }
                   className="field-input"
                   disabled={Boolean(busyKey)}
                 />
@@ -729,7 +830,16 @@ export function StaffAgendaWorkspace({
                 maxLength={128}
                 autoComplete="new-password"
                 value={newPatientPassword}
-                onChange={(e) => setNewPatientPassword(e.target.value)}
+                onChange={(e) => {
+                  setNewPatientPassword(e.target.value);
+                  if (patientInvalidField === "password") setPatientInvalidField(null);
+                }}
+                aria-invalid={patientInvalidField === "password"}
+                aria-describedby={
+                  patientInvalidField === "password" && feedbackError
+                    ? "staff-agenda-feedback"
+                    : undefined
+                }
                 className="field-input"
                 disabled={Boolean(busyKey)}
               />
@@ -943,7 +1053,7 @@ export function StaffAgendaWorkspace({
               return (
                 <article key={appt.id} className="editorial-row" style={{ flexDirection: "column", alignItems: "stretch" }}>
                   <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
-                    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)", minWidth: 0 }}>
                       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-2)" }}>
                         <span className={`status-badge ${statusMeta.badgeClass}`.trim()}>
                           <span className="status-badge-dot" aria-hidden="true" />

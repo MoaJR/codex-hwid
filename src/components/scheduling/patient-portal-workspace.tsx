@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getPatientHistoryStatusMeta } from "@/modules/scheduling/outcomes.mjs";
 import type { PatientSchedulingViewDto } from "@/modules/scheduling/scheduling-store";
@@ -53,6 +53,7 @@ export function PatientPortalWorkspace({
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const feedbackAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const [confirmWithdrawId, setConfirmWithdrawId] = useState<string | null>(null);
   const [confirmCancelApptId, setConfirmCancelApptId] = useState<string | null>(null);
@@ -62,6 +63,12 @@ export function PatientPortalWorkspace({
     selectedSlotIso && availableSlots.some((s) => s.startsAt === selectedSlotIso)
       ? selectedSlotIso
       : availableSlots[0]?.startsAt ?? "";
+
+  function scrollFeedbackIntoView() {
+    window.requestAnimationFrame(() => {
+      feedbackAnchorRef.current?.scrollIntoView({ behavior: "auto", block: "nearest" });
+    });
+  }
 
   async function handleSubmitRequest(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -92,6 +99,10 @@ export function PatientPortalWorkspace({
         setErrorMessage(
           data?.message ?? "Não foi possível registrar sua solicitação de horário."
         );
+        scrollFeedbackIntoView();
+        if (response.status === 409) {
+          router.refresh();
+        }
         return;
       }
 
@@ -99,9 +110,11 @@ export function PatientPortalWorkspace({
       setSuccessMessage(
         "Solicitação enviada com sucesso. A confirmação final será feita após análise da equipe."
       );
+      scrollFeedbackIntoView();
       router.refresh();
     } catch {
       setErrorMessage("Falha de comunicação com o servidor. Tente novamente.");
+      scrollFeedbackIntoView();
     } finally {
       setBusyKey(null);
     }
@@ -129,14 +142,21 @@ export function PatientPortalWorkspace({
 
       if (!response.ok || !data?.ok) {
         setErrorMessage(data?.message ?? "Não foi possível retirar a solicitação.");
+        scrollFeedbackIntoView();
+        if (response.status === 409) {
+          setConfirmWithdrawId(null);
+          router.refresh();
+        }
         return;
       }
 
       setConfirmWithdrawId(null);
       setSuccessMessage("Solicitação retirada. Você já pode escolher outro horário se desejar.");
+      scrollFeedbackIntoView();
       router.refresh();
     } catch {
       setErrorMessage("Falha de conexão ao retirar a solicitação.");
+      scrollFeedbackIntoView();
     } finally {
       setBusyKey(null);
     }
@@ -166,14 +186,21 @@ export function PatientPortalWorkspace({
         setErrorMessage(
           data?.message ?? "Não foi possível cancelar este atendimento."
         );
+        scrollFeedbackIntoView();
+        if (response.status === 409) {
+          setConfirmCancelApptId(null);
+          router.refresh();
+        }
         return;
       }
 
       setConfirmCancelApptId(null);
       setSuccessMessage("Seu atendimento foi cancelado com sucesso.");
+      scrollFeedbackIntoView();
       router.refresh();
     } catch {
       setErrorMessage("Falha de conexão ao cancelar o atendimento.");
+      scrollFeedbackIntoView();
     } finally {
       setBusyKey(null);
     }
@@ -181,17 +208,23 @@ export function PatientPortalWorkspace({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
-      {errorMessage && (
-        <div className="context-notice context-notice-danger" role="alert">
-          <p className="form-error">{errorMessage}</p>
-        </div>
-      )}
+      <div
+        ref={feedbackAnchorRef}
+        hidden={!errorMessage && !successMessage}
+        style={!errorMessage && !successMessage ? { display: "none" } : undefined}
+      >
+        {errorMessage && (
+          <div className="context-notice context-notice-danger" role="alert">
+            <p className="form-error">{errorMessage}</p>
+          </div>
+        )}
 
-      {successMessage && (
-        <div className="context-notice context-notice-success" role="status">
-          <p style={{ fontWeight: 600 }}>{successMessage}</p>
-        </div>
-      )}
+        {successMessage && (
+          <div className="context-notice context-notice-success" role="status">
+            <p style={{ fontWeight: 600 }}>{successMessage}</p>
+          </div>
+        )}
+      </div>
 
       {/* 1. Próximos atendimentos confirmados */}
       <section className="panel" aria-labelledby="titulo-proximos-atendimentos" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
@@ -208,7 +241,7 @@ export function PatientPortalWorkspace({
             {view.upcomingAppointments.map((appt) => (
               <article key={appt.id} className="tinted-panel" style={{ padding: "var(--space-5)", display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)", minWidth: 0 }}>
                     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-2)" }}>
                       <span className="status-badge status-success">
                         <span className="status-badge-dot" aria-hidden="true" />

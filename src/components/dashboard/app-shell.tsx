@@ -48,6 +48,7 @@ export function AppShell({
   const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
   const firstDrawerLinkRef = useRef<HTMLAnchorElement | null>(null);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
 
   // Restore collapse preference after hydration to prevent SSR attribute mismatch or flash
   useEffect(() => {
@@ -81,6 +82,26 @@ export function AppShell({
         event.preventDefault();
         setDrawerOpen(false);
         (lastTriggerRef.current ?? drawerTriggerRef.current)?.focus();
+        return;
+      }
+
+      if (event.key === "Tab" && drawerRef.current) {
+        const focusables = Array.from(
+          drawerRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (!first || !last) return;
+
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
 
@@ -245,7 +266,10 @@ export function AppShell({
       </aside>
 
       {/* Mobile Topbar (≤ 900px) */}
-      <header className="app-topbar">
+      <header
+        className="app-topbar"
+        {...(drawerOpen ? ({ inert: true } as React.HTMLAttributes<HTMLElement>) : {})}
+      >
         <div className="app-topbar-brand">
           <span className="app-brand-mark" style={{ backgroundColor: "var(--color-surface-tinted)" }}>
             <Image
@@ -278,6 +302,7 @@ export function AppShell({
         <>
           <div className="drawer-backdrop" onClick={closeDrawer} aria-hidden="true" />
           <div
+            ref={drawerRef}
             id="app-mobile-drawer"
             role="dialog"
             aria-modal="true"
@@ -308,7 +333,7 @@ export function AppShell({
                 onClick={closeDrawer}
                 aria-label="Fechar menu"
               >
-                ✕
+                <span aria-hidden="true">✕</span>
               </button>
             </div>
 

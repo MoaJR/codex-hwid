@@ -25,6 +25,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const firstDrawerLinkRef = useRef<HTMLAnchorElement | null>(null);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -42,6 +43,26 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
         event.preventDefault();
         setDrawerOpen(false);
         triggerRef.current?.focus();
+        return;
+      }
+
+      if (event.key === "Tab" && drawerRef.current) {
+        const focusables = Array.from(
+          drawerRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (!first || !last) return;
+
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
 
@@ -63,7 +84,10 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
         Pular para o conteúdo principal
       </a>
 
-      <header className="site-header">
+      <header
+        className="site-header"
+        {...(drawerOpen ? ({ inert: true } as React.HTMLAttributes<HTMLElement>) : {})}
+      >
         <div className="container site-header-inner">
           <Link href="/" className="site-brand-link" aria-label="Dr. Douglas Vaz — Página inicial">
             <Image
@@ -152,6 +176,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
         <>
           <div className="drawer-backdrop" onClick={closeDrawer} aria-hidden="true" />
           <div
+            ref={drawerRef}
             id="menu-institucional-mobile"
             role="dialog"
             aria-modal="true"

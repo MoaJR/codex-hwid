@@ -60,3 +60,50 @@ test("web provisioning APIs enforce 12-char password floor, canonical origin, RB
   assert.match(provisioningStore, /SETUP_ALREADY_COMPLETED/);
   assert.match(provisioningStore, /hashPassword/);
 });
+
+test("provisioning forms and mobile drawers use defined notice styles, accessible error bindings, and keyboard focus traps", () => {
+  const initialSetupForm = fs.readFileSync(
+    path.join(ROOT, "src/components/auth/initial-setup-form.tsx"),
+    "utf8"
+  );
+  const secretaryPanel = fs.readFileSync(
+    path.join(ROOT, "src/components/admin/secretary-access-panel.tsx"),
+    "utf8"
+  );
+  const staffAgendaWorkspace = fs.readFileSync(
+    path.join(ROOT, "src/components/scheduling/staff-agenda-workspace.tsx"),
+    "utf8"
+  );
+  const siteShell = fs.readFileSync(
+    path.join(ROOT, "src/components/site/site-shell.tsx"),
+    "utf8"
+  );
+  const appShell = fs.readFileSync(
+    path.join(ROOT, "src/components/dashboard/app-shell.tsx"),
+    "utf8"
+  );
+
+  assert.doesNotMatch(initialSetupForm, /alert-banner/);
+  assert.doesNotMatch(secretaryPanel, /alert-banner/);
+  assert.match(initialSetupForm, /context-notice-danger/);
+  assert.match(initialSetupForm, /context-notice-success/);
+  assert.match(initialSetupForm, /aria-describedby/);
+
+  assert.match(secretaryPanel, /context-notice/);
+  assert.match(secretaryPanel, /aria-controls="form-cadastro-secretaria"/);
+  assert.match(secretaryPanel, /aria-describedby/);
+
+  assert.match(staffAgendaWorkspace, /id="staff-agenda-feedback"/);
+  assert.match(staffAgendaWorkspace, /aria-controls="form-cadastro-paciente"/);
+  assert.match(staffAgendaWorkspace, /aria-describedby/);
+  assert.match(staffAgendaWorkspace, /inputMode="email"/);
+
+  for (const [label, source] of [
+    ["site shell", siteShell],
+    ["app shell", appShell],
+  ]) {
+    assert.match(source, /inert/, `Expected inert background header in ${label}`);
+    assert.match(source, /Tab/, `Expected Tab focus trap handling in ${label}`);
+  }
+});
+

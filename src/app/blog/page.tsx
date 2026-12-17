@@ -4,6 +4,8 @@ import { SiteShell } from "@/components/site/site-shell";
 import { listPublicArticles, listPublicCategories } from "@/modules/content/repository";
 import { normalizeSearchText } from "@/modules/content/publication.mjs";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Conteúdos educativos",
   description:

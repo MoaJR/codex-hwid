@@ -40,6 +40,11 @@ async function loadArticlesSource() {
       if (dbArticles.length > 0) {
         return dbArticles;
       }
+
+      const totalInDb = await prisma.article.count();
+      if (totalInDb > 0) {
+        return [];
+      }
     } catch {
       // Fallback to versioned static articles when DB is offline during local/static rendering
     }
