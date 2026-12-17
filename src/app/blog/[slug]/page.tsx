@@ -114,7 +114,8 @@ export default async function BlogArticlePage({
         </header>
 
         <section className="section">
-          <div className="container prose-stack" style={{ marginInline: 0 }}>
+          <div className="container">
+            <div className="prose-stack">
             {renderStructuredBlocks(article.blocks)}
 
             {related.length > 0 && (
@@ -138,6 +139,7 @@ export default async function BlogArticlePage({
                 </div>
               </aside>
             )}
+            </div>
           </div>
         </section>
       </article>

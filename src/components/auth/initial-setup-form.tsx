@@ -22,15 +22,15 @@ export function InitialSetupForm({
     if (loading) return;
     setErrorMsg(null);
 
-    const cleanName = name.trim();
-    const cleanEmail = email.trim();
-    const cleanCode = setupCode.trim();
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim();
+    const trimmedSetupCode = setupCode.trim();
 
-    if (cleanName.length < 2) {
-      setErrorMsg("Informe o nome profissional do médico titular.");
+    if (trimmedName.length < 2) {
+      setErrorMsg("Informe o nome profissional do titular (mínimo de 2 caracteres).");
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       setErrorMsg("Informe um e-mail institucional válido.");
       return;
     }
@@ -42,8 +42,8 @@ export function InitialSetupForm({
       setErrorMsg("A confirmação não coincide com a senha informada.");
       return;
     }
-    if (cleanCode.length < 16) {
-      setErrorMsg("Informe a chave privada de autorização do ambiente (mínimo de 16 caracteres).");
+    if (trimmedSetupCode.length < 16) {
+      setErrorMsg("Informe a chave de autorização do ambiente (mínimo de 16 caracteres).");
       return;
     }
 
@@ -53,11 +53,11 @@ export function InitialSetupForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: cleanName,
-          email: cleanEmail,
+          name: trimmedName,
+          email: trimmedEmail,
           password,
           confirmPassword,
-          setupCode: cleanCode,
+          setupCode: trimmedSetupCode,
         }),
       });
 

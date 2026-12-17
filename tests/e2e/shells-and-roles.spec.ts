@@ -148,6 +148,14 @@ test.describe("Guardas de rotas protegidas e experiências autenticadas", () => 
     });
     await expect(drawerDialog).toBeVisible();
     await expect(bottomNav).toBeHidden();
+    await expect(page.locator("#app-desktop-sidebar")).toHaveAttribute("inert", "");
+    await expect(page.locator(".app-topbar")).toHaveAttribute("inert", "");
+
+    await page.keyboard.press("Tab");
+    const focusInsideDrawer = await drawerDialog.evaluate((el) =>
+      el.contains(document.activeElement)
+    );
+    expect(focusInsideDrawer).toBe(true);
 
     await page.keyboard.press("Escape");
     await expect(drawerDialog).toBeHidden();
@@ -157,6 +165,12 @@ test.describe("Guardas de rotas protegidas e experiências autenticadas", () => 
       () => document.documentElement.scrollWidth > window.innerWidth
     );
     expect(mobileOverflow).toBe(false);
+
+    // Drawer auto-closes when expanding viewport back to desktop
+    await drawerBtn.click();
+    await expect(drawerDialog).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(drawerDialog).toBeHidden();
 
     await context.close();
   });

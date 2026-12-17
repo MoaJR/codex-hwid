@@ -23,7 +23,8 @@ export default function PrivacidadePage() {
       </section>
 
       <section className="section">
-        <div className="container prose-stack" style={{ marginInline: 0 }}>
+        <div className="container">
+          <div className="prose-stack">
           <div className="panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
             <h2>1. Controlador, encarregado e canal do titular</h2>
             <p>
@@ -111,6 +112,7 @@ export default function PrivacidadePage() {
                 rotina diária de backup gerenciado (retenção de 30 dias).
               </li>
             </ul>
+          </div>
           </div>
         </div>
       </section>

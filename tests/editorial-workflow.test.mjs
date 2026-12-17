@@ -193,3 +193,33 @@ test("public content delivery: prevents seed resurrection when DB has articles, 
   assert.match(editorForm, /aria-describedby/);
 });
 
+test("blog/editorial routes force dynamic rendering and shells enforce accessible drawer trap + inert", () => {
+  const dynamicRoutes = [
+    "src/app/blog/page.tsx",
+    "src/app/blog/[slug]/page.tsx",
+    "src/app/api/articles/route.ts",
+    "src/app/api/admin/articles/route.ts",
+    "src/app/api/admin/articles/[id]/route.ts",
+  ];
+
+  for (const relPath of dynamicRoutes) {
+    const content = fs.readFileSync(path.join(ROOT, relPath), "utf8");
+    assert.match(
+      content,
+      /export\s+const\s+dynamic\s*=\s*"force-dynamic"/,
+      `Expected force-dynamic export in ${relPath}`
+    );
+  }
+
+  for (const shellRel of [
+    "src/components/dashboard/app-shell.tsx",
+    "src/components/site/site-shell.tsx",
+  ]) {
+    const shell = fs.readFileSync(path.join(ROOT, shellRel), "utf8");
+    assert.match(shell, /drawerRef/);
+    assert.match(shell, /event\.key\s*===\s*"Escape"/);
+    assert.match(shell, /event\.key\s*===\s*"Tab"/);
+    assert.match(shell, /matchMedia/);
+    assert.match(shell, /inert:\s*true/);
+  }
+});

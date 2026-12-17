@@ -830,7 +830,9 @@ export async function rescheduleStaffAppointment(
         | "CLINIC_DOCTOR_UNAVAILABLE"
         | "NOT_FOUND"
         | "VERSION_CONFLICT"
-        | "SLOT_CONFLICT";
+        | "SLOT_CONFLICT"
+        | "APPOINTMENT_FINALIZED"
+        | "INVALID_STATUS";
     }
 > {
   const prisma = getPrisma();
@@ -866,8 +868,12 @@ export async function rescheduleStaffAppointment(
         return { ok: false as const, code: "VERSION_CONFLICT" as const };
       }
 
+      if (existing.status === "COMPLETED" || existing.status === "NO_SHOW") {
+        return { ok: false as const, code: "APPOINTMENT_FINALIZED" as const };
+      }
+
       if (existing.status !== "CONFIRMED") {
-        return { ok: false as const, code: "SLOT_CONFLICT" as const };
+        return { ok: false as const, code: "INVALID_STATUS" as const };
       }
 
       const startsAtUtc = new Date(input.startsAt);
@@ -1728,6 +1734,9 @@ export async function getPatientPortalSchedulingView(
     const pendingStartsSet = new Set(
       pendingDoctorRequests.map((r) => r.startsAt.toISOString())
     );
+    const patientBusyWindows = ownAppointments
+      .filter((a) => a.status !== "CANCELLED" && a.endsAt.getTime() > now.getTime())
+      .map((a) => ({ startsAt: a.startsAt, endsAt: a.endsAt }));
     services = svcRows;
 
     for (const svc of services) {
@@ -1741,7 +1750,14 @@ export async function getPatientPortalSchedulingView(
         activeAppointments: doctorActiveAppts,
         maxSlots: 80,
       });
-      slotsByService[svc.code] = rawSlots.filter((s) => !pendingStartsSet.has(s.startsAt));
+      slotsByService[svc.code] = rawSlots.filter((s) => {
+        if (pendingStartsSet.has(s.startsAt)) return false;
+        const slotStart = new Date(s.startsAt);
+        const slotEnd = new Date(s.endsAt);
+        return !patientBusyWindows.some((w) =>
+          intervalsOverlap(slotStart, slotEnd, w.startsAt, w.endsAt)
+        );
+      });
     }
   }
 
@@ -1882,37 +1898,47 @@ export async function createPatientAppointmentRequest(
       const rangeFrom = new Date(startsAtUtc.getTime() - 12 * 60 * 60_000);
       const rangeUntil = new Date(startsAtUtc.getTime() + 12 * 60 * 60_000);
 
-      const [rules, exceptions, doctorActiveAppts, slotPending] = await Promise.all([
-        tx.availabilityRule.findMany({
-          where: { doctorId: doctor.id, active: true },
-          select: { dayOfWeek: true, startMinute: true, endMinute: true, active: true },
-        }),
-        tx.availabilityException.findMany({
-          where: {
-            doctorId: doctor.id,
-            endsAt: { gt: rangeFrom },
-            startsAt: { lt: rangeUntil },
-          },
-          select: { kind: true, startsAt: true, endsAt: true },
-        }),
-        tx.appointment.findMany({
-          where: {
-            doctorId: doctor.id,
-            status: { not: "CANCELLED" },
-            blockedUntil: { gt: rangeFrom },
-            blockedFrom: { lt: rangeUntil },
-          },
-          select: { id: true, status: true, blockedFrom: true, blockedUntil: true },
-        }),
-        tx.appointmentRequest.findFirst({
-          where: {
-            doctorId: doctor.id,
-            startsAt: startsAtUtc,
-            status: "PENDING",
-          },
-          select: { id: true },
-        }),
-      ]);
+      const [rules, exceptions, doctorActiveAppts, slotPending, patientActiveAppts] =
+        await Promise.all([
+          tx.availabilityRule.findMany({
+            where: { doctorId: doctor.id, active: true },
+            select: { dayOfWeek: true, startMinute: true, endMinute: true, active: true },
+          }),
+          tx.availabilityException.findMany({
+            where: {
+              doctorId: doctor.id,
+              endsAt: { gt: rangeFrom },
+              startsAt: { lt: rangeUntil },
+            },
+            select: { kind: true, startsAt: true, endsAt: true },
+          }),
+          tx.appointment.findMany({
+            where: {
+              doctorId: doctor.id,
+              status: { not: "CANCELLED" },
+              blockedUntil: { gt: rangeFrom },
+              blockedFrom: { lt: rangeUntil },
+            },
+            select: { id: true, status: true, blockedFrom: true, blockedUntil: true },
+          }),
+          tx.appointmentRequest.findFirst({
+            where: {
+              doctorId: doctor.id,
+              startsAt: startsAtUtc,
+              status: "PENDING",
+            },
+            select: { id: true },
+          }),
+          tx.appointment.findMany({
+            where: {
+              patientId: patient.id,
+              status: { not: "CANCELLED" },
+              endsAt: { gt: rangeFrom },
+              startsAt: { lt: rangeUntil },
+            },
+            select: { startsAt: true, endsAt: true },
+          }),
+        ]);
 
       if (slotPending) {
         return { ok: false as const, code: "SLOT_CONFLICT" as const };
@@ -1929,6 +1955,15 @@ export async function createPatientAppointmentRequest(
       });
 
       if (!check.available || !check.bounds) {
+        return { ok: false as const, code: "SLOT_CONFLICT" as const };
+      }
+
+      const { startsAt: reqStartsAt, endsAt: reqEndsAt } = check.bounds;
+      const overlapsOwnAppointment = patientActiveAppts.some((patAppt) =>
+        intervalsOverlap(reqStartsAt, reqEndsAt, patAppt.startsAt, patAppt.endsAt)
+      );
+
+      if (overlapsOwnAppointment) {
         return { ok: false as const, code: "SLOT_CONFLICT" as const };
       }
 
