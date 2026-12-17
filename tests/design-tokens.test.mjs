@@ -102,33 +102,81 @@ test("brand and semantic text/background pairs satisfy WCAG 2.2 AA contrast", ()
   assert.ok(contrastRatio("#049DBF", "#023859") >= 3.0);
 });
 
-test("responsive rules and component style contracts disallow dead alert classes and container overrides", () => {
-  assert.match(globalsCss, /\.agenda-filters-grid\s*\{/);
-  assert.match(globalsCss, /@media\s*\(min-width:\s*901px\)\s*\{\s*\.app-drawer/);
-  assert.match(globalsCss, /@media\s*\(min-width:\s*980px\)\s*\{\s*\.site-mobile-drawer/);
+test("all static CSS className tokens in src/ are defined in globals.css without undefined alert-banner", () => {
+  const definedClasses = new Set(
+    (globalsCss.match(/\.[A-Za-z_-][A-Za-z0-9_-]*/g) ?? []).map((cls) => cls.slice(1))
+  );
 
-  const scanDirs = [path.join(ROOT, "src/app"), path.join(ROOT, "src/components")];
-  function walk(dir) {
-    const out = [];
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) out.push(...walk(full));
-      else if (/\.(ts|tsx)$/.test(entry.name)) out.push(full);
+  function collectSourceFiles(dir) {
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    const files = [];
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        files.push(...collectSourceFiles(fullPath));
+      } else if (/\.(tsx?|jsx?)$/.test(entry.name)) {
+        files.push(fullPath);
+      }
     }
-    return out;
+    return files;
   }
 
-  for (const file of scanDirs.flatMap(walk)) {
+  const missing = [];
+  for (const filePath of collectSourceFiles(path.join(ROOT, "src"))) {
+    const source = fs.readFileSync(filePath, "utf8");
+    assert.doesNotMatch(
+      source,
+      /\balert-banner(?:-error|-success)?\b/,
+      `Undefined CSS class alert-banner found in ${path.relative(ROOT, filePath)}`
+    );
+    assert.doesNotMatch(
+      source,
+      /className="container"[^>]*marginInline:\s*0/,
+      `Unaligned container override found in ${path.relative(ROOT, filePath)}`
+    );
+
+    for (const match of source.matchAll(/\bclassName="([^"]+)"/g)) {
+      for (const token of match[1].trim().split(/\s+/)) {
+        if (token && !definedClasses.has(token)) {
+          missing.push(`${path.relative(ROOT, filePath)}:${token}`);
+        }
+      }
+    }
+  }
+
+  assert.deepEqual(
+    missing,
+    [],
+    `Found static className values missing from globals.css: ${missing.join(", ")}`
+  );
+});
+
+test("globals.css supports 320px mobile viewports and components avoid obsolete alert-banner classes", () => {
+  assert.match(globalsCss, /\.kpi-grid\s*\{[\s\S]*grid-template-columns:\s*1fr;/);
+  assert.match(globalsCss, /@media\s*\(min-width:\s*420px\)\s*\{[\s\S]*\.kpi-grid/);
+  assert.match(globalsCss, /\.block-editor-select\s*\{/);
+  assert.match(globalsCss, /code\s*\{[^}]*overflow-wrap:\s*anywhere;/);
+  assert.match(globalsCss, /\.field\s*\{[^}]*min-width:\s*0;/);
+
+  const srcFiles = [];
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry.name)) {
+        srcFiles.push(fullPath);
+      }
+    }
+  }
+  walk(path.join(ROOT, "src"));
+
+  for (const file of srcFiles) {
     const content = fs.readFileSync(file, "utf8");
     assert.doesNotMatch(
       content,
-      /\balert-banner\b/,
-      `Undefined CSS class alert-banner referenced in ${file}`
-    );
-    assert.doesNotMatch(
-      content,
-      /className="container"[^>]*marginInline:\s*0/,
-      `Unaligned container override found in ${file}`
+      /alert-banner/,
+      `Obsolete unstyled class alert-banner found in ${path.relative(ROOT, file)}`
     );
   }
 });

@@ -24,10 +24,10 @@ export function InitialSetupForm({
 
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
-    const trimmedCode = setupCode.trim();
+    const trimmedSetupCode = setupCode.trim();
 
     if (trimmedName.length < 2) {
-      setErrorMsg("Informe o nome profissional do médico titular.");
+      setErrorMsg("Informe o nome profissional do titular (mínimo de 2 caracteres).");
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
@@ -42,8 +42,8 @@ export function InitialSetupForm({
       setErrorMsg("A confirmação não coincide com a senha informada.");
       return;
     }
-    if (trimmedCode.length < 16) {
-      setErrorMsg("Informe a chave de autorização do ambiente configurada no servidor.");
+    if (trimmedSetupCode.length < 16) {
+      setErrorMsg("Informe a chave de autorização do ambiente (mínimo de 16 caracteres).");
       return;
     }
 
@@ -57,7 +57,7 @@ export function InitialSetupForm({
           email: trimmedEmail,
           password,
           confirmPassword,
-          setupCode: trimmedCode,
+          setupCode: trimmedSetupCode,
         }),
       });
 

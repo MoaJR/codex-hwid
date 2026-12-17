@@ -224,13 +224,21 @@ test.describe("Acessibilidade estrutural (WCAG 2.2 AA), bloqueio de setup inicia
     await titPage.getByRole("button", { name: "+ Cadastrar paciente" }).click();
     await assertStructuralA11y(titPage, "titular:/painel/agenda (form paciente aberto)");
 
-    // Multi-viewport zero-overflow check on /painel/agenda (320px, 768px, 1280px)
-    for (const width of [320, 768, 1280]) {
-      await titPage.setViewportSize({ width, height: 820 });
-      const overflow = await titPage.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1
-      );
-      expect(overflow, `zero overflow at ${width}px on /painel/agenda`).toBe(false);
+    // Multi-viewport zero-overflow check on key staff pages (320px, 768px, 1280px)
+    for (const route of [
+      "/painel/agenda",
+      "/painel/conteudos/novo",
+      "/painel/administracao",
+      "/painel/conta",
+    ]) {
+      await titPage.goto(route);
+      for (const width of [320, 768, 1280]) {
+        await titPage.setViewportSize({ width, height: 820 });
+        const overflow = await titPage.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1
+        );
+        expect(overflow, `zero overflow at ${width}px on ${route}`).toBe(false);
+      }
     }
 
     // Mobile drawer modal focus containment & inertness at 320px

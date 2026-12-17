@@ -185,7 +185,7 @@ export default async function PainelAdministracaoPage() {
                   gap: "var(--space-3)",
                 }}
               >
-                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)", minWidth: 0 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)", minWidth: 0, overflowWrap: "anywhere" }}>
                   <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-2)" }}>
                     <ArticleStatusBadge status={item.status} />
                     <span className="muted">

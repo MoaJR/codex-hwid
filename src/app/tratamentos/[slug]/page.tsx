@@ -54,37 +54,37 @@ export default async function TratamentoDetailPage({
       <section className="section">
         <div className="container">
           <div className="prose-stack">
-            <div className="panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-              <h2>Quando considerar uma avaliação médica</h2>
-              <ul>
-                {topic.whenToSeekHelp.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </div>
+          <div className="panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+            <h2>Quando considerar uma avaliação médica</h2>
+            <ul>
+              {topic.whenToSeekHelp.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
 
-            <div className="panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-              <h2>Como o acompanhamento é estruturado</h2>
-              <ul>
-                {topic.howCareWorks.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </div>
+          <div className="panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+            <h2>Como o acompanhamento é estruturado</h2>
+            <ul>
+              {topic.howCareWorks.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
 
-            <div className="context-notice">
-              <strong style={{ color: "var(--brand-deep)" }}>Orientação importante</strong>
-              <p>{topic.importantBoundaries}</p>
-            </div>
+          <div className="context-notice">
+            <strong style={{ color: "var(--brand-deep)" }}>Orientação importante</strong>
+            <p>{topic.importantBoundaries}</p>
+          </div>
 
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-3)" }}>
-              <Link href="/agendar" className="button">
-                Ver orientações de agendamento
-              </Link>
-              <Link href="/blog" className="button button-secondary">
-                Ler artigos relacionados
-              </Link>
-            </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-3)" }}>
+            <Link href="/agendar" className="button">
+              Ver orientações de agendamento
+            </Link>
+            <Link href="/blog" className="button button-secondary">
+              Ler artigos relacionados
+            </Link>
+          </div>
           </div>
         </div>
       </section>

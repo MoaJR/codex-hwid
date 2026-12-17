@@ -61,8 +61,8 @@ test("web provisioning APIs enforce 12-char password floor, canonical origin, RB
   assert.match(provisioningStore, /hashPassword/);
 });
 
-test("client provisioning forms, navigation drawers, and /painel/error.tsx meet feedback, focus-trap, and safety invariants", () => {
-  const secForm = fs.readFileSync(
+test("provisioning and setup UI components, navigation drawers, and /painel/error.tsx meet feedback, focus-trap, and safety invariants", () => {
+  const secPanel = fs.readFileSync(
     path.join(ROOT, "src/components/admin/secretary-access-panel.tsx"),
     "utf8"
   );
@@ -83,13 +83,15 @@ test("client provisioning forms, navigation drawers, and /painel/error.tsx meet 
     "utf8"
   );
 
-  for (const [label, src] of [
-    ["secretary-access-panel", secForm],
-    ["initial-setup-form", setupForm],
+  for (const [label, source] of [
+    ["SecretaryAccessPanel", secPanel],
+    ["InitialSetupForm", setupForm],
   ]) {
-    assert.match(src, /context-notice/, `Expected .context-notice in ${label}`);
-    assert.match(src, /aria-invalid/, `Expected aria-invalid in ${label}`);
-    assert.match(src, /aria-describedby/, `Expected aria-describedby in ${label}`);
+    assert.doesNotMatch(source, /alert-banner/, `Obsolete alert-banner class in ${label}`);
+    assert.match(source, /context-notice context-notice-danger/, `Missing styled error notice in ${label}`);
+    assert.match(source, /aria-invalid=/, `Missing aria-invalid binding in ${label}`);
+    assert.match(source, /aria-describedby=/, `Missing aria-describedby binding in ${label}`);
+    assert.match(source, /inputMode="email"/, `Missing email inputMode in ${label}`);
   }
 
   for (const [label, src] of [

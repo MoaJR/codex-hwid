@@ -47,9 +47,8 @@ export function AppShell({
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const firstDrawerLinkRef = useRef<HTMLAnchorElement | null>(null);
   const drawerRef = useRef<HTMLDivElement | null>(null);
-  const shouldRestoreFocusRef = useRef(false);
+  const firstDrawerLinkRef = useRef<HTMLAnchorElement | null>(null);
 
   // Restore collapse preference after hydration to prevent SSR attribute mismatch or flash
   useEffect(() => {
@@ -68,84 +67,66 @@ export function AppShell({
   }, [storageKey]);
 
   useEffect(() => {
-    shouldRestoreFocusRef.current = false;
     setDrawerOpen(false);
   }, [pathname]);
 
   useEffect(() => {
-    if (!drawerOpen) {
-      if (shouldRestoreFocusRef.current) {
-        shouldRestoreFocusRef.current = false;
-        (lastTriggerRef.current ?? drawerTriggerRef.current)?.focus();
-      }
-      return;
-    }
+    if (!drawerOpen) return;
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     firstDrawerLinkRef.current?.focus();
 
-    const media =
-      typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 901px)") : null;
-    const handleViewportChange = () => {
-      if (media?.matches) {
-        shouldRestoreFocusRef.current = false;
-        setDrawerOpen(false);
-      }
+    const getFocusableElements = (): HTMLElement[] => {
+      if (!drawerRef.current) return [];
+      const selector =
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+      return Array.from(drawerRef.current.querySelectorAll<HTMLElement>(selector)).filter(
+        (el) => !el.hasAttribute("disabled") && el.getAttribute("aria-hidden") !== "true"
+      );
     };
-    if (media?.matches) {
-      setDrawerOpen(false);
-      return () => {
-        document.body.style.overflow = previousOverflow;
-      };
-    }
-    media?.addEventListener("change", handleViewportChange);
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        shouldRestoreFocusRef.current = true;
         setDrawerOpen(false);
+        (lastTriggerRef.current ?? drawerTriggerRef.current)?.focus();
         return;
       }
 
-      if (event.key === "Tab" && drawerRef.current) {
-        const focusables = Array.from(
-          drawerRef.current.querySelectorAll<HTMLElement>(
-            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-          )
-        ).filter((el) => {
-          const style = window.getComputedStyle(el);
-          return style.display !== "none" && style.visibility !== "hidden" && !el.hasAttribute("inert");
-        });
-
-        if (focusables.length === 0) {
-          event.preventDefault();
-          drawerRef.current.focus();
-          return;
-        }
-
+      if (event.key === "Tab") {
+        const focusables = getFocusableElements();
+        if (focusables.length === 0) return;
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
-        const active = document.activeElement as HTMLElement | null;
+        if (!first || !last) return;
 
+        const active = document.activeElement as HTMLElement | null;
         if (event.shiftKey) {
-          if (!active || !drawerRef.current.contains(active) || active === first) {
+          if (!active || active === first || !drawerRef.current?.contains(active)) {
             event.preventDefault();
             last.focus();
           }
-        } else if (!active || !drawerRef.current.contains(active) || active === last) {
+        } else if (!active || active === last || !drawerRef.current?.contains(active)) {
           event.preventDefault();
           first.focus();
         }
       }
     };
 
+    const desktopMedia = window.matchMedia("(min-width: 901px)");
+    const onMediaChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        setDrawerOpen(false);
+      }
+    };
+
     window.addEventListener("keydown", onKeyDown);
+    desktopMedia.addEventListener("change", onMediaChange);
     return () => {
       document.body.style.overflow = previousOverflow;
-      media?.removeEventListener("change", handleViewportChange);
       window.removeEventListener("keydown", onKeyDown);
+      desktopMedia.removeEventListener("change", onMediaChange);
     };
   }, [drawerOpen]);
 
@@ -167,8 +148,8 @@ export function AppShell({
   };
 
   const closeDrawer = () => {
-    shouldRestoreFocusRef.current = true;
     setDrawerOpen(false);
+    (lastTriggerRef.current ?? drawerTriggerRef.current)?.focus();
   };
 
   const handleSignOut = async () => {
@@ -209,11 +190,7 @@ export function AppShell({
       data-collapsed={collapsed ? "true" : "false"}
       data-ready={hydratedReady ? "true" : "false"}
     >
-      <a
-        href="#painel-conteudo-principal"
-        className="skip-link"
-        tabIndex={drawerOpen ? -1 : undefined}
-      >
+      <a href="#painel-conteudo-principal" className="skip-link">
         Pular para o conteúdo do painel
       </a>
 
@@ -349,7 +326,6 @@ export function AppShell({
             role="dialog"
             aria-modal="true"
             aria-label={drawerNavLabel}
-            tabIndex={-1}
             className={`app-drawer ${sidebarThemeClass}`}
           >
             <div className="app-sidebar-header">

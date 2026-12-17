@@ -28,23 +28,23 @@ export default async function MinhaContaPage() {
           style={{
             margin: 0,
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
             gap: "var(--space-4)",
           }}
         >
-          <div>
+          <div style={{ minWidth: 0 }}>
             <dt className="muted">Nome</dt>
-            <dd style={{ margin: "var(--space-1) 0 0", fontWeight: 600, color: "var(--brand-deep)" }}>
+            <dd style={{ margin: "var(--space-1) 0 0", fontWeight: 600, color: "var(--brand-deep)", overflowWrap: "anywhere" }}>
               {actor.name}
             </dd>
           </div>
-          <div>
+          <div style={{ minWidth: 0 }}>
             <dt className="muted">E-mail de acesso</dt>
-            <dd style={{ margin: "var(--space-1) 0 0", fontWeight: 600, color: "var(--brand-deep)" }}>
+            <dd style={{ margin: "var(--space-1) 0 0", fontWeight: 600, color: "var(--brand-deep)", overflowWrap: "anywhere" }}>
               {actor.email}
             </dd>
           </div>
-          <div>
+          <div style={{ minWidth: 0 }}>
             <dt className="muted">Escopo de acesso</dt>
             <dd style={{ margin: "var(--space-1) 0 0" }}>
               <span className="status-badge status-info">

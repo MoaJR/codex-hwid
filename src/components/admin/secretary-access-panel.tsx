@@ -41,11 +41,11 @@ export function SecretaryAccessPanel({
     const trimmedEmail = email.trim();
 
     if (trimmedName.length < 2) {
-      setErrorMsg("Informe o nome da secretária (mínimo de 2 caracteres).");
+      setErrorMsg("Informe o nome completo da secretária (mínimo de 2 caracteres).");
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setErrorMsg("Informe um endereço de e-mail válido para a secretaria.");
+      setErrorMsg("Informe um endereço de e-mail válido.");
       return;
     }
     if (initialPassword.length < 12) {
@@ -104,7 +104,7 @@ export function SecretaryAccessPanel({
           gap: "var(--space-3)",
         }}
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)", minWidth: 0 }}>
           <h2 id="titulo-equipe-secretaria" style={{ fontSize: "var(--text-lg)" }}>
             Acesso operacional da secretaria ({initialSecretaries.length})
           </h2>
@@ -157,7 +157,6 @@ export function SecretaryAccessPanel({
                 type="text"
                 required
                 maxLength={120}
-                autoComplete="off"
                 placeholder="Ex.: Ana Paula"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -178,7 +177,6 @@ export function SecretaryAccessPanel({
                 inputMode="email"
                 required
                 maxLength={180}
-                autoComplete="off"
                 placeholder="secretaria@drdouglasvaz.com.br"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -236,11 +234,11 @@ export function SecretaryAccessPanel({
                 gap: "var(--space-3)",
               }}
             >
-              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)", minWidth: 0, overflowWrap: "anywhere" }}>
                 <strong style={{ color: "var(--brand-deep)" }}>{sec.name}</strong>
                 <span className="muted">{sec.email}</span>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-2)" }}>
                 <span className="status-badge status-info">
                   <span className="status-badge-dot" aria-hidden="true" />
                   Secretaria ativa

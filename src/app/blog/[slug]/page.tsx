@@ -116,29 +116,29 @@ export default async function BlogArticlePage({
         <section className="section">
           <div className="container">
             <div className="prose-stack">
-              {renderStructuredBlocks(article.blocks)}
+            {renderStructuredBlocks(article.blocks)}
 
-              {related.length > 0 && (
-                <aside
-                  aria-label="Leituras complementares"
-                  style={{ marginTop: "var(--space-8)", paddingTop: "var(--space-8)", borderTop: "1px solid var(--color-border)" }}
-                >
-                  <h2 style={{ fontSize: "var(--text-xl)", marginBottom: "var(--space-4)" }}>
-                    Continue lendo
-                  </h2>
-                  <div className="cards-grid cards-grid-2">
-                    {related.map((item) => (
-                      <div key={item.slug} className="soft-panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-                        <span className="eyebrow">{item.category}</span>
-                        <h3>{item.title}</h3>
-                        <Link href={`/blog/${item.slug}`} className="inline-action-link">
-                          Ler artigo →
-                        </Link>
-                      </div>
-                    ))}
-                  </div>
-                </aside>
-              )}
+            {related.length > 0 && (
+              <aside
+                aria-label="Leituras complementares"
+                style={{ marginTop: "var(--space-8)", paddingTop: "var(--space-8)", borderTop: "1px solid var(--color-border)" }}
+              >
+                <h2 style={{ fontSize: "var(--text-xl)", marginBottom: "var(--space-4)" }}>
+                  Continue lendo
+                </h2>
+                <div className="cards-grid cards-grid-2">
+                  {related.map((item) => (
+                    <div key={item.slug} className="soft-panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                      <span className="eyebrow">{item.category}</span>
+                      <h3>{item.title}</h3>
+                      <Link href={`/blog/${item.slug}`} className="inline-action-link">
+                        Ler artigo →
+                      </Link>
+                    </div>
+                  ))}
+                </div>
+              </aside>
+            )}
             </div>
           </div>
         </section>

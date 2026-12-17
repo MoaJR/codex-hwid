@@ -151,3 +151,75 @@ test("security & LGPD guards: /painel/administracao and editorial pages enforce 
   // Admin summary must never query patient, doctor, or careAssignment models
   assert.doesNotMatch(editorialStore, /prisma\.patient|prisma\.careAssignment|tx\.patient/);
 });
+
+test("public content delivery: prevents seed resurrection when DB has articles, uses force-dynamic, and validates editor inputs client-side", () => {
+  const repository = fs.readFileSync(
+    path.join(ROOT, "src/modules/content/repository.ts"),
+    "utf8"
+  );
+  const blogPage = fs.readFileSync(path.join(ROOT, "src/app/blog/page.tsx"), "utf8");
+  const blogSlugPage = fs.readFileSync(
+    path.join(ROOT, "src/app/blog/[slug]/page.tsx"),
+    "utf8"
+  );
+  const articlesApi = fs.readFileSync(
+    path.join(ROOT, "src/app/api/articles/route.ts"),
+    "utf8"
+  );
+  const editorForm = fs.readFileSync(
+    path.join(ROOT, "src/components/editorial/article-editor-form.tsx"),
+    "utf8"
+  );
+
+  assert.match(
+    repository,
+    /loadArticlesSource[\s\S]*?prisma\.article\.count\(\)[\s\S]*?if \(totalInDb > 0\)\s*\{\s*return \[\];/
+  );
+
+  for (const [label, source] of [
+    ["blog page", blogPage],
+    ["blog slug page", blogSlugPage],
+    ["public articles API", articlesApi],
+  ]) {
+    assert.match(
+      source,
+      /export const dynamic = "force-dynamic";/,
+      `Expected force-dynamic in ${label}`
+    );
+  }
+
+  assert.match(editorForm, /isValidArticleSlug\(/);
+  assert.match(editorForm, /aria-invalid/);
+  assert.match(editorForm, /aria-describedby/);
+});
+
+test("blog/editorial routes force dynamic rendering and shells enforce accessible drawer trap + inert", () => {
+  const dynamicRoutes = [
+    "src/app/blog/page.tsx",
+    "src/app/blog/[slug]/page.tsx",
+    "src/app/api/articles/route.ts",
+    "src/app/api/admin/articles/route.ts",
+    "src/app/api/admin/articles/[id]/route.ts",
+  ];
+
+  for (const relPath of dynamicRoutes) {
+    const content = fs.readFileSync(path.join(ROOT, relPath), "utf8");
+    assert.match(
+      content,
+      /export\s+const\s+dynamic\s*=\s*"force-dynamic"/,
+      `Expected force-dynamic export in ${relPath}`
+    );
+  }
+
+  for (const shellRel of [
+    "src/components/dashboard/app-shell.tsx",
+    "src/components/site/site-shell.tsx",
+  ]) {
+    const shell = fs.readFileSync(path.join(ROOT, shellRel), "utf8");
+    assert.match(shell, /drawerRef/);
+    assert.match(shell, /event\.key\s*===\s*"Escape"/);
+    assert.match(shell, /event\.key\s*===\s*"Tab"/);
+    assert.match(shell, /matchMedia/);
+    assert.match(shell, /inert:\s*true/);
+  }
+});
