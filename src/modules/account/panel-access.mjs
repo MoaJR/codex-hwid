@@ -96,6 +96,24 @@ export const PANEL_MODULES = Object.freeze([
     implemented: true,
   },
   {
+    id: "documents",
+    experience: "patient",
+    group: "Meu acompanhamento",
+    patientGroup: "Meu acompanhamento",
+    title: "Meus documentos",
+    patientTitle: "Meus documentos",
+    shortTitle: "Documentos",
+    description:
+      "Cofre privado de exames e documentos enviados pelo próprio paciente, com download autenticado.",
+    patientDescription:
+      "Envie e baixe com segurança seus exames e documentos pessoais de saúde.",
+    href: "/painel/documentos",
+    icon: "documents",
+    roles: [ROLES.PATIENT],
+    mobilePriority: 3,
+    implemented: true,
+  },
+  {
     id: "account",
     experience: "shared",
     group: "Conta",

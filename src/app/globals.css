@@ -559,6 +559,31 @@ code {
   background-color: var(--color-danger-soft);
 }
 
+.field-input[type="file"] {
+  padding: var(--space-2) var(--space-3);
+}
+
+.field-input[type="file"]::file-selector-button {
+  min-height: 36px;
+  margin-right: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-surface-warm);
+  color: var(--brand-deep);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
+}
+
+.field-input[type="file"]::file-selector-button:hover {
+  border-color: var(--brand-primary);
+  background-color: var(--color-surface-tinted);
+}
+
 .form-error {
   font-size: var(--text-sm);
   font-weight: 600;

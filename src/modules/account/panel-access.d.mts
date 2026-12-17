@@ -1,5 +1,12 @@
 export type ExperienceKind = "professional" | "patient";
-export type PanelIconName = "home" | "calendar" | "record" | "article" | "sliders" | "shield";
+export type PanelIconName =
+  | "home"
+  | "calendar"
+  | "record"
+  | "documents"
+  | "article"
+  | "sliders"
+  | "shield";
 
 export interface PanelModuleItem {
   id: string;

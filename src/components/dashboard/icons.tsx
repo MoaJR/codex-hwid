@@ -47,6 +47,18 @@ export function PanelIcon({ name }: { name: PanelIconName | "menu" | "collapse" 
           <line x1="8.5" y1="15.75" x2="12.75" y2="15.75" />
         </svg>
       );
+    case "documents":
+      return (
+        <svg {...shared}>
+          <path
+            d="M4.25 7.25A2.25 2.25 0 0 1 6.5 5h3.1a2.25 2.25 0 0 1 1.8.9l.85 1.15h5a2.25 2.25 0 0 1 2.25 2.25v7.45a2.25 2.25 0 0 1-2.25 2.25h-11a2.25 2.25 0 0 1-2.25-2.25V7.25Z"
+            fill="currentColor"
+            fillOpacity="0.08"
+          />
+          <path d="M12 16.75v-5.5" />
+          <polyline points="9.75 13.5 12 11.25 14.25 13.5" />
+        </svg>
+      );
     case "article":
       return (
         <svg {...shared}>
