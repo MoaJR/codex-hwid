@@ -127,7 +127,7 @@ test("security & LGPD guards: /painel/administracao and editorial pages enforce 
     "utf8"
   );
   const conteudosPage = fs.readFileSync(
-    path.join(ROOT, "src/app/painel/conteudos/page.tsx"),
+    path.join(ROOT, "src/app/painel/conteudos/(lista)/page.tsx"),
     "utf8"
   );
   const novoPage = fs.readFileSync(

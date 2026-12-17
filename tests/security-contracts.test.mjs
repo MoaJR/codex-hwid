@@ -141,7 +141,10 @@ test("architectural boundaries: UI components never import Prisma/src/server and
 
 test("protected pages invoke server-only guards and raw Better Auth endpoints remain disabled", () => {
   const painelLayout = fs.readFileSync(path.join(ROOT, "src/app/painel/layout.tsx"), "utf8");
-  const painelPage = fs.readFileSync(path.join(ROOT, "src/app/painel/page.tsx"), "utf8");
+  const painelPage = fs.readFileSync(
+    path.join(ROOT, "src/app/painel/(inicio)/page.tsx"),
+    "utf8"
+  );
   const contaPage = fs.readFileSync(path.join(ROOT, "src/app/painel/conta/page.tsx"), "utf8");
   const authRoute = fs.readFileSync(
     path.join(ROOT, "src/app/api/auth/[...all]/route.ts"),

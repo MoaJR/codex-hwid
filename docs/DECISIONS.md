@@ -247,3 +247,19 @@ Esta decisão atualiza a apresentação e a organização de navegação; não a
 
 **Consequências.** O painel passa a ter transição visível e anunciada durante a navegação entre rotas com dados, sem alterar a casca, a autorização ou o contrato das APIs; o `404` de `/painel/conteudos/[id]` continua real. Páginas públicas ganham contorno de erro seguro e passam a oferecer `robots.txt`/`sitemap.xml` dinâmicos, úteis para indexação, sem jamais listar rotas autenticadas. Nenhum gate foi fechado, nenhuma permissão/modelo/rota clínica foi criada e `tests/clinical-gates.test.mjs` permanece ativo.
 
+
+---
+
+## 2026-12-17 — Route groups para carregamento explícito em `/painel` e `/painel/conteudos`
+
+**Contexto.** A entrega de 17/12/2026 deixou `agenda`, `acompanhamento`, `administracao` (inclui `configuracoes`) e `conta` com `loading.tsx`, mas `/painel` (Visão geral, que aguarda `requirePanelPage()` + `getAuthenticatedOverviewData`) e `/painel/conteudos` (que aguarda `requirePermissionPage` + `listEditorialArticles`) continuavam sem estado de carregamento. Criar `src/app/painel/loading.tsx` ou `src/app/painel/conteudos/loading.tsx` foi descartado: sob streaming, esses boundaries transformavam o `notFound()` de `/painel/conteudos/[id]` em resposta `200` (comprovado em navegador na sessão anterior).
+
+**Escolha.**
+1. As duas páginas passaram para **route groups próprios**, preservando a URL: `src/app/painel/(inicio)/page.tsx` (resolve `/painel`) e `src/app/painel/conteudos/(lista)/page.tsx` (resolve `/painel/conteudos`). `[id]` e `novo` ficam **fora** dos grupos.
+2. Cada grupo recebeu seu `loading.tsx` (`src/app/painel/(inicio)/loading.tsx` e `src/app/painel/conteudos/(lista)/loading.tsx`), ambos Server Components que reutilizam `PanelLoadingSkeleton` — sem CSS novo, sem `h1`, com `role="status"`, `aria-live="polite"`, `aria-busy="true"` e pulso neutralizado por `prefers-reduced-motion`.
+3. Como um grupo é um segmento próprio, nenhum boundary de loading fica acima de `/painel/conteudos/[id]`: o `404` real do artigo inexistente permanece.
+4. `tests/site-states-and-discovery.test.mjs` passou a exigir os dois novos `loading.tsx`, a inexistência de `src/app/painel/page.tsx` e `src/app/painel/conteudos/page.tsx` (evita conflito de rota) e **nenhum** `loading.tsx` sob `src/app/painel/conteudos/[id]`. Novo caso Playwright em `tests/e2e/editorial-cms.spec.ts` confirma `/painel` e `/painel/conteudos` em `200`, `h1` único, ausência de resíduo do skeleton e `404` real em `/painel/conteudos/<uuid inexistente>`.
+5. `tests/security-contracts.test.mjs` e `tests/editorial-workflow.test.mjs` passaram a ler as páginas no novo caminho; nenhuma autorização, permissão, URL ou contrato de API mudou.
+
+**Consequências.** Todas as rotas do painel que consultam dados agora têm carregamento explícito e anunciado, com a casca preservada. O route group é a forma segura de escopar um `loading.tsx` sem atingir rotas irmãs; mover novamente essas páginas para fora do grupo anula o skeleton e reintroduz o risco de `200` em artigo inexistente. Nenhum gate foi fechado e nenhum escopo clínico foi criado.
+

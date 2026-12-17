@@ -113,6 +113,51 @@ test.describe("Marco 2 — CMS Editorial e Painel de Gestão Institucional", () 
     }
   });
 
+  test("route groups preservam URLs, h1 único e o 404 real de /painel/conteudos/[id]", async ({
+    browser,
+    viewport,
+  }) => {
+    if (!accounts?.titular) {
+      throw new Error("Conta fictícia do titular ausente.");
+    }
+
+    const state = await ensureRoleStorageState(browser, "titular", accounts.titular);
+    const ctx = await browser.newContext({
+      storageState: state,
+      viewport: viewport ?? { width: 1280, height: 800 },
+    });
+    const page = await ctx.newPage();
+
+    // 1) Visão geral continua em /painel, com h1 único e sem resíduo do skeleton
+    const overviewRes = await ctx.request.get("/painel");
+    expect(overviewRes.status()).toBe(200);
+
+    await page.goto("/painel");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Central de gestão integrada" })
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await expect(page.locator(".panel-loading")).toHaveCount(0);
+
+    // 2) A lista editorial continua em /painel/conteudos
+    const listRes = await ctx.request.get("/painel/conteudos");
+    expect(listRes.status()).toBe(200);
+
+    await page.goto("/painel/conteudos");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Conteúdos educativos" })
+    ).toBeVisible();
+    await expect(page.locator(".panel-loading")).toHaveCount(0);
+
+    // 3) Nenhum boundary de loading acima de [id]: artigo inexistente segue 404 real
+    const missingRes = await ctx.request.get(
+      "/painel/conteudos/00000000-0000-4000-8000-000000000000"
+    );
+    expect(missingRes.status()).toBe(404);
+
+    await ctx.close();
+  });
+
   test("Dr. Douglas Vaz executa ciclo editorial completo (rascunho -> revisão -> publicação -> arquivamento) e navega Administração em desktop e mobile", async ({
     browser,
     viewport,

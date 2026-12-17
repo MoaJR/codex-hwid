@@ -137,6 +137,8 @@ test("estados explícitos de carregamento do painel: skeletons acessíveis, est�
     "src/app/painel/acompanhamento/loading.tsx",
     "src/app/painel/administracao/loading.tsx",
     "src/app/painel/conta/loading.tsx",
+    "src/app/painel/(inicio)/loading.tsx",
+    "src/app/painel/conteudos/(lista)/loading.tsx",
   ];
 
   for (const relativePath of loadingFiles) {
@@ -166,6 +168,38 @@ test("estados explícitos de carregamento do painel: skeletons acessíveis, est�
       `${ancestorBoundary} não pode existir sem revisar o status 404 de /painel/conteudos/[id]`
     );
   }
+
+  // O skeleton de /painel e /painel/conteudos vive em route groups próprios:
+  // a URL não muda, as páginas antigas deixam de existir (evita conflito de rota)
+  // e nenhum loading.tsx pode ser criado dentro de /painel/conteudos/[id].
+  assert.equal(
+    fs.existsSync(path.join(ROOT, "src/app/painel/page.tsx")),
+    false,
+    "a Visão geral deve ficar em route group próprio para o loading não vazar para conteudos/[id]"
+  );
+  assert.equal(
+    fs.existsSync(path.join(ROOT, "src/app/painel/conteudos/page.tsx")),
+    false,
+    "a lista editorial deve ficar em route group próprio para o loading não vazar para [id]"
+  );
+  assert.ok(fs.existsSync(path.join(ROOT, "src/app/painel/(inicio)/page.tsx")));
+  assert.ok(fs.existsSync(path.join(ROOT, "src/app/painel/conteudos/(lista)/page.tsx")));
+
+  const articleSegmentDir = path.join(ROOT, "src/app/painel/conteudos/[id]");
+  const loadingUnderArticle = (function collect(dir) {
+    const found = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) found.push(...collect(full));
+      else if (entry.name === "loading.tsx") found.push(full);
+    }
+    return found;
+  })(articleSegmentDir);
+  assert.deepEqual(
+    loadingUnderArticle,
+    [],
+    "nenhum loading.tsx pode existir em /painel/conteudos/[id]: o 404 real do artigo inexistente seria perdido"
+  );
 
   const skeleton = read("src/components/dashboard/panel-loading.tsx");
   assert.doesNotMatch(skeleton, /["']use client["']/);
