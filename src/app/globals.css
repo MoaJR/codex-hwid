@@ -2121,12 +2121,20 @@ code {
   font-size: var(--text-sm);
   color: var(--color-muted);
   min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.app-breadcrumb > svg {
+  flex-shrink: 0;
 }
 
 .app-breadcrumb-link {
   color: var(--color-muted);
   text-decoration: none;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .app-breadcrumb-link:hover {
@@ -2139,6 +2147,7 @@ code {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .app-topbar-actions {
@@ -4381,4 +4390,95 @@ code {
 
 
 
+
+
+/* ==========================================================================
+   Estados explícitos de carregamento — Painel profissional e Portal do paciente
+   ========================================================================== */
+
+.panel-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.panel-skeleton-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.panel-skeleton-line,
+.panel-skeleton-card,
+.panel-skeleton-block {
+  animation: panel-skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.panel-skeleton-line {
+  height: 14px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-neutral-soft);
+}
+
+.panel-skeleton-line-sm {
+  width: 32%;
+  max-width: 180px;
+  height: 12px;
+}
+
+.panel-skeleton-line-lg {
+  width: 64%;
+  max-width: 420px;
+  height: 30px;
+  border-radius: var(--radius-md);
+}
+
+.panel-skeleton-line-md {
+  width: 82%;
+  max-width: 560px;
+}
+
+.panel-skeleton-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+}
+
+@media (min-width: 420px) {
+  .panel-skeleton-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .panel-skeleton-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.panel-skeleton-card {
+  min-height: 132px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+}
+
+.panel-skeleton-block {
+  min-height: 240px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+}
+
+@keyframes panel-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.55;
+  }
+}
 

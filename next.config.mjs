@@ -37,6 +37,9 @@ const nextConfig = {
   ...(isDev
     ? {
         allowedDevOrigins: ["localhost", "127.0.0.1", "::1", "[::1]"],
+        // O selo flutuante do Next.js em desenvolvimento cobria o botão
+        // "Sair da conta" da sidebar e o item "Início" da barra inferior mobile.
+        devIndicators: false,
         experimental: {
           serverComponentsHmrCache: false,
         },

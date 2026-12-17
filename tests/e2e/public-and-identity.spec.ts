@@ -58,6 +58,29 @@ test.describe("Site institucional público e identidade visual oficial", () => {
     }
   });
 
+  test("descoberta pública: /robots.txt bloqueia rotas privadas e /sitemap.xml lista apenas rotas públicas", async ({
+    request,
+  }) => {
+    const robotsResponse = await request.get("/robots.txt");
+    expect(robotsResponse.status()).toBe(200);
+    const robotsText = await robotsResponse.text();
+    expect(robotsText).toContain("User-Agent: *");
+    expect(robotsText).toMatch(/Disallow: \/painel/);
+    expect(robotsText).toMatch(/Disallow: \/api\//);
+    expect(robotsText).toMatch(/Disallow: \/primeiro-acesso/);
+    expect(robotsText).toMatch(/Sitemap: https?:\/\/.+\/sitemap\.xml/);
+
+    const sitemapResponse = await request.get("/sitemap.xml");
+    expect(sitemapResponse.status()).toBe(200);
+    const sitemapXml = await sitemapResponse.text();
+    expect(sitemapXml).toContain("<urlset");
+    expect(sitemapXml).toMatch(/<loc>https?:\/\/.+\/<\/loc>/);
+    expect(sitemapXml).toContain("/blog</loc>");
+    expect(sitemapXml).not.toContain("/painel");
+    expect(sitemapXml).not.toContain("/api/");
+    expect(sitemapXml).not.toContain("/primeiro-acesso");
+  });
+
   test("invariantes da identidade visual oficial: cores computadas, piso de 12px, alvo >=44px e foco visível", async ({
     page,
   }) => {

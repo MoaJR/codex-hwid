@@ -508,7 +508,7 @@ export function AppShell({
         {...(drawerOpen ? ({ inert: true } as React.HTMLAttributes<HTMLDivElement>) : {})}
       >
         <div className="app-desktop-topbar">
-          <div className="app-breadcrumb" aria-label="Localização atual">
+          <nav className="app-breadcrumb" aria-label="Localização atual">
             <Link href="/painel" className="app-breadcrumb-link">
               {profile.panelTitle}
             </Link>
@@ -519,12 +519,16 @@ export function AppShell({
                   {currentSection.title}
                 </Link>
                 <ChevronRight className="site-icon-sm" aria-hidden="true" focusable="false" />
-                <span className="app-breadcrumb-current">Configurações institucionais</span>
+                <span className="app-breadcrumb-current" aria-current="page">
+                  Configurações institucionais
+                </span>
               </>
             ) : (
-              <span className="app-breadcrumb-current">{currentSection.title}</span>
+              <span className="app-breadcrumb-current" aria-current="page">
+                {currentSection.title}
+              </span>
             )}
-          </div>
+          </nav>
 
           <div className="app-topbar-actions">
             {canQuickSchedule && (

@@ -24,31 +24,27 @@ Não apague o histórico útil deste arquivo: substitua apenas o registro da ses
 
 ---
 
-## Registro da sessão atual — 17/12/2026 (Dossiê Operacional de Fechamento dos Gates G1–G4 + Guarda Automatizada de Escopo Clínico; nenhum gate fechado)
+## Registro da sessão atual — 17/12/2026 (Estados Explícitos de Carregamento/Erro, Descoberta Pública `robots.txt`/`sitemap.xml` e Breadcrumb Navegável; nenhum gate fechado)
 
-1. **Escopo executado (Etapa Preliminar, sem código clínico)**: a **Próxima tarefa** anterior dependia de decisões escritas do titular (D7, D1, G2, G3, G4) que não podem ser inventadas. Foi entregue a parte que cabe ao agente: concentrar as decisões em um dossiê único e transformar a “regra de avanço” (não criar escopo clínico com gates abertos) em verificação automatizada.
+1. **Por que esta sessão:** a **Próxima tarefa** anterior (fechamento dos Gates G1–G4) continua dependendo de decisões escritas do titular (D7, D1, G2, G3 e G4) que não podem ser inferidas. Seguindo a instrução de entrada nº 5, foi feita avaliação breve do estado e escolhido o próximo passo de maior valor **inteiramente fora do escopo clínico**. Nenhuma migration, model, permissão, rota, API ou tela de saúde foi criada; `tests/clinical-gates.test.mjs` permanece ativo e todos os gates seguem **Abertos**.
 
-2. **Base técnica verificada nesta sessão (fatos, não hipóteses)**:
-   - `prisma/schema.prisma`: **20 models**, **10 enums**, nenhum modelo clínico.
-   - `src/modules/access/policy.mjs`: **12 permissions**, nenhuma `clinical.*`/`prescription.*`.
-   - `src/modules/account/panel-access.mjs`: 6 módulos `implemented: true`, nenhum clínico; `src/app/painel` contém apenas `acompanhamento`, `administracao`, `agenda`, `conta`, `conteudos`, `page.tsx`, `layout.tsx`, `error.tsx`.
-   - `better-auth` instalado **1.7.30**: exporta `./plugins/two-factor`; **não** possui `dist/plugins/passkey` (passkey indisponível sem pacote adicional). `session.d.mts` expõe `freshSessionMiddleware` e a config `freshAge`.
-   - `src/server/auth/config.ts` não registra o plugin `two-factor`; o schema limpo não tem `User.twoFactorEnabled` nem o modelo `twoFactor` declarados pelo plugin (removidos em 25/10/2026) → reativar TOTP exige migration aditiva.
-   - `package.json` não tem SDK de storage, PDF ou assinatura (nenhum provedor de G3 instalado).
+2. **Entregue:**
+   - **Carregamento explícito no painel:** `src/components/dashboard/panel-loading.tsx` (`PanelLoadingSkeleton`, Server Component, sem `h1`, `role="status"`, `aria-live="polite"`, `aria-busy="true"`, texto `sr-only`, blocos decorativos `aria-hidden`) + `loading.tsx` em `src/app/painel/{agenda,acompanhamento,administracao,conta}/` (o de `administracao` cobre `configuracoes`). CSS tokenizado (`.panel-loading`, `.panel-skeleton-*`, `@keyframes panel-skeleton-pulse`) em `src/app/globals.css`, sem hex novos e neutralizado por `prefers-reduced-motion`.
+   - **Contorno de erro global público:** `src/app/error.tsx` (client) reutiliza `SiteShell`, com `role="alert"`, botão `Tentar novamente` (`reset`) e link `Voltar ao início`; não expõe `error.message`, stack nem HTML arbitrário. `src/app/painel/error.tsx` permanece.
+   - **Descoberta pública:** `src/modules/site/public-discovery.mjs` + `.d.mts` (política pura: `PUBLIC_STATIC_PATHS`, `ROBOTS_DISALLOW_PATHS`, `normalizeSiteOrigin`, `resolvePublicSiteOrigin`, `buildPublicSitemapEntries`), `src/app/robots.ts` e `src/app/sitemap.ts` (metadata routes `force-dynamic`; sitemap via `listPublicArticles`, nunca Prisma direto, tolerante a falha de banco; sem origem canônica válida em Produção o sitemap não é publicado). `robots.txt` bloqueia `/painel`, `/api/`, `/login`, `/primeiro-acesso` — orientação de rastreamento, não controle de acesso.
+   - **Breadcrumb:** `nav.app-breadcrumb[aria-label="Localização atual"]` com `aria-current="page"`; links `white-space: nowrap`/`flex-shrink: 0`, setas `flex-shrink: 0`, item atual com `min-width: 0` + reticências (deixou de quebrar em duas linhas em `/painel/administracao/configuracoes`).
+   - **Desenvolvimento:** `devIndicators: false` em `next.config.mjs` (somente `isDev`), pois o selo "N" do Next.js cobria `Sair da conta` e o item `Início` da barra inferior mobile.
+   - **Testes:** novo `tests/site-states-and-discovery.test.mjs` (7 testes) e novo caso E2E em `tests/e2e/public-and-identity.spec.ts` (`/robots.txt` e `/sitemap.xml`).
+   - **Documentação:** `docs/ROUTES.md`, `docs/UX_NAVIGATION.md`, `docs/DESIGN_SYSTEM.md`, `docs/DECISIONS.md` (entrada de 17/12/2026), `docs/PROGRESS.md`, `docs/CLINE_NEXT.md`.
 
-3. **Arquivos criados/alterados**:
-   - `docs/GATES_G1_G4.md` (novo): linha de base verificada; passo a passo de **D1** (campos de `/painel/administracao/configuracoes`, onde cada um é publicado e o critério 3/3); texto proposto de **D7** para registro; rascunho v0.1 do **aditivo LGPD de dados sensíveis** (Art. 11, II, “f”) para `docs/PRIVACY.md` e para `/privacidade`, marcado como **sem aprovação**; comparativo de **G3** (Memed vs. PDF/A + certificado em nuvem) e requisitos do storage privado; comparativo de **G4** (`A` reautenticação recente, `B` step-up TOTP, `C` passkey) conforme o pacote instalado; critérios de evidência de fechamento; formulário de decisão **em branco**.
-   - `tests/clinical-gates.test.mjs` (novo, 4 testes): lê o quadro de status em `docs/ROADMAP_CLINICAL.md` §2.1 e, enquanto houver gate **Aberto**, falha se existir permissão clínica, modelo planejado da Fase 6 no schema, módulo clínico implementado no painel, rota clínica em `src/app` ou remoção da frase “Sem prontuário eletrônico neste marco” de `/privacidade`; também falha se o formulário de decisão do dossiê receber escolha/data/evidência sem decisão real e mantém D7 sem aprovação enquanto **G1** estiver aberto.
-   - `docs/DECISIONS.md`: entrada de 17/12/2026 registrando o dossiê, a guarda e que nenhum gate foi fechado.
-   - `docs/ROADMAP_CLINICAL.md` §2.1: ponteiro para o dossiê e para a guarda.
-   - `docs/PRIVACY.md` §5 (D7): ponteiro para o dossiê, mantendo D7 **sem aprovação**.
-   - `docs/PROGRESS.md`: registro desta sessão.
+3. **Correção durante a implementação (não repetir):** os boundaries `src/app/painel/loading.tsx` e `src/app/painel/conteudos/loading.tsx` foram criados e depois **removidos**: sob streaming, eles faziam o `notFound()` de `/painel/conteudos/[id]` (artigo inexistente) responder `200` em vez de `404` (verificado em navegador real). O `404` real foi restaurado e `tests/site-states-and-discovery.test.mjs` falha se algum `loading.tsx` ancestral (`src/app/loading.tsx`, `src/app/painel/loading.tsx`, `src/app/painel/conteudos/loading.tsx`) for recriado sem revisar esse contrato. Se for desejado skeleton também para `/painel` e `/painel/conteudos`, usar route group próprio que não envolva `[id]` e ajustar os testes que citam os caminhos atuais (`tests/security-contracts.test.mjs`, `tests/editorial-workflow.test.mjs`).
 
-4. **Validação executada**: `npm test` **70/70** (66 anteriores + 4 novos), `npm run typecheck` exit 0, `NEXT_DIST_DIR=.next-build npm run build:next` exit 0 (o `next build` reacrescentou `.next-build/types/**/*.ts` em `tsconfig.json`, revertido com `git checkout -- tsconfig.json`). A guarda foi testada negativamente: inserindo um `model ClinicalEncounter` temporário em `prisma/schema.prisma`, `tests/clinical-gates.test.mjs` falhou como esperado; o arquivo foi revertido com `git checkout` e a suíte voltou a passar. Não foi executado `e2e:frontend` (nenhuma linha de `src/` foi alterada). Detalhes no registro de `docs/PROGRESS.md`.
+4. **Validação executada:** `npm test` **77/77**; `npm run typecheck` exit 0; `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next` exit 0 (reverter `tsconfig.json` com `git checkout -- tsconfig.json` após o build); `E2E_REUSE_SERVER=1 E2E_CONFIRM=E2E npx playwright test` **42/42** em `desktop-chromium` e `mobile-chromium`; `npm run e2e:scheduling -- --confirm E2E` **27/27** — atenção: rodar imediatamente após o Playwright falha por 429 no bucket de 60s do rate limit `scheduling:mutate` (10/min por ator); aguardar ~60s e repetir resolve (artefato de limite, não regressão); `scheduling:check` e `privacy:check` em `ready`. Capturas de tela confirmaram: skeleton durante o carregamento de `/painel/agenda`, breadcrumb em linha única, ausência do selo "N" de desenvolvimento.
 
-5. **Nenhum gate foi fechado** e nenhuma aprovação, data ou evidência foi registrada em nome do titular. Nenhuma migration, permissão, rota, API ou tela clínica foi criada.
+5. **Nenhum gate foi fechado** e nenhuma aprovação, data ou evidência foi registrada em nome do titular.
 
 ---
+
 
 ## Próxima tarefa — Fechamento dos Gates G1–G4 com o titular (Etapa Preliminar; sem código clínico)
 
@@ -69,4 +65,5 @@ Obter do Dr. Douglas Vaz as cinco decisões abaixo e registrá-las conforme o **
 
 **Somente após G1–G3 fechados e autorização explícita**, iniciar a **Onda 1** (`docs/ROADMAP_CLINICAL.md` §5): fundação de criptografia de envelope `AES-256-GCM` + storage privado (6C base) e **Prontuário Eletrônico Psiquiátrico — Fase 6A** (`/painel/prontuarios` exclusivo para `ROLES.DOCTOR`, `clinical.*` negado a `SECRETARY` e a `ADMIN` isolado, `contentSha256`, imutabilidade com adendos, `AuditEvent` sem PII, testes negativos e Playwright; `implemented: true` apenas após cobertura completa).
 
-**Estado de referência para retomar:** `main` limpo, `npm test` **70/70**, `typecheck` exit 0, `build:next` exit 0, `e2e:frontend` 40/40 e `e2e:scheduling` 27/27 na última execução completa (17/12/2026, antes desta sessão — nenhuma linha de `src/` foi alterada depois).
+**Estado de referência para retomar:** `main` sincronizada com `origin/main` após o push desta sessão, `npm test` **77/77**, `typecheck` exit 0, `build:next` exit 0, `e2e:frontend` **42/42** e `e2e:scheduling` **27/27** (17/12/2026). Gates G1–G4 **Abertos**; 20 models, 10 enums, 12 permissions e 6 módulos `implemented: true`, todos operacionais.
+
