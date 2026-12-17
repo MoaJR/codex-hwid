@@ -635,20 +635,17 @@ export function StaffAgendaWorkspace({
     []
   );
 
-  const handleQuickBlockSlot = useCallback(
-    async (startsAtIso: string) => {
-      const startMs = Date.parse(startsAtIso);
-      if (Number.isNaN(startMs)) return;
-      const endsAtIso = new Date(startMs + 60 * 60_000).toISOString();
-      setNewApptOpen(false);
-      await handleAddException({
-        kind: "BLOCK",
-        startsAt: startsAtIso,
-        endsAt: endsAtIso,
-      });
-    },
-    []
-  );
+  async function handleQuickBlockSlot(startsAtIso: string) {
+    const startMs = Date.parse(startsAtIso);
+    if (Number.isNaN(startMs)) return;
+    const endsAtIso = new Date(startMs + 60 * 60_000).toISOString();
+    setNewApptOpen(false);
+    await handleAddException({
+      kind: "BLOCK",
+      startsAt: startsAtIso,
+      endsAt: endsAtIso,
+    });
+  }
 
   const counts = useMemo(() => {
     const c = { CONFIRMED: 0, COMPLETED: 0, NO_SHOW: 0, CANCELLED: 0 };
@@ -986,6 +983,10 @@ export function StaffAgendaWorkspace({
                 onClick={() => {
                   clearFeedback();
                   setNewApptPatientId(pat.id);
+                  setNewApptServiceCode("");
+                  setNewApptSlotIso("");
+                  setClickedSlotLabel("");
+                  setClickedSlotStartsAt("");
                   setNewApptOpen(true);
                 }}
               >
@@ -1433,6 +1434,10 @@ export function StaffAgendaWorkspace({
                     onClick={() => {
                       clearFeedback();
                       setNewApptPatientId(pat.id);
+                      setNewApptServiceCode("");
+                      setNewApptSlotIso("");
+                      setClickedSlotLabel("");
+                      setClickedSlotStartsAt("");
                       setNewApptOpen(true);
                     }}
                   >
@@ -1496,6 +1501,10 @@ export function StaffAgendaWorkspace({
         onOpenNewAppointmentForPatient={(pid) => {
           clearFeedback();
           setNewApptPatientId(pid);
+          setNewApptServiceCode("");
+          setNewApptSlotIso("");
+          setClickedSlotLabel("");
+          setClickedSlotStartsAt("");
           setNewApptOpen(true);
         }}
         onRequestOutcome={(appt, status) => {

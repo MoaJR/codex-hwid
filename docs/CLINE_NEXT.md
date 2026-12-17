@@ -24,45 +24,40 @@ Não apague o histórico útil deste arquivo: substitua apenas o registro da ses
 
 ---
 
-## Registro da sessão atual — 17/12/2026 (Agenda Interativa Avançada com Drag-and-Drop Completo, `PATCH /api/medico/availability/[id]`, Dock de Pacientes e Hardening de Fixtures — 60/60 Unit + 38/38 Playwright + 27/27 Scheduling E2E)
+## Registro da sessão atual — 17/12/2026 (Hardening de Estado da Agenda Gráfica, Guardas *No-op* de Exceções, A11y e Testes de Contrato — 53/53 Pure-Node Unit Pass; Bloqueio Offline para `npm ci`/TS/Playwright nesta VM)
 
-1. **Novas funções puras de geometria e validação (`src/modules/scheduling/calendar-layout.mjs`, `calendar-layout.d.mts`, `tests/calendar-layout.test.mjs`)**:
-   - `validateDropSlot` (reaproveita `isSlotAvailableForBooking` no cliente com rótulos por motivo: `Horário já decorrido`, `Fora do expediente`, `Período bloqueado`, `Conflito com consulta/preparo`), `computeDraggedRange` (normaliza arraste para cima/baixo com encaixe no passo escolhido), `computeResizedExceptionRange` (redimensionamento mantendo o início fixo), `computeDayOccupancy` (minutos abertos, agendados e `%` de ocupação diária) e `findNextAvailableSlot` (localiza a próxima vaga livre no catálogo).
+1. **Correções de estado e UX nos diálogos e ações da agenda (`src/components/scheduling/staff-agenda-dialogs.tsx`, `src/components/scheduling/staff-agenda-workspace.tsx`)**:
+   - `NewAppointmentDialog`: `useEffect` passa a redefinir `patientId`, `serviceCode` e `slotIso` de forma limpa na abertura quando `initialServiceCode`/`initialSlotIso` vêm vazios, e removeu `patientId` das dependências do efeito (corrigindo o bug em que trocar o paciente no `<select>` revertia para `initialPatientId`).
+   - `NewPatientDialog`: limpa `name`, `email`, `password`, `submitting` e `errorMsg` nas transições de abertura/fechamento.
+   - `RescheduleAppointmentDialog`: zera `selectedSlot` sempre que `appointment?.id` muda, evitando reuso acidental do slot selecionado em consulta anterior.
+   - `StaffAgendaWorkspace`: converteu `handleQuickBlockSlot` para função assíncrona sem closure obsoleta (`useCallback(..., [])`) sobre `handleAddException`, e limpou `newApptServiceCode`, `newApptSlotIso`, `clickedSlotLabel` e `clickedSlotStartsAt` nos acionadores `+ Agendar` (lista/cards de pacientes e `onOpenNewAppointmentForPatient` no drawer).
 
-2. **Backend seguro para mover/redimensionar exceções (`src/modules/scheduling/schemas.ts`, `scheduling-store.ts`, `src/app/api/medico/availability/[id]/route.ts`)**:
-   - `UpdateAvailabilityExceptionSchema` (Zod `.strict()`, `endsAt > startsAt`, duração máxima de 24h), `updateAvailabilityException` com `ROLES.DOCTOR` exclusivo (negado a `SECRETARY`/`PATIENT`), `pg_advisory_xact_lock` por médico e `AuditEvent(AVAILABILITY_EXCEPTION_UPDATED)` sem PII; rota `PATCH /api/medico/availability/[id]` com `validateCanonicalOrigin`, `readBoundedJson(4096)`, rate limit `scheduling:mutate` e status estáveis (`400/401/403/404/429`).
+2. **Guardas de rede e acessibilidade na grade (`src/components/scheduling/agenda-calendar-view.tsx`)**:
+   - `executeLaneDrop` e `onEndResize` passam a ignorar solturas/redimensionamentos *no-op* de exceções (`startsAt` e `endsAt` inalterados, com checagem *null-safe* de `rawEx`), evitando requisições redundantes `PATCH /api/medico/availability/[id]`, consumo de `ApiRateLimit` e auditorias desnecessárias.
+   - Botões inline `.agenda-band-block-remove` receberam `aria-label` explícito (`"Liberar bloqueio de horário"` / `"Remover turno extra de horário"`).
 
-3. **Cinco fluxos de *drag-and-drop* e produtividade na grade (`src/components/scheduling/agenda-calendar-view.tsx`, `staff-agenda-workspace.tsx`, `staff-agenda-dialogs.tsx`, `staff-appointment-drawer.tsx`, `src/app/globals.css`)**:
-   - **Drag-and-drop semântico de consultas e solicitações**: prévia ao vivo verde (`✓ horário livre`) ou vermelha (`✕ motivo do conflito`) com bloqueio de soltura inválida e feedback textual acessível; consultas continuam exigindo confirmação + versão otimista antes do `PATCH`.
-   - **Drag-to-create por ponteiro (mouse/toque)**: seleção vertical em área livre (`Semana`/`Dia`) abre `SlotRangeActionDialog` para `+ Agendar consulta`, `Bloquear período` ou `Abrir turno extra` no intervalo exato arrastado.
-   - **Drag-to-move e drag-to-resize de `BLOCK` e `EXTRA_OPENING`**: faixas ganham arraste e alça inferior de redimensionamento persistindo via `PATCH /api/medico/availability/[id]` (exclusivo `DOCTOR`), com opção de remover/liberar inline.
-   - **Dock `Arrastar paciente`**: chips de pacientes pesquisáveis e arrastáveis direto para horários livres da grade (ou clique para agendar na próxima vaga/padrão).
-   - **Produtividade e acessibilidade**: alternância `5 dias (Seg–Sex)` ↔ `7 dias (Seg–Dom)`, seletor de passo `15m/30m/60m`, filtros de camadas `Canceladas` e `Bloqueios`, barra de ocupação por dia, botão `Próxima vaga` com rolagem e destaque temporário, auto-scroll inicial para o início do expediente, e deslocamento rápido por teclado no `AppointmentInspectDrawer` (`-30 min`, `+30 min`, `+1 dia`). Zero cores hexadecimais literais em `globals.css`.
+3. **Cobertura de testes de contrato (`tests/agenda-contracts.test.mjs`)**:
+   - Adicionados 3 testes puros Node verificando os resets dos três diálogos, remoção da closure obsoleta de `handleQuickBlockSlot`, limpeza do estado de slot clicado nas ações de paciente, segurança de `rawEx` nulo, guarda *no-op* em ambos os fluxos de exceção e `aria-label` nos botões de bloqueio/abertura extra.
 
-4. **Correções de robustez descobertas no aceite**:
-   - `getPatientPortalSchedulingView` separou `upcomingRows` (`CONFIRMED` futuras) e `historyRows` (`status != CONFIRMED` ou `startsAt < now`, `orderBy updatedAt desc`, `take: 100`, `slice(0, 80)`), garantindo que desfechos recém-registrados nunca sejam ocultados em pacientes com histórico extenso.
-   - `POST /api/setup/owner` responde `409 SETUP_ALREADY_COMPLETED` (quando já há usuário) antes de consumir a cota de rate limit.
-   - Fixtures locais (`tests/e2e/scheduling-and-portal.spec.ts` e `scripts/e2e-scheduling.mjs`) passaram a buscar janelas livres em passo mais granular (75 min / 45 min em até 13 dias), sem afrouxar limites do servidor; o teste Playwright limpa exceções residuais no banco local e aguarda a janela de `ApiRateLimit`.
-   - Servidor local `next dev` reiniciado com `npm run dev` em background (`/tmp/codex-hwid-dev.pid`, log `/tmp/codex-hwid-dev.log`) para descartar cache obsoleto do Turbopack em `scheduling-store.ts`.
+4. **Contexto consolidado (sessão anterior de 17/12/2026 e produção, mantido)**:
+   - Agenda Gráfica Interativa Avançada com Drag-and-Drop (`src/modules/scheduling/calendar-layout.mjs`, `PATCH /api/medico/availability/[id]`, dock de pacientes, alternância 5d/7d, passo `15m/30m/60m`, barra de ocupação, `Semana`/`Dia`/`Mês`, janela navegável `?from=&to=` até 93 dias) e Roadmap Clínico Fase 6 (`docs/ROADMAP_CLINICAL.md`, Fases 6A–6F com *Gates* G1–G4) permanecem vigentes; escopo clínico continua estritamente bloqueado até o fechamento dos *Gates*.
+   - Produção (`https://drdouglasvaz.vercel.app`) verificada em sessão anterior (somente leitura): `/primeiro-acesso` encerrado com conta titular única ativada; `/sobre` e `/privacidade` com `"Pós Graduado em Psiquiatria"` dinâmico; resta ao titular preencher `/painel/administracao/configuracoes` (CRM/RQE, canais e e-mail LGPD **D1**).
 
-5. **Contexto consolidado (sessão anterior de 17/12/2026, mantido)**:
-   - Produção (`https://drdouglasvaz.vercel.app`) verificada somente leitura: `/api/health` `200`, `/api/auth/get-session` `200`, `/primeiro-acesso` encerrado com conta titular única já ativada; `/sobre` e `/privacidade` com `"Pós Graduado em Psiquiatria"` dinâmico; resta ao titular preencher `/painel/administracao/configuracoes` (CRM/RQE, canais e e-mail LGPD **D1**).
-   - Agenda Gráfica base (`Semana`/`Dia`/`Mês`, `TimeGrid`, janela navegável `?from=&to=` até 93 dias) e Roadmap Clínico Fase 6 (`docs/ROADMAP_CLINICAL.md`, Fases 6A–6F com *Gates* G1–G4) permanecem vigentes.
-
-6. **Checks validados em 17/12/2026**:
-   - `npm test`: **60/60** testes unitários aprovados (`tests/calendar-layout.test.mjs` com 9 testes, incluindo `validateDropSlot`, `computeDraggedRange`, `computeResizedExceptionRange`, `computeDayOccupancy`, `findNextAvailableSlot` e guarda do `PATCH /api/medico/availability/[id]`).
-   - `npm run typecheck`: saída `0`.
-   - `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next`: compilado sem erros nem avisos (`tsconfig.json` restaurado após o build).
-   - `npm run db:inspect:schema` (**20/20** tabelas), `npm run scheduling:check` (`ready`), `npm run privacy:check` (`ready`, `auditFreeOfEmailMarkers: true`) e `npm run e2e:scheduling -- --confirm E2E` (**27/27** checks `true`, `failedChecks: []`).
-   - `E2E_REUSE_SERVER=1 E2E_CONFIRM=E2E npm run e2e:frontend`: **38/38** testes Playwright aprovados em `desktop-chromium` e `mobile-chromium` (drag-to-create e drag-to-resize reais via mouse, alternância 5d/7d, passo 15m/30m, dock de pacientes, RBAC `403` do `SECRETARY` no PATCH e zero overflow em `320px`/`768px`/`1280px`).
+5. **Checks validados em 17/12/2026 (fatos observados nesta VM)**:
+   - `node --test` nos 11 arquivos de teste puros Node (`tests/agenda-contracts.test.mjs`, `calendar-layout`, `design-tokens`, `dev-live-reload`, `editorial-workflow`, `institutional-settings`, `panel-access`, `publication`, `role-matrix`, `scheduling-engine`, `web-provisioning`): **53/53 aprovados (`fail 0`)**, incluindo verificação de tokens visuais (`tokens.css` oficial, zero hex em `globals.css`, classes CSS e suporte `320px`).
+   - `prettier --check` nos 3 arquivos `.tsx` editados: parsing sintático válido sem erros JSX/TSX.
+   - `npm run services:check` e `npm run auth:check -- --report-only`: executados (`AUTH_ENABLED=false`, `DATABASE_URL` ausente).
+   - **Limitações de ambiente não validadas nesta VM**: `registry.npmjs.org` inacessível (`EAI_AGAIN`), portanto `npm ci`, `tests/privacy-and-retention.test.mjs` e `tests/security-contracts.test.mjs` (`ERR_MODULE_NOT_FOUND: @prisma/client`, resultando em `53 pass / 2 fail` no `npm test` geral), `npm run typecheck`, `npm run build:next`, PostgreSQL local (`db:inspect:schema`/`scheduling:check`/`privacy:check`) e `npm run e2e:frontend` (Playwright desktop/mobile) **não puderam ser executados aqui** e devem rodar antes da liberação final.
 
 ---
 
-## Próxima tarefa — Fechamento dos Gates G1–G4 e Início da Onda 1 Clínica (`docs/ROADMAP_CLINICAL.md`)
+## Próxima tarefa — Validação completa em ambiente online (`typecheck`/`build`/Playwright) e Fechamento dos Gates G1–G4 (`docs/ROADMAP_CLINICAL.md`)
 
-1. **Fechamento dos Gates G1–G4 antes de abrir tabelas de saúde (`docs/ROADMAP_CLINICAL.md` §2)**:
+1. **Validação obrigatória das alterações recentes em ambiente com npm registry + PostgreSQL 17 local**:
+   - Executar `npm ci`, `npm test`, `npm run typecheck`, `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next` (restaurando `tsconfig.json` se alterado) e a suíte Playwright em `desktop-chromium` e `mobile-chromium` (`E2E_CONFIRM=E2E npm run e2e:frontend`) para confirmar visualmente em `1280px`/`768px`/`375px`/`320px` e adicionar testes E2E interativos dos fluxos de reset de diálogo, `handleQuickBlockSlot` e soltura *no-op* de exceções em `tests/e2e/scheduling-and-portal.spec.ts`.
+2. **Fechamento dos Gates G1–G4 antes de abrir tabelas de saúde (`docs/ROADMAP_CLINICAL.md` §2)**:
    - Preencher em Produção (`/painel/administracao/configuracoes`) os dados institucionais confirmados pelo Dr. Douglas Vaz e o e-mail oficial LGPD (**D1**);
    - Obter aprovação formal para a política **D7** (retenção de 5 anos para `AppointmentRequest` decididas em `docs/PRIVACY.md` e `docs/DECISIONS.md`);
    - Definir junto ao responsável a modalidade de assinatura ICP-Brasil para a Fase 6B (integração embarcada Memed vs. PDF/A próprio + certificado ICP-Brasil em nuvem Vidaas/BirdID), o provedor de storage privado (Fase 6C) e o reforço de autenticação clínica (Passkey/WebAuthn ou reautenticação curta — Gate G4).
-2. **Implementação da Onda 1 do Roadmap Clínico (após autorização explícita dos Gates)**:
+3. **Implementação da Onda 1 do Roadmap Clínico (somente após autorização explícita dos Gates G1–G4)**:
    - Construir a fundação de criptografia de envelope (`AES-256-GCM`) + storage privado autenticado (6C base) e iniciar o **Prontuário Eletrônico Psiquiátrico — Fase 6A** (`/painel/prontuarios` exclusivo para `ROLES.DOCTOR`, integrado ao `AppointmentInspectDrawer` da Agenda Gráfica, mantendo `implemented: true` apenas após cobertura completa de testes unitários, RBAC negativo e Playwright).
