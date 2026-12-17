@@ -42,5 +42,14 @@ Esta matriz conceitual não cria novas permissões: nomes exatos de capabilities
 - `SECRETARY` e `ADMIN` isolado continuam sem qualquer acesso a prontuário ou documento clínico.
 - Cobertura: `tests/role-matrix.test.mjs` (positivos e negativos) e `tests/clinical-foundation.test.mjs` (contratos das rotas e do cofre).
 
+## Prontuário Eletrônico implementado (Fase 6A, 17/12/2026 — branch `feat/fase6-onda1`)
+
+- Módulo `records` (`Prontuários`, `/painel/prontuarios`) no `PANEL_MODULES` tem `roles: [DOCTOR]`, `mobilePriority: null` e `implemented: true`: aparece na sidebar/gaveta apenas para o médico titular; secretaria, `ADMIN` isolado e paciente não recebem o item.
+- Páginas `/painel/prontuarios` e `/painel/prontuarios/[id]` usam `requirePermissionPage(PERMISSIONS.CLINICAL_READ)`; a negativa redireciona para `/painel` sem revelar o módulo.
+- Rotas `GET/POST /api/clinical/encounters`, `GET/PATCH /api/clinical/encounters/[id]`, `POST .../finalize` e `POST .../addendums` revalidam sessão e `clinical.read`/`clinical.write` no servidor, inclusive para `SECRETARY`/`ADMIN`/`PATIENT` (resposta `403`).
+- Atalho “Abrir prontuário” no `AppointmentInspectDrawer` só é renderizado quando o ator é `DOCTOR` (`canOpenClinicalRecord` derivado do papel no servidor em `/painel/agenda`); a rota de destino mantém o guard próprio.
+- Operações sensíveis (abrir, salvar, finalizar, adendar) exigem confirmação recente da senha do médico (Gate G4-A, janela de 15 minutos) além do grant persistido.
+- Cobertura: `tests/clinical-api-routes.test.mjs`, `tests/role-matrix.test.mjs`, `tests/panel-access.test.mjs` e `tests/e2e/clinical-record.spec.ts` (positivos e negativos em desktop e mobile).
+
 ## Verificação
 Atualizar os testes para confirmar que a conta titular vê uma única navegação profissional sem itens duplicados, acessa as funções explicitamente concedidas e que o portal do paciente permanece isolado. Manter testes negativos para acesso cruzado entre pacientes e para funções não concedidas à equipe. Para a matriz RBAC planejada das próximas fases clínicas (Fases 6A–6F, onde `ROLES.DOCTOR` permanece obrigatório para prontuários, receitas e teleconsulta, sem herança de `ADMIN` nem acesso clínico para `SECRETARY`), consulte `docs/ROADMAP_CLINICAL.md`.
