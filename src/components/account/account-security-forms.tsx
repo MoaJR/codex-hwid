@@ -160,6 +160,7 @@ export function AccountSecurityForms() {
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               className="field-input"
+              aria-invalid={passwordError ? "true" : undefined}
               aria-describedby={passwordError ? "erro-troca-senha" : undefined}
               disabled={passwordBusy}
             />
@@ -180,7 +181,10 @@ export function AccountSecurityForms() {
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               className="field-input"
-              aria-describedby="dica-nova-senha"
+              aria-invalid={passwordError ? "true" : undefined}
+              aria-describedby={
+                passwordError ? "dica-nova-senha erro-troca-senha" : "dica-nova-senha"
+              }
               disabled={passwordBusy}
             />
             <span id="dica-nova-senha" className="field-hint">
@@ -203,6 +207,8 @@ export function AccountSecurityForms() {
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               className="field-input"
+              aria-invalid={passwordError ? "true" : undefined}
+              aria-describedby={passwordError ? "erro-troca-senha" : undefined}
               disabled={passwordBusy}
             />
           </div>

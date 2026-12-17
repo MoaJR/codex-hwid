@@ -342,3 +342,33 @@ test("security guards on scheduling & patient pages: server-only guards, strict 
   assert.match(staffWorkspace, /id="novo-paciente-erro"/);
   assert.match(staffWorkspace, /Limpar filtros/);
 });
+
+test("patient booking guards block overlapping own appointments and scheduling read APIs force dynamic", () => {
+  const schedulingStore = fs.readFileSync(
+    path.join(ROOT, "src/modules/scheduling/scheduling-store.ts"),
+    "utf8"
+  );
+
+  // Patient slot listing excludes windows overlapping own active appointments
+  assert.match(
+    schedulingStore,
+    /getPatientPortalSchedulingView[\s\S]*patientBusyWindows[\s\S]*intervalsOverlap/
+  );
+  // Patient request creation verifies patientId own active appointments and rejects SLOT_CONFLICT
+  assert.match(
+    schedulingStore,
+    /createPatientAppointmentRequest[\s\S]*patientId:\s*patient\.id[\s\S]*overlapsOwnAppointment[\s\S]*SLOT_CONFLICT/
+  );
+
+  for (const relPath of [
+    "src/app/api/medico/agenda/route.ts",
+    "src/app/api/medico/appointment-requests/route.ts",
+  ]) {
+    const content = fs.readFileSync(path.join(ROOT, relPath), "utf8");
+    assert.match(
+      content,
+      /export\s+const\s+dynamic\s*=\s*"force-dynamic"/,
+      `Expected force-dynamic export in ${relPath}`
+    );
+  }
+});
