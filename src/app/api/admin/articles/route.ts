@@ -14,8 +14,6 @@ import {
 import { CreateArticleDraftSchema } from "@/modules/content/schemas";
 import type { ArticleStatusName } from "@/modules/content/workflow.mjs";
 
-export const dynamic = "force-dynamic";
-
 const VALID_STATUS_FILTERS = new Set(["DRAFT", "IN_REVIEW", "PUBLISHED", "ARCHIVED"]);
 
 export const dynamic = "force-dynamic";
