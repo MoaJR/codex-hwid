@@ -1,0 +1,232 @@
+import fs from "node:fs";
+import path from "node:path";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { loadFictitiousAccounts } from "../../scripts/lib/local-e2e.mjs";
+
+const accounts =
+  process.env.E2E_CONFIRM === "E2E" ? loadFictitiousAccounts() : null;
+
+const AUTH_CACHE_DIR = path.join(process.cwd(), "test-results", ".auth");
+
+async function signInThroughUi(page: Page, email: string, password: string) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await page.goto("/login");
+    await page.getByLabel("E-mail cadastrado").fill(email);
+    await page.getByLabel("Senha").fill(password);
+
+    const [signInResponse] = await Promise.all([
+      page.waitForResponse((res) => res.url().includes("/api/auth/sign-in/email")),
+      page.getByRole("button", { name: "Entrar na área autenticada" }).click(),
+    ]);
+
+    if (signInResponse.status() === 429) {
+      const retryAfter = Number(
+        signInResponse.headers()["x-retry-after"] ??
+          signInResponse.headers()["retry-after"] ??
+          "61"
+      );
+      await page.waitForTimeout(Math.min(64_000, Math.max(2000, retryAfter * 1000 + 1000)));
+      continue;
+    }
+
+    expect(signInResponse.status()).toBe(200);
+    await page.waitForURL("**/painel");
+    return;
+  }
+  throw new Error("Unable to sign in after Retry-After waits");
+}
+
+async function ensureRoleStorageState(
+  browser: Browser,
+  roleKey: "titular",
+  credentials: { email: string; password: string }
+): Promise<string> {
+  fs.mkdirSync(AUTH_CACHE_DIR, { recursive: true });
+  const statePath = path.join(AUTH_CACHE_DIR, `${roleKey}.json`);
+
+  if (fs.existsSync(statePath)) {
+    const stat = fs.statSync(statePath);
+    if (Date.now() - stat.mtimeMs < 5 * 60_000) {
+      return statePath;
+    }
+  }
+
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await signInThroughUi(page, credentials.email, credentials.password);
+  await ctx.storageState({ path: statePath });
+  await ctx.close();
+  return statePath;
+}
+
+/** Gate G4-A: confirma a senha atual do titular, respeitando o rate limit de step-up. */
+async function confirmStepUp(page: Page, password: string, submitLabel: string) {
+  await page.getByLabel("Senha atual").fill(password);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const [res] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith("/api/clinical/step-up")),
+      page.getByRole("button", { name: submitLabel }).click(),
+    ]);
+    if (res.status() === 200) return;
+    if (res.status() === 429) {
+      const retryAfter = Number(res.headers()["retry-after"] ?? "60");
+      await page.waitForTimeout(Math.min(45_000, Math.max(2000, retryAfter * 1000 + 500)));
+      await page.getByLabel("Senha atual").fill(password);
+      continue;
+    }
+    throw new Error(`Step-up recusado com status ${res.status()}`);
+  }
+  throw new Error("Step-up permaneceu limitado por rate limit");
+}
+
+test.describe("PEP local — fluxo autenticado completo (6A)", () => {
+  test("reautenticação, rascunho versionado, finalização imutável, adendo e negativa de edição", async ({
+    browser,
+    viewport,
+  }) => {
+    if (!accounts?.titular) {
+      throw new Error(
+        "Conta fictícia do titular ausente (defina E2E_CONFIRM=E2E e .env.local.accounts)."
+      );
+    }
+
+    const storageState = await ensureRoleStorageState(browser, "titular", accounts.titular);
+    const context = await browser.newContext({
+      storageState,
+      viewport: viewport ?? { width: 1280, height: 800 },
+    });
+    const page = await context.newPage();
+    const consoleErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+    page.on("pageerror", (err) => consoleErrors.push(err.message));
+
+    // Lista de prontuários → paciente fictício → novo rascunho
+    await page.goto("/painel/prontuarios");
+    const patientSelect = page.getByLabel("Paciente", { exact: true });
+    const optionValues = await patientSelect
+      .locator("option")
+      .evaluateAll((options) =>
+        options
+          .map((option) => (option as HTMLOptionElement).value)
+          .filter((value) => value.length > 0)
+      );
+    expect(optionValues.length).toBeGreaterThan(0);
+
+    await patientSelect.selectOption(optionValues[0]!);
+    await page.getByRole("button", { name: "Ver prontuários do paciente" }).click();
+    await expect(page).toHaveURL(/\/painel\/prontuarios\?paciente=/);
+
+    await page.getByRole("button", { name: /Novo prontuário para/ }).click();
+    await page.waitForURL(/\/painel\/prontuarios\/[0-9a-f-]{36}$/);
+    const encounterId = new URL(page.url()).pathname.split("/").pop() as string;
+    expect(encounterId).toMatch(/^[0-9a-f-]{36}$/);
+
+    // Gate G4-A: sem sessão fresca o conteúdo clínico não é exibido
+    const gateHeading = page.getByRole("heading", { name: "Reforço de autenticação" });
+    const anamneseField = page.getByLabel("Anamnese e evolução longitudinal");
+    await expect(anamneseField.or(gateHeading)).toBeVisible({ timeout: 20_000 });
+    if (await gateHeading.isVisible()) {
+      await expect(anamneseField).toHaveCount(0);
+      await confirmStepUp(page, accounts.titular.password, "Confirmar e abrir prontuário");
+      await expect(anamneseField).toBeVisible({ timeout: 20_000 });
+    }
+    await expect(page.getByLabel("Exame do Estado Mental (EEM)")).toBeVisible();
+
+    // Rascunho versionado
+    await anamneseField.fill(
+      "Registro fictício de teste local. Evolução estável, sem dados reais."
+    );
+    const [saveResponse] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.url().endsWith(`/api/clinical/encounters/${encounterId}`) &&
+          r.request().method() === "PATCH"
+      ),
+      page.getByRole("button", { name: "Salvar rascunho" }).click(),
+    ]);
+    expect(saveResponse.status()).toBe(200);
+    const savedBody = (await saveResponse.json()) as { encounter: { version: number } };
+    const versionAfterSave = savedBody.encounter.version;
+    expect(versionAfterSave).toBeGreaterThanOrEqual(2);
+    await expect(page.getByRole("status")).toContainText("Rascunho salvo");
+
+    // Finalização com confirmação contextual → conteúdo somente leitura
+    await page.getByRole("button", { name: "Finalizar prontuário" }).click();
+    const finalizeDialog = page.getByRole("dialog", { name: "Finalizar prontuário" });
+    await expect(finalizeDialog).toBeVisible();
+    await expect(finalizeDialog).toContainText("Esta ação é irreversível");
+
+    const [finalizeResponse] = await Promise.all([
+      page.waitForResponse((r) =>
+        r.url().endsWith(`/api/clinical/encounters/${encounterId}/finalize`)
+      ),
+      finalizeDialog
+        .getByRole("button", { name: "Finalizar e bloquear edição" })
+        .click(),
+    ]);
+    expect(finalizeResponse.status()).toBe(200);
+    const finalizedBody = (await finalizeResponse.json()) as {
+      encounter: { version: number; finalizedAt: string };
+    };
+    const finalizedVersion = finalizedBody.encounter.version;
+    expect(finalizedVersion).toBe(versionAfterSave + 1);
+    expect(finalizedBody.encounter.finalizedAt).toBeTruthy();
+
+    await expect(page.getByRole("status")).toContainText("Prontuário finalizado");
+    await expect(page.getByText("Finalizado (imutável)")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Salvar rascunho" })).toHaveCount(0);
+    await expect(
+      page.getByRole("textbox", { name: "Anamnese e evolução longitudinal" })
+    ).toHaveCount(0);
+    await expect(
+      page.getByText("Registro fictício de teste local. Evolução estável, sem dados reais.")
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Adendos" })).toBeVisible();
+
+    // Adendo aditivo vinculado ao prontuário finalizado
+    await page.getByLabel("Novo adendo").fill("Adendo fictício de teste local.");
+    const [addendumResponse] = await Promise.all([
+      page.waitForResponse((r) =>
+        r.url().endsWith(`/api/clinical/encounters/${encounterId}/addendums`)
+      ),
+      page.getByRole("button", { name: "Registrar adendo" }).click(),
+    ]);
+    expect(addendumResponse.status()).toBe(201);
+    await expect(page.getByRole("status")).toContainText("Adendo registrado");
+    await expect(page.getByText("Adendo fictício de teste local.")).toBeVisible();
+
+    // Negativa de edição após FINALIZED: PATCH válido responde 409 IMMUTABLE_ENCOUNTER
+    // (o 409 é intencional; antes deste ponto, nenhum erro de console é esperado)
+    expect(consoleErrors).toEqual([]);
+    const patchOutcome = await page.evaluate(
+      async ({ id, version }: { id: string; version: number }) => {
+        const res = await fetch(`/api/clinical/encounters/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            content: { anamnese: "Tentativa fictícia de alteração após finalização." },
+            version,
+          }),
+        });
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        return { status: res.status, error: data?.error ?? null };
+      },
+      { id: encounterId, version: finalizedVersion }
+    );
+    expect(patchOutcome.status).toBe(409);
+    expect(patchOutcome.error).toBe("IMMUTABLE_ENCOUNTER");
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(overflow).toBe(false);
+    const unexpectedConsoleErrors = consoleErrors.filter(
+      (message) => !message.includes("status of 409")
+    );
+    expect(unexpectedConsoleErrors).toEqual([]);
+
+    await context.close();
+  });
+});
