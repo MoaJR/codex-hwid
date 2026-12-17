@@ -129,6 +129,11 @@ test("all static CSS className tokens in src/ are defined in globals.css without
       /\balert-banner(?:-error|-success)?\b/,
       `Undefined CSS class alert-banner found in ${path.relative(ROOT, filePath)}`
     );
+    assert.doesNotMatch(
+      source,
+      /className="container"[^>]*marginInline:\s*0/,
+      `Unaligned container override found in ${path.relative(ROOT, filePath)}`
+    );
 
     for (const match of source.matchAll(/\bclassName="([^"]+)"/g)) {
       for (const token of match[1].trim().split(/\s+/)) {

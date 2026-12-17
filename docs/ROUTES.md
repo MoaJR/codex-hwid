@@ -15,13 +15,13 @@
 | /agendar | Entrada pública para o painel protegido ou primeiro contato; sem formulário ou reserva pública |
 | /contato | Informações; canais oficiais a confirmar |
 | /privacidade | Transparência sobre dados, acesso e limites atuais |
-| /blog | Índice com busca e categorias |
-| /blog/[slug] | Artigo publicado; rascunhos retornam 404 |
-| /api/articles | Lista pública de metadados; sem escrita |
+| /blog | Índice dinâmico (`force-dynamic`) com busca e categorias |
+| /blog/[slug] | Artigo publicado dinâmico (`force-dynamic`); rascunhos retornam 404 |
+| /api/articles | Lista pública dinâmica (`force-dynamic`, `Cache-Control: no-store`) de metadados; sem escrita |
 | /login | Entrada ativa em Produção para validação controlada (renderização dinâmica em servidor; exibe atalho para `/primeiro-acesso` exclusivamente quando o banco possui zero contas) |
 | /primeiro-acesso | Ativação única protegida da conta titular (`DOCTOR` + `ADMIN`) mediante chave privada do ambiente (`INITIAL_SETUP_TOKEN` ou `BETTER_AUTH_SECRET`); bloqueada permanentemente após o primeiro uso |
 | /api/setup/owner | POST único protegido em tempo constante (SHA-256 + `timingSafeEqual`), senha mínima de 12 caracteres, `pg_advisory_xact_lock`, seed automático dos 4 serviços clínicos e bloqueio `409` definitivo após 1 conta criada |
-| /painel | Visão geral do dashboard autenticado. `src/app/painel/layout.tsx` fornece a casca (menu lateral agrupado, recolhível no desktop, gaveta no mobile e barra inferior com até três destinos frequentes); todas as rotas `/painel/*` compartilham essa casca |
+| /painel | Visão geral do dashboard autenticado. `src/app/painel/layout.tsx` fornece a casca e `src/app/painel/error.tsx` fornece o contorno de erro seguro compartilhado pelas rotas `/painel/*` |
 | /painel/acompanhamento | Próximos atendimentos, histórico recente com estados exatos (`Concluído`, `Ausência registrada`, `Cancelado`, `Aguardando registro`), solicitação de horário do catálogo e cancelamento do próprio atendimento |
 | /painel/administracao | Painel administrativo editorial e de acesso operacional da equipe de secretaria; exige `settings.manage`, sem dados clínicos, agenda ou pacientes |
 | /painel/conta | Perfil, troca de senha e encerramento de outros acessos; sem acesso clínico |

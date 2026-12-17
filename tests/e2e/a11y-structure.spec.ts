@@ -136,7 +136,7 @@ async function assertStructuralA11y(page: Page, routeLabel: string) {
 }
 
 test.describe("Acessibilidade estrutural (WCAG 2.2 AA), bloqueio de setup inicial e cadastro web", () => {
-  test("10 rotas públicas (incluindo /primeiro-acesso bloqueado quando já provisionado) cumprem semântica, labels, headings e zero overflow", async ({
+  test("11 rotas públicas (incluindo /primeiro-acesso bloqueado quando já provisionado) cumprem semântica, labels, headings e zero overflow", async ({
     page,
   }) => {
     const publicRoutes = [
@@ -240,6 +240,18 @@ test.describe("Acessibilidade estrutural (WCAG 2.2 AA), bloqueio de setup inicia
         expect(overflow, `zero overflow at ${width}px on ${route}`).toBe(false);
       }
     }
+
+    // Mobile drawer modal focus containment & inertness at 320px
+    await titPage.setViewportSize({ width: 320, height: 820 });
+    const appDrawerTrigger = titPage.getByRole("button", { name: "Abrir menu" });
+    await appDrawerTrigger.click();
+    const appDrawer = titPage.locator("#app-mobile-drawer");
+    await expect(appDrawer).toBeVisible();
+    await expect(titPage.locator("header.app-topbar")).toHaveAttribute("inert", "");
+    await expect(titPage.locator("div.app-body")).toHaveAttribute("inert", "");
+    await titPage.keyboard.press("Escape");
+    await expect(appDrawer).toBeHidden();
+    await expect(appDrawerTrigger).toBeFocused();
     await titCtx.close();
 
     // Patient Portal structural a11y + RBAC 403 on staff/patient provisioning APIs

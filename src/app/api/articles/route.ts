@@ -20,6 +20,9 @@ export async function GET(request: Request) {
     },
     {
       status: 200,
+      headers: {
+        "Cache-Control": "no-store",
+      },
     }
   );
 }

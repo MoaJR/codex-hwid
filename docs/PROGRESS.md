@@ -343,3 +343,16 @@ Não usar dados pessoais ou de saúde reais até os controles operacionais e a p
 - Identidade visual oficial incorporada em `docs/identidade visual/` e documentada em `docs/VISUAL_IDENTITY.md`.
 - Documentos de referência adicionados: `PRODUCT_BASELINE.md`, `UX_NAVIGATION.md`, `VISUAL_IDENTITY.md`, `CLINE_NEXT.md`.
 - Próximo trabalho recomendado: auditar o código real de layouts, navegação e rotas autenticadas; mapear o que já existe versus o baseline; então implementar a shell profissional unificada e o portal do paciente responsivo, sem duplicar módulos ou inventar funcionalidades.
+
+---
+
+## Consolidação de UX/A11y, responsividade 320px, blog dinâmico, agenda e contorno de erro — 17/12/2026
+
+- **Alertas e validação de formulários (PRs #4, #3, #2 e #5)**: substituídas as classes inexistentes `.alert-banner*` em `SecretaryAccessPanel` e `InitialSetupForm` por `.context-notice*`, com validação client-side completa, `inputMode="email"`, `aria-invalid`, `aria-describedby` e `overflowWrap: "anywhere"`; reforçadas validação e acessibilidade em `AccountSecurityForms`, `ArticleEditorForm` (`isValidArticleSlug` + `.block-editor-select`), `StaffAgendaWorkspace` (`#novo-paciente-erro`, `Limpar filtros`, contador, tooltip em `Reagendar` e rolagem ao erro) e `PatientPortalWorkspace`.
+- **Alinhamento de contêiner, blog dinâmico e regras da agenda**: aninhamento de `.prose-stack` em `.container` em `/privacidade`, `/tratamentos/[slug]` e `/blog/[slug]`; `export const dynamic = "force-dynamic";` nas páginas do blog e nas APIs `/api/articles` (`Cache-Control: no-store`), `/api/admin/articles*`, `/api/medico/agenda` e `/api/medico/appointment-requests`; `src/modules/content/repository.ts` evita retornar `SEED_ARTICLES` quando já existem registros não publicados no banco; `getPatientPortalSchedulingView` e `createPatientAppointmentRequest` bloqueiam sobreposição com consultas ativas próprias do paciente (`SLOT_CONFLICT`); `rescheduleStaffAppointment` distingue `APPOINTMENT_FINALIZED` e `INVALID_STATUS` (`409`).
+- **Gavetas acessíveis, CSS 320px e `/painel/error.tsx`**: trap de foco `Tab`/`Shift+Tab`, `inert` no fundo/headers, fechamento automático por `matchMedia` (`901px`/`980px`) e ícone SVG `close` em `AppShell` e `SiteShell`; `.kpi-grid` em `1fr` < `420px`, `min-width: 0` em painéis/campos e `code { overflow-wrap: anywhere; }` em `globals.css`; criado `src/app/painel/error.tsx` sem vazar mensagens internas; docs (`PRIVACY.md`, `ROUTES.md`, `UX_NAVIGATION.md`, `CLINE_NEXT.md`) e testes unitários/E2E alinhados.
+- **Verificações executadas**:
+  - `node --test tests/design-tokens.test.mjs tests/editorial-workflow.test.mjs tests/panel-access.test.mjs tests/publication.test.mjs tests/role-matrix.test.mjs tests/scheduling-engine.test.mjs tests/web-provisioning.test.mjs`: **31/31** aprovados.
+  - Builds de preview da Vercel (`prisma generate` + `next build` + TypeScript strict) aprovados nos PRs #4, #3 e #2, e verificado novamente no PR #5 antes do merge.
+  - **Limitação offline desta VM**: `tests/privacy-and-retention.test.mjs`, `tests/security-contracts.test.mjs` (importam `@prisma/client`) e Playwright (`npm run e2e:frontend`) aguardam execução em ambiente com dependências npm e PostgreSQL 17 local.
+
