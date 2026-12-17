@@ -44,6 +44,9 @@ Não apague o histórico útil deste arquivo: substitua apenas o registro da ses
    - `E2E_REUSE_SERVER=1 E2E_CONFIRM=E2E npm run e2e:frontend`: **36/36** testes Playwright aprovados em `desktop-chromium` e `mobile-chromium`.
    - Commit (`dc9d898`) e `git push origin main` concluídos com árvore limpa e zero arquivos sensíveis (`.env*` e relatórios E2E fora do Git).
    - Removida, por decisão explícita do responsável em 17/12/2026, a regra que bloqueava a conexão de agentes/ferramentas em `.clinerules/05-security-privacy-lgpd.md`, `.clinerules/07-database-prisma-migrations.md`, `.clinerules/13-automation-agent-safety.md` e `docs/PRIVACY.md` (registrada em `docs/DECISIONS.md`), mantendo proteção contra exposição de segredos e operações destrutivas.
+   - **Diagnóstico e hardening de variáveis de ambiente de autenticação na Vercel (`src/modules/account/auth-env.mjs`, `src/server/auth/config.ts`, `src/modules/account/provisioning.ts`, `src/app/primeiro-acesso/page.tsx`, `scripts/auth-check.mjs`, `scripts/build.mjs`)**:
+     - Inspeção remota em `https://drdouglasvaz.vercel.app` comprovou que `DATABASE_URL` e `BETTER_AUTH_URL` já estão operacionais em Produção, enquanto `/api/auth/get-session` retornava `503 AUTH_DISABLED` por `AUTH_ENABLED` ou `BETTER_AUTH_SECRET`.
+     - Implementado `evaluateAuthEnvironment` com sanitização segura de espaços/quebras/aspas externas (`"true"`, `TRUE`, `1`, URLs `prisma+postgres://` e `BETTER_AUTH_SECRET` colados de exemplos `.env`), log booleano `auth-check --report-only` no build de Produção e checklist somente-booleano (zero exposição de valores) em `/primeiro-acesso` enquanto a autenticação não estiver pronta (**51/51** testes unitários aprovados).
 
 ---
 

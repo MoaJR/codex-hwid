@@ -1,78 +1,28 @@
 import "server-only";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { getPrisma, isDatabaseConfigured } from "@/server/db/client";
+import { getPrisma } from "@/server/db/client";
+import {
+  evaluateAuthEnvironment,
+  getNormalizedAuthSecret,
+  isLoopbackHostname,
+  type AuthEnvValidation,
+} from "@/modules/account/auth-env.mjs";
 
-const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
-
-export interface AuthEnvValidation {
-  enabledFlag: boolean;
-  databaseConfigured: boolean;
-  secretValid: boolean;
-  baseUrlValid: boolean;
-  canonicalOrigin: string | null;
-  ready: boolean;
-}
-
-export function isLoopbackHostname(hostname: string): boolean {
-  return LOOPBACK_HOSTS.has(hostname.toLowerCase());
-}
+export { isLoopbackHostname };
+export type { AuthEnvValidation };
 
 export function getAuthEnvironmentStatus(): AuthEnvValidation {
-  const enabledFlag = process.env.AUTH_ENABLED === "true";
-  const databaseConfigured = isDatabaseConfigured();
-
-  const rawSecret = process.env.BETTER_AUTH_SECRET ?? "";
-  const secretValid =
-    rawSecret.length >= 32 &&
-    !rawSecret.includes("GERE_UMA_CHAVE") &&
-    !rawSecret.includes("COLE_AQUI");
-
-  let baseUrlValid = false;
-  let canonicalOrigin: string | null = null;
-  const rawBaseUrl = process.env.BETTER_AUTH_URL ?? "";
-
-  if (rawBaseUrl) {
-    try {
-      const parsed = new URL(rawBaseUrl);
-      const isHttps = parsed.protocol === "https:";
-      const isLocalHttp =
-        parsed.protocol === "http:" && isLoopbackHostname(parsed.hostname);
-
-      if ((isHttps || isLocalHttp) && parsed.pathname === "/" && !parsed.username && !parsed.password) {
-        baseUrlValid = true;
-        canonicalOrigin = parsed.origin;
-      } else if (
-        (isHttps || isLocalHttp) &&
-        (parsed.pathname === "" || parsed.pathname === "/") &&
-        !parsed.username &&
-        !parsed.password
-      ) {
-        baseUrlValid = true;
-        canonicalOrigin = parsed.origin;
-      }
-    } catch {
-      baseUrlValid = false;
-    }
-  }
-
-  return {
-    enabledFlag,
-    databaseConfigured,
-    secretValid,
-    baseUrlValid,
-    canonicalOrigin,
-    ready: enabledFlag && databaseConfigured && secretValid && baseUrlValid,
-  };
+  return evaluateAuthEnvironment(process.env);
 }
 
-function createAuthInstance(canonicalOrigin: string) {
+function createAuthInstance(canonicalOrigin: string, secret: string) {
   const prisma = getPrisma();
   const isSecureOrigin = canonicalOrigin.startsWith("https://");
 
   return betterAuth({
     baseURL: canonicalOrigin,
-    secret: process.env.BETTER_AUTH_SECRET!,
+    secret,
     trustedOrigins: [canonicalOrigin],
     database: prismaAdapter(prisma, {
       provider: "postgresql",
@@ -123,7 +73,10 @@ export function getAuth() {
   }
 
   if (!cachedAuthInstance) {
-    cachedAuthInstance = createAuthInstance(status.canonicalOrigin);
+    cachedAuthInstance = createAuthInstance(
+      status.canonicalOrigin,
+      getNormalizedAuthSecret(process.env)
+    );
   }
 
   return cachedAuthInstance;

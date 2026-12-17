@@ -5,6 +5,10 @@ import { getAuthEnvironmentStatus } from "@/server/auth/config";
 import { recordAuditEvent } from "@/server/audit/log";
 import type { VerifiedActor } from "@/server/auth/session";
 import { canAccess, PERMISSIONS, ROLES } from "@/modules/access/policy.mjs";
+import {
+  cleanEnvValue,
+  getNormalizedAuthSecret,
+} from "./auth-env.mjs";
 import { verifySetupSecretConstantTime } from "./setup-secret.mjs";
 
 export { verifySetupSecretConstantTime };
@@ -52,13 +56,13 @@ function resolveExpectedSetupSecret(): {
   secret: string | null;
   usesDedicatedToken: boolean;
 } {
-  const dedicated = process.env.INITIAL_SETUP_TOKEN?.trim() ?? "";
+  const dedicated = cleanEnvValue(process.env.INITIAL_SETUP_TOKEN);
   if (dedicated.length >= 16) {
     return { secret: dedicated, usesDedicatedToken: true };
   }
 
   const authEnv = getAuthEnvironmentStatus();
-  const authSecret = process.env.BETTER_AUTH_SECRET?.trim() ?? "";
+  const authSecret = getNormalizedAuthSecret(process.env);
   if (authEnv.secretValid && authSecret.length >= 32) {
     return { secret: authSecret, usesDedicatedToken: false };
   }
@@ -66,11 +70,20 @@ function resolveExpectedSetupSecret(): {
   return { secret: null, usesDedicatedToken: false };
 }
 
+export interface InitialSetupEnvChecks {
+  enabledFlag: boolean;
+  databaseConfigured: boolean;
+  baseUrlValid: boolean;
+  secretValid: boolean;
+  databaseConnected: boolean;
+}
+
 export interface InitialSetupStatus {
   authReady: boolean;
   setupNeeded: boolean;
   secretConfigured: boolean;
   usesDedicatedToken: boolean;
+  checks: InitialSetupEnvChecks;
 }
 
 export async function getInitialSetupStatus(): Promise<InitialSetupStatus> {
@@ -83,6 +96,13 @@ export async function getInitialSetupStatus(): Promise<InitialSetupStatus> {
       setupNeeded: false,
       secretConfigured: Boolean(expected.secret),
       usesDedicatedToken: expected.usesDedicatedToken,
+      checks: {
+        enabledFlag: authEnv.enabledFlag,
+        databaseConfigured: authEnv.databaseConfigured,
+        baseUrlValid: authEnv.baseUrlValid,
+        secretValid: authEnv.secretValid,
+        databaseConnected: false,
+      },
     };
   }
 
@@ -98,6 +118,13 @@ export async function getInitialSetupStatus(): Promise<InitialSetupStatus> {
       setupNeeded: userCount === 0 && doctorCount === 0,
       secretConfigured: Boolean(expected.secret),
       usesDedicatedToken: expected.usesDedicatedToken,
+      checks: {
+        enabledFlag: authEnv.enabledFlag,
+        databaseConfigured: authEnv.databaseConfigured,
+        baseUrlValid: authEnv.baseUrlValid,
+        secretValid: authEnv.secretValid,
+        databaseConnected: true,
+      },
     };
   } catch {
     return {
@@ -105,6 +132,13 @@ export async function getInitialSetupStatus(): Promise<InitialSetupStatus> {
       setupNeeded: false,
       secretConfigured: Boolean(expected.secret),
       usesDedicatedToken: expected.usesDedicatedToken,
+      checks: {
+        enabledFlag: authEnv.enabledFlag,
+        databaseConfigured: authEnv.databaseConfigured,
+        baseUrlValid: authEnv.baseUrlValid,
+        secretValid: authEnv.secretValid,
+        databaseConnected: false,
+      },
     };
   }
 }

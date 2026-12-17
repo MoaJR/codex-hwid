@@ -5,6 +5,10 @@ import path from "node:path";
 import { assertLocalDatabaseUrl } from "../scripts/lib/env-loader.mjs";
 import { assertLocalBaseUrl } from "../scripts/lib/local-e2e.mjs";
 import { parseProvisionArgs } from "../scripts/provision-access.mjs";
+import {
+  cleanEnvValue,
+  evaluateAuthEnvironment,
+} from "../src/modules/account/auth-env.mjs";
 
 const ROOT = process.cwd();
 
@@ -171,3 +175,46 @@ test("protected pages invoke server-only guards and raw Better Auth endpoints re
   assert.doesNotMatch(painelError, /@prisma\/client|@\/server\//);
   assert.doesNotMatch(painelError, /error\.message|error\.stack/);
 });
+
+test("evaluateAuthEnvironment tolerates quoted/spaced dashboard values, enforces 32-char secret & HTTPS, and never leaks secret strings", () => {
+  assert.equal(cleanEnvValue('  "true" \n'), "true");
+  assert.equal(cleanEnvValue(" 'https://drdouglasvaz.vercel.app' "), "https://drdouglasvaz.vercel.app");
+
+  const secretValue = "SyntheticTestSecretValueWithAtLeast32Chars!";
+  const status = evaluateAuthEnvironment({
+    AUTH_ENABLED: ' "TRUE" ',
+    DATABASE_URL: ' "postgresql://user:pass@host.internal:5432/db" ',
+    BETTER_AUTH_URL: ' "https://drdouglasvaz.vercel.app/" ',
+    BETTER_AUTH_SECRET: ` "${secretValue}"\n`,
+  });
+
+  assert.equal(status.ready, true);
+  assert.equal(status.enabledFlag, true);
+  assert.equal(status.databaseConfigured, true);
+  assert.equal(status.secretValid, true);
+  assert.equal(status.baseUrlValid, true);
+  assert.equal(status.canonicalOrigin, "https://drdouglasvaz.vercel.app");
+  assert.equal(JSON.stringify(status).includes(secretValue), false);
+  assert.equal(JSON.stringify(status).includes("host.internal"), false);
+
+  const disabledStatus = evaluateAuthEnvironment({
+    AUTH_ENABLED: "false",
+    DATABASE_URL: "prisma+postgres://accelerate.prisma-data.net/?api_key=abc",
+    BETTER_AUTH_URL: "https://drdouglasvaz.vercel.app",
+    BETTER_AUTH_SECRET: "GERE_UMA_CHAVE_ALEATORIA_COM_PELO_MENOS_32_CARACTERES",
+  });
+  assert.equal(disabledStatus.enabledFlag, false);
+  assert.equal(disabledStatus.databaseConfigured, true);
+  assert.equal(disabledStatus.secretValid, false);
+  assert.equal(disabledStatus.ready, false);
+
+  const insecureUrlStatus = evaluateAuthEnvironment({
+    AUTH_ENABLED: "true",
+    DATABASE_URL: "postgresql://user:pass@host.internal:5432/db",
+    BETTER_AUTH_URL: "http://drdouglasvaz.vercel.app",
+    BETTER_AUTH_SECRET: secretValue,
+  });
+  assert.equal(insecureUrlStatus.baseUrlValid, false);
+  assert.equal(insecureUrlStatus.ready, false);
+});
+

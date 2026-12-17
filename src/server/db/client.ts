@@ -1,14 +1,13 @@
 import "server-only";
 import { PrismaClient } from "@prisma/client";
+import { isDatabaseUrlConfigured } from "@/modules/account/auth-env.mjs";
 
 const globalForPrisma = globalThis as unknown as {
   __douglasVazPrisma?: PrismaClient;
 };
 
 export function isDatabaseConfigured(): boolean {
-  const url = process.env.DATABASE_URL;
-  return typeof url === "string" && url.trim().startsWith("postgresql://") ||
-    (typeof url === "string" && url.trim().startsWith("postgres://"));
+  return isDatabaseUrlConfigured(process.env.DATABASE_URL);
 }
 
 /**

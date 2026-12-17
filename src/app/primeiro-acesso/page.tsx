@@ -62,15 +62,76 @@ export default async function PrimeiroAcessoPage() {
             </div>
 
             {!status.authReady || !status.secretConfigured ? (
-              <div className="context-notice" role="status">
-                <strong style={{ color: "var(--brand-deep)" }}>
-                  Ambiente aguardando configuração de autenticação
-                </strong>
-                <p className="muted">
-                  Verifique se <code>AUTH_ENABLED=true</code>, <code>DATABASE_URL</code>,{" "}
-                  <code>BETTER_AUTH_URL</code> e <code>BETTER_AUTH_SECRET</code> estão definidos no
-                  servidor antes de realizar a ativação inicial.
-                </p>
+              <div className="form-stack" role="status">
+                <div className="context-notice">
+                  <strong style={{ color: "var(--brand-deep)" }}>
+                    Ambiente aguardando configuração de autenticação
+                  </strong>
+                  <p className="muted">
+                    Verifique os itens pendentes nas variáveis de ambiente do servidor (Production) e
+                    execute um <strong>Redeploy</strong> após salvar:
+                  </p>
+                </div>
+
+                <ul
+                  className="password-checklist"
+                  aria-label="Checklist de variáveis de ambiente obrigatórias"
+                >
+                  <li
+                    className={
+                      status.checks.enabledFlag
+                        ? "password-check-item password-check-item-ok"
+                        : "password-check-item"
+                    }
+                  >
+                    <span aria-hidden="true">{status.checks.enabledFlag ? "✓" : "•"}</span>
+                    <span>
+                      <code>AUTH_ENABLED=true</code>:{" "}
+                      <strong>{status.checks.enabledFlag ? "Configurado" : "Pendente"}</strong>
+                    </span>
+                  </li>
+                  <li
+                    className={
+                      status.checks.databaseConfigured
+                        ? "password-check-item password-check-item-ok"
+                        : "password-check-item"
+                    }
+                  >
+                    <span aria-hidden="true">{status.checks.databaseConfigured ? "✓" : "•"}</span>
+                    <span>
+                      <code>DATABASE_URL</code>:{" "}
+                      <strong>
+                        {status.checks.databaseConfigured ? "Configurado" : "Pendente"}
+                      </strong>
+                    </span>
+                  </li>
+                  <li
+                    className={
+                      status.checks.baseUrlValid
+                        ? "password-check-item password-check-item-ok"
+                        : "password-check-item"
+                    }
+                  >
+                    <span aria-hidden="true">{status.checks.baseUrlValid ? "✓" : "•"}</span>
+                    <span>
+                      <code>BETTER_AUTH_URL</code> (HTTPS sem barra extra):{" "}
+                      <strong>{status.checks.baseUrlValid ? "Configurado" : "Pendente"}</strong>
+                    </span>
+                  </li>
+                  <li
+                    className={
+                      status.checks.secretValid
+                        ? "password-check-item password-check-item-ok"
+                        : "password-check-item"
+                    }
+                  >
+                    <span aria-hidden="true">{status.checks.secretValid ? "✓" : "•"}</span>
+                    <span>
+                      <code>BETTER_AUTH_SECRET</code> (mínimo de 32 caracteres):{" "}
+                      <strong>{status.checks.secretValid ? "Configurado" : "Pendente"}</strong>
+                    </span>
+                  </li>
+                </ul>
               </div>
             ) : !status.setupNeeded ? (
               <div className="form-stack" role="status">

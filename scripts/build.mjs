@@ -16,6 +16,7 @@ function runNode(label, scriptArgs) {
 runNode("prisma generate", [PRISMA_CLI, "generate"]);
 
 if (process.env.VERCEL_ENV === "production") {
+  runNode("auth-check (report-only)", ["scripts/auth-check.mjs", "--report-only"]);
   runNode("reconcile-clean-baseline", ["scripts/reconcile-clean-baseline.mjs"]);
   runNode("prisma migrate deploy", [PRISMA_CLI, "migrate", "deploy"]);
   runNode("inspect-schema", ["scripts/inspect-schema.mjs"]);
