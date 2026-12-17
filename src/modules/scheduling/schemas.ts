@@ -131,3 +131,29 @@ export const AgendaWindowQuerySchema = z
       }
     }
   });
+
+export const UpdateAvailabilityExceptionSchema = z
+  .object({
+    startsAt: IsoUtcTimestamp,
+    endsAt: IsoUtcTimestamp,
+    kind: z.enum(["BLOCK", "EXTRA_OPENING"]).optional(),
+  })
+  .strict()
+  .superRefine((val, ctx) => {
+    const startMs = new Date(val.startsAt).getTime();
+    const endMs = new Date(val.endsAt).getTime();
+    if (endMs <= startMs) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["endsAt"],
+        message: "O término da exceção deve ser posterior ao início.",
+      });
+    }
+    if (endMs - startMs > 24 * 60 * 60_000) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["endsAt"],
+        message: "A exceção individual não pode exceder 24 horas.",
+      });
+    }
+  });

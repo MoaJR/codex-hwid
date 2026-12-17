@@ -32,7 +32,7 @@
 | /painel/conteudos | Lista editorial; sessão DOCTOR/ADMIN |
 | /painel/conteudos/novo | Criação de rascunho protegido |
 | /painel/conteudos/[id] | Editor, versão e workflow protegido |
-| /painel/agenda | Agenda clínica gráfica e interativa protegida para médico/secretaria (`Semana`, `Dia`, `Mês` + `DataTable` sincronizada), com faixas visuais de expediente/bloqueio, linha do tempo atual, clique em slot livre para agendar/bloquear, *drag-and-drop* com confirmação segura, fila de solicitações, cadastro mínimo de pacientes e registro auditado de desfecho pós-início |
+| /painel/agenda | Agenda clínica gráfica e interativa protegida para médico/secretaria (`Semana` 5/7 dias, `Dia` e `Mês` + `DataTable` sincronizada), com faixas visuais de expediente/bloqueio/turno extra, linha do tempo atual, barra de ocupação diária, passos de encaixe `15m/30m/60m`, *drag-to-create* por ponteiro (agendar/bloquear/abrir turno extra), *drag-and-drop* de consultas e solicitações com validação semântica de conflito, *drag-to-move* e *drag-to-resize* de bloqueios/aberturas extras, dock de pacientes arrastáveis (`Arrastar paciente`), botão `Próxima vaga`, filtros de camadas, fila de solicitações, cadastro mínimo de pacientes e registro auditado de desfecho pós-início |
 | /api/admin/staff | GET/POST protegido (`settings.manage`) para listar e provisionar contas operacionais `SECRETARY` (senha >= 12 caracteres, sem consultar pacientes/agenda) |
 | /api/admin/settings | GET/PATCH protegido (`settings.manage`) para ler e atualizar `ClinicSettings` com origem canônica, controle otimista de versão (`409`), rate limit, auditoria `CLINIC_SETTINGS_UPDATED` e revalidação pública |
 | /api/admin/articles | GET/POST editorial protegido |
@@ -45,7 +45,7 @@
 | /api/medico/appointments/[id]/cancel | POST protegido de cancelamento (recusa 409 se já finalizada) |
 | /api/medico/appointments/[id]/outcome | POST protegido de desfecho (`COMPLETED` ou `NO_SHOW`) pós-início com versão |
 | /api/medico/availability | POST protegido de regra ou exceção |
-| /api/medico/availability/[id] | DELETE protegido e auditado |
+| /api/medico/availability/[id] | PATCH protegido (`DOCTOR` exclusivo, origem canônica, Zod `.strict()`, lock por médico, auditoria `AVAILABILITY_EXCEPTION_UPDATED`) para mover/redimensionar exceção; DELETE protegido e auditado |
 | /api/paciente/appointment-requests | POST protegido de solicitação pendente, com `Idempotency-Key` |
 | /api/paciente/appointment-requests/[id]/withdraw | POST protegido de retirada da própria pendência, com versão |
 | /api/paciente/appointments/[id]/cancel | POST protegido de cancelamento do próprio atendimento confirmado |

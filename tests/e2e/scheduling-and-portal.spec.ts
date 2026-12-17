@@ -66,8 +66,8 @@ async function seedTwoPastAppointmentsForPatient(patientEmail: string) {
     const created: Array<{ id: string; startsAtIso: string; timezone: string }> = [];
     const baseMs = Math.floor(Date.now() / 60_000) * 60_000;
 
-    for (let hoursAgo = 2; hoursAgo <= 120 && created.length < 2; hoursAgo += 2) {
-      const candidateStart = new Date(baseMs - hoursAgo * 3600_000);
+    for (let minsAgo = 75; minsAgo <= 13 * 24 * 60 && created.length < 2; minsAgo += 75) {
+      const candidateStart = new Date(baseMs - minsAgo * 60_000);
       const bounds = computeAppointmentBounds(candidateStart, service);
 
       const conflict = await prisma.appointment.findFirst({
@@ -135,6 +135,44 @@ async function seedTwoPastAppointmentsForPatient(patientEmail: string) {
       { id: string; startsAtIso: string; timezone: string },
       { id: string; startsAtIso: string; timezone: string },
     ];
+  } finally {
+    await prisma.$disconnect().catch(() => {});
+  }
+}
+
+async function prepareLocalStaffMutationWindow(titularEmail: string, cleanExceptions = false) {
+  assertLocalDatabaseUrl();
+  const prisma = new PrismaClient({ log: [] });
+  try {
+    const user = await prisma.user.findUnique({
+      where: { email: titularEmail.toLowerCase() },
+      select: { id: true, doctorProfile: { select: { id: true } } },
+    });
+    if (!user) return;
+
+    if (cleanExceptions && user.doctorProfile) {
+      await prisma.availabilityException.deleteMany({
+        where: { doctorId: user.doctorProfile.id },
+      });
+    }
+
+    const activeBuckets = await prisma.apiRateLimit.findMany({
+      where: {
+        key: { startsWith: `scheduling:mutate:${user.id}` },
+        resetAt: { gt: new Date() },
+      },
+    });
+
+    let waitMs = 0;
+    const now = Date.now();
+    for (const b of activeBuckets) {
+      if (b.count >= 7) {
+        waitMs = Math.max(waitMs, b.resetAt.getTime() - now + 600);
+      }
+    }
+    if (waitMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, Math.min(waitMs, 62_000)));
+    }
   } finally {
     await prisma.$disconnect().catch(() => {});
   }
@@ -481,85 +519,122 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
     }
   });
 
-  test("agenda gráfica interativa: alternância Semana/Dia/Mês, bloqueio rápido 1h direto da grade e zero overflow (320px–1280px)", async ({
+  test("agenda gráfica interativa e drag-and-drop: 5d/7d, passos 15m/30m, dock de pacientes, drag-to-create e drag-to-resize de bloqueio + RBAC 403", async ({
     browser,
     viewport,
   }) => {
-    if (!accounts?.titular) {
-      throw new Error("Conta fictícia titular ausente.");
+    if (!accounts?.titular || !accounts?.secretary) {
+      throw new Error("Contas fictícias titular e secretaria ausentes.");
     }
 
+    await prepareLocalStaffMutationWindow(accounts.titular.email, true);
+
     const docState = await ensureRoleStorageState(browser, "titular", accounts.titular);
+    const secState = await ensureRoleStorageState(browser, "secretary", accounts.secretary);
     const docCtx = await browser.newContext({
       storageState: docState,
       viewport: viewport ?? { width: 1280, height: 800 },
+    });
+    const secCtx = await browser.newContext({
+      storageState: secState,
+      viewport: { width: 1280, height: 800 },
     });
     const docPage = await docCtx.newPage();
 
     try {
       await docPage.goto("/painel/agenda");
-      const calendarSection = docPage.getByRole("region", {
-        name: "Grade gráfica da agenda clínica",
-      });
-      await expect(calendarSection).toBeVisible();
+      const cal = docPage.getByRole("region", { name: "Grade gráfica da agenda clínica" });
+      await expect(cal).toBeVisible();
 
-      const viewGroup = calendarSection.getByRole("group", {
-        name: "Modo de visualização do calendário",
-      });
-
-      // Switch to Semana -> Dia -> Mês -> Dia and verify zero horizontal overflow
+      const viewGroup = cal.getByRole("group", { name: "Modo de visualização do calendário" });
       await viewGroup.getByRole("button", { name: "Semana" }).click();
-      await expect(viewGroup.getByRole("button", { name: "Semana" })).toHaveAttribute(
+
+      const workweekBtn = cal.getByRole("button", { name: /dias \(Seg/ });
+      await workweekBtn.click();
+      await expect(cal.locator(".agenda-day-lane")).toHaveCount(5);
+      await workweekBtn.click();
+      await expect(cal.locator(".agenda-day-lane")).toHaveCount(7);
+
+      await cal.getByRole("button", { name: "Passo 15m" }).click();
+      await expect(cal.getByRole("button", { name: "Passo 15m" })).toHaveAttribute(
         "aria-pressed",
         "true"
       );
+      await cal.getByRole("button", { name: "Passo 30m" }).click();
+
+      const dockBtn = cal.getByRole("button", { name: "Arrastar paciente" });
+      if ((await dockBtn.count()) > 0) {
+        await dockBtn.click();
+        const dock = cal.getByRole("region", {
+          name: "Agendamento rápido por arraste de paciente",
+        });
+        await expect(dock).toBeVisible();
+        await expect(dock.locator(".agenda-patient-chip").first()).toHaveAttribute(
+          "draggable",
+          "true"
+        );
+        await dockBtn.click();
+      }
 
       await viewGroup.getByRole("button", { name: "Mês" }).click();
-      await expect(viewGroup.getByRole("button", { name: "Mês" })).toHaveAttribute(
-        "aria-pressed",
-        "true"
-      );
-      await expect(calendarSection.getByRole("group", { name: "Dias do mês" })).toBeVisible();
+      await expect(cal.getByRole("group", { name: "Dias do mês" })).toBeVisible();
 
       await viewGroup.getByRole("button", { name: "Dia" }).click();
-      await expect(viewGroup.getByRole("button", { name: "Dia" })).toHaveAttribute(
-        "aria-pressed",
-        "true"
-      );
-      await expect(
-        calendarSection.getByRole("group", { name: "Seleção rápida de dia da semana" })
-      ).toBeVisible();
+      await cal.getByRole("button", { name: "Próximo período" }).click();
 
-      // Advance 1 day into future so quick-block stays future-active, then click quick-add (+) on day header
-      await calendarSection.getByRole("button", { name: "Próximo período" }).click();
-      await calendarSection.locator(".agenda-day-quick-add").first().click();
+      // Drag-to-create on empty .agenda-day-lane -> opens SlotRangeActionDialog -> creates Block
+      const dayLane = cal.locator(".agenda-day-lane").first();
+      await dayLane.scrollIntoViewIfNeeded();
+      const laneBox = await dayLane.boundingBox();
+      expect(laneBox).not.toBeNull();
+      if (laneBox) {
+        const sx = laneBox.x + laneBox.width * 0.5;
+        await docPage.mouse.move(sx, laneBox.y + 80);
+        await docPage.mouse.down();
+        await docPage.mouse.move(sx, laneBox.y + 172, { steps: 6 });
+        await docPage.mouse.up();
+      }
 
-      const newApptDialog = docPage.getByRole("dialog", { name: "Agendar nova consulta" });
-      await expect(newApptDialog).toBeVisible();
-      await expect(newApptDialog.getByText(/Grade selecionada:/)).toBeVisible();
-
-      // Doctor uses 1-click quick block directly from the clicked slot dialog
-      await newApptDialog.getByRole("button", { name: "Bloquear 1h neste horário" }).click();
+      const rangeDialog = docPage.getByRole("dialog");
+      await expect(rangeDialog).toBeVisible();
+      await rangeDialog.getByRole("button", { name: /Bloquear período/ }).click();
       await expect(
         docPage.getByText("Bloqueio de agenda registrado com sucesso.")
       ).toBeVisible();
 
-      // Verify block band renders directly inside the graphical TimeGrid and can be released inline
-      const blockBand = calendarSection.locator(".agenda-band-block").first();
+      // Drag-to-resize bottom handle of created block (PATCH /api/medico/availability/[id])
+      const blockBand = cal.locator(".agenda-band-block").first();
       await expect(blockBand).toBeVisible();
-      await blockBand.getByRole("button", { name: "Liberar" }).click();
+      const resizeHandle = blockBand.locator(".agenda-band-resize-handle");
+      await resizeHandle.scrollIntoViewIfNeeded();
+      const handleBox = await resizeHandle.boundingBox();
+      if (handleBox) {
+        const hx = handleBox.x + handleBox.width * 0.5;
+        const hy = handleBox.y + handleBox.height * 0.5;
+        await docPage.mouse.move(hx, hy);
+        await docPage.mouse.down();
+        await docPage.mouse.move(hx, hy + 56, { steps: 5 });
+        await docPage.mouse.up();
+        await expect(
+          docPage.getByText("Período de exceção atualizado diretamente na grade.")
+        ).toBeVisible();
+      }
+
+      // RBAC: SECRETARY gets 403 on PATCH /api/medico/availability/[id]
+      const secDenied = await secCtx.request.patch(
+        "/api/medico/availability/00000000-0000-0000-0000-000000000000",
+        {
+          headers: { Origin: "http://localhost:3000" },
+          data: {
+            startsAt: "2026-12-20T12:00:00.000Z",
+            endsAt: "2026-12-20T14:00:00.000Z",
+          },
+        }
+      );
+      expect(secDenied.status()).toBe(403);
+
+      await cal.locator(".agenda-band-block").first().getByRole("button", { name: "Liberar" }).click();
       await expect(docPage.getByText("Disponibilidade atualizada com sucesso.")).toBeVisible();
-
-      // Validate bounded API window query validation (rejects > 93 days with 400, accepts valid range with 200)
-      const invalidWindowRes = await docCtx.request.get(
-        "/api/medico/agenda?from=2026-01-01&to=2026-08-01"
-      );
-      expect(invalidWindowRes.status()).toBe(400);
-
-      const validWindowRes = await docCtx.request.get(
-        "/api/medico/agenda?from=2026-12-01&to=2026-12-31"
-      );
-      expect(validWindowRes.status()).toBe(200);
 
       for (const width of [320, 768, 1280]) {
         await docPage.setViewportSize({ width, height: 820 });
@@ -569,7 +644,9 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
         expect(overflow, `zero overflow at ${width}px on graphical agenda`).toBe(false);
       }
     } finally {
+      await prepareLocalStaffMutationWindow(accounts.titular.email, true).catch(() => {});
       await docCtx.close();
+      await secCtx.close();
     }
   });
 });

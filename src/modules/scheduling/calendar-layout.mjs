@@ -2,6 +2,7 @@ import {
   addCalendarDays,
   formatMinutesLabel,
   intervalsOverlap,
+  isSlotAvailableForBooking,
   localDateTimeToUtc,
   utcToLocalParts,
 } from "./availability.mjs";
@@ -467,4 +468,206 @@ export function summarizeMonthDay({
     hasBlock,
     preview,
   };
+}
+
+export function validateDropSlot({
+  startsAtIso,
+  nowMs,
+  timezone = "America/Sao_Paulo",
+  durationMinutes,
+  bufferBeforeMinutes = 0,
+  bufferAfterMinutes = 0,
+  rules = [],
+  exceptions = [],
+  appointments = [],
+  excludeAppointmentId = null,
+}) {
+  const check = isSlotAvailableForBooking({
+    startsAtUtc: new Date(startsAtIso),
+    nowUtc: new Date(nowMs),
+    timezone,
+    service: {
+      durationMinutes,
+      bufferBeforeMinutes,
+      bufferAfterMinutes,
+    },
+    rules,
+    exceptions,
+    activeAppointments: appointments,
+    excludeAppointmentId,
+  });
+
+  if (check.available) {
+    return { valid: true, reason: "AVAILABLE", label: "Horário livre" };
+  }
+
+  const labels = {
+    PAST_SLOT: "Horário já decorrido",
+    OUTSIDE_AVAILABILITY: "Fora do expediente",
+    BLOCKED_BY_EXCEPTION: "Período bloqueado",
+    DOCTOR_OVERLAP: "Conflito com consulta/preparo",
+  };
+
+  return {
+    valid: false,
+    reason: check.reason,
+    label: labels[check.reason] ?? "Horário indisponível",
+  };
+}
+
+export function computeDraggedRange({
+  dateKey,
+  startRatio,
+  currentRatio,
+  gridStartMinute,
+  gridEndMinute,
+  stepMinutes = 30,
+  minDurationMinutes,
+  timezone = "America/Sao_Paulo",
+}) {
+  const step = Math.max(5, stepMinutes);
+  const minDur = Math.max(step, minDurationMinutes ?? step);
+  const span = Math.max(60, gridEndMinute - gridStartMinute);
+
+  const r0 = Math.max(0, Math.min(1, Math.min(startRatio, currentRatio)));
+  const r1 = Math.max(0, Math.min(1, Math.max(startRatio, currentRatio)));
+
+  const rawStart = gridStartMinute + r0 * span;
+  const rawEnd = gridStartMinute + r1 * span;
+
+  let snappedStart = Math.max(
+    gridStartMinute,
+    Math.min(gridEndMinute - minDur, Math.floor(rawStart / step) * step)
+  );
+  const snappedEnd = Math.min(
+    gridEndMinute,
+    Math.max(snappedStart + minDur, Math.ceil(rawEnd / step) * step)
+  );
+
+  if (snappedEnd - snappedStart < minDur) {
+    snappedStart = Math.max(gridStartMinute, snappedEnd - minDur);
+  }
+
+  const startsAtUtc = localDateTimeToUtc(dateKey, snappedStart, timezone);
+  const endsAtUtc = localDateTimeToUtc(dateKey, snappedEnd, timezone);
+
+  return {
+    dateKey,
+    startMinute: snappedStart,
+    endMinute: snappedEnd,
+    durationMinutes: snappedEnd - snappedStart,
+    startLabel: formatMinutesLabel(snappedStart),
+    endLabel: formatMinutesLabel(snappedEnd),
+    startsAtIso: startsAtUtc.toISOString(),
+    endsAtIso: endsAtUtc.toISOString(),
+    topPct: Number((((snappedStart - gridStartMinute) / span) * 100).toFixed(4)),
+    heightPct: Number((((snappedEnd - snappedStart) / span) * 100).toFixed(4)),
+  };
+}
+
+export function computeResizedExceptionRange({
+  dateKey,
+  startMinuteFixed,
+  currentRatio,
+  gridStartMinute,
+  gridEndMinute,
+  stepMinutes = 30,
+  timezone = "America/Sao_Paulo",
+}) {
+  const step = Math.max(5, stepMinutes);
+  const span = Math.max(60, gridEndMinute - gridStartMinute);
+  const clampedStart = Math.max(0, Math.min(gridEndMinute - step, startMinuteFixed));
+  const rawEnd = gridStartMinute + Math.max(0, Math.min(1, currentRatio)) * span;
+  const snappedEnd = Math.min(
+    gridEndMinute,
+    Math.max(clampedStart + step, Math.round(rawEnd / step) * step)
+  );
+
+  const startsAtUtc = localDateTimeToUtc(dateKey, clampedStart, timezone);
+  const endsAtUtc = localDateTimeToUtc(dateKey, snappedEnd, timezone);
+  const visibleStart = Math.max(gridStartMinute, clampedStart);
+
+  return {
+    dateKey,
+    startMinute: clampedStart,
+    endMinute: snappedEnd,
+    durationMinutes: snappedEnd - clampedStart,
+    startLabel: formatMinutesLabel(clampedStart),
+    endLabel: formatMinutesLabel(snappedEnd),
+    startsAtIso: startsAtUtc.toISOString(),
+    endsAtIso: endsAtUtc.toISOString(),
+    topPct: Number((((visibleStart - gridStartMinute) / span) * 100).toFixed(4)),
+    heightPct: Number((((snappedEnd - visibleStart) / span) * 100).toFixed(4)),
+  };
+}
+
+export function computeDayOccupancy({
+  dateKey,
+  timezone = "America/Sao_Paulo",
+  rules = [],
+  exceptions = [],
+  appointments = [],
+}) {
+  const dow = getDateKeyDayOfWeek(dateKey);
+  const dayStartUtc = localDateTimeToUtc(dateKey, 0, timezone);
+  const dayEndUtc = localDateTimeToUtc(addCalendarDays(dateKey, 1), 0, timezone);
+
+  let openMinutes = 0;
+  for (const r of rules) {
+    if (r.active === false || r.dayOfWeek !== dow) continue;
+    openMinutes += Math.max(0, r.endMinute - r.startMinute);
+  }
+  for (const ex of exceptions) {
+    const exStart = ex.startsAt instanceof Date ? ex.startsAt : new Date(ex.startsAt);
+    const exEnd = ex.endsAt instanceof Date ? ex.endsAt : new Date(ex.endsAt);
+    if (!intervalsOverlap(exStart, exEnd, dayStartUtc, dayEndUtc)) continue;
+    const overlapMin = Math.round(
+      (Math.min(dayEndUtc.getTime(), exEnd.getTime()) -
+        Math.max(dayStartUtc.getTime(), exStart.getTime())) /
+        60_000
+    );
+    if (ex.kind === "EXTRA_OPENING") openMinutes += Math.max(0, overlapMin);
+    if (ex.kind === "BLOCK") openMinutes = Math.max(0, openMinutes - Math.max(0, overlapMin));
+  }
+
+  let bookedMinutes = 0;
+  let activeCount = 0;
+  for (const a of appointments) {
+    if (a.status === "CANCELLED") continue;
+    const sParts = utcToLocalParts(new Date(a.startsAt), timezone);
+    if (sParts.dateKey !== dateKey) continue;
+    bookedMinutes += Math.max(15, a.durationMinutes || 30);
+    activeCount += 1;
+  }
+
+  const occupancyPct =
+    openMinutes > 0
+      ? Math.min(100, Math.round((bookedMinutes / openMinutes) * 100))
+      : activeCount > 0
+        ? 100
+        : 0;
+
+  return {
+    openMinutes,
+    bookedMinutes,
+    activeCount,
+    occupancyPct,
+  };
+}
+
+export function findNextAvailableSlot(slotsByService = {}, preferredServiceCode = "") {
+  if (preferredServiceCode && Array.isArray(slotsByService[preferredServiceCode])) {
+    const first = slotsByService[preferredServiceCode][0];
+    if (first) {
+      return { serviceCode: preferredServiceCode, slot: first };
+    }
+  }
+  let best = null;
+  for (const [code, list] of Object.entries(slotsByService)) {
+    if (!Array.isArray(list) || !list[0]) continue;
+    if (!best || Date.parse(list[0].startsAt) < Date.parse(best.slot.startsAt)) {
+      best = { serviceCode: code, slot: list[0] };
+    }
+  }
+  return best;
 }

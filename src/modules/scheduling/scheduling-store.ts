@@ -623,6 +623,66 @@ export async function createAvailabilityEntry(
   return { ok: true, id: createdEx, entryType: "EXCEPTION" };
 }
 
+export async function updateAvailabilityException(
+  actor: VerifiedActor,
+  entryId: string,
+  input: { startsAt: string; endsAt: string; kind?: "BLOCK" | "EXTRA_OPENING" }
+): Promise<
+  | { ok: true; exception: StaffExceptionDto }
+  | { ok: false; code: "FORBIDDEN" | "CLINIC_DOCTOR_UNAVAILABLE" | "NOT_FOUND" }
+> {
+  if (!actor.roles.includes(ROLES.DOCTOR)) {
+    return { ok: false, code: "FORBIDDEN" };
+  }
+  const prisma = getPrisma();
+  const docRes = await resolveDoctorForStaff(prisma, actor);
+  if (!docRes.ok) return docRes;
+
+  const { doctor } = docRes;
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${doctor.id}))`;
+
+    const existing = await tx.availabilityException.findFirst({
+      where: { id: entryId, doctorId: doctor.id },
+      select: { id: true, kind: true },
+    });
+
+    if (!existing) {
+      return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    const updated = await tx.availabilityException.update({
+      where: { id: existing.id },
+      data: {
+        startsAt: new Date(input.startsAt),
+        endsAt: new Date(input.endsAt),
+        ...(input.kind ? { kind: input.kind } : {}),
+      },
+      select: { id: true, kind: true, startsAt: true, endsAt: true },
+    });
+
+    await recordAuditEvent(tx, {
+      action: "AVAILABILITY_EXCEPTION_UPDATED",
+      outcome: "ALLOWED",
+      source: "SCHEDULING_API",
+      actorUserId: actor.userId,
+      resourceType: "AvailabilityException",
+      resourceId: updated.id,
+    });
+
+    return {
+      ok: true as const,
+      exception: {
+        id: updated.id,
+        kind: updated.kind,
+        startsAt: updated.startsAt.toISOString(),
+        endsAt: updated.endsAt.toISOString(),
+      },
+    };
+  });
+}
+
 export async function deleteAvailabilityEntry(
   actor: VerifiedActor,
   entryId: string
@@ -1723,9 +1783,13 @@ export async function getPatientPortalSchedulingView(
     await expireOverduePendingRequests(prisma, doctor.id, now);
   }
 
-  const [ownAppointments, ownRequests] = await Promise.all([
+  const [upcomingRows, historyRows, ownRequests] = await Promise.all([
     prisma.appointment.findMany({
-      where: { patientId: patient.id },
+      where: {
+        patientId: patient.id,
+        status: "CONFIRMED",
+        startsAt: { gte: now },
+      },
       select: {
         id: true,
         serviceLabel: true,
@@ -1737,6 +1801,24 @@ export async function getPatientPortalSchedulingView(
         version: true,
       },
       orderBy: { startsAt: "asc" },
+      take: 50,
+    }),
+    prisma.appointment.findMany({
+      where: {
+        patientId: patient.id,
+        OR: [{ status: { not: "CONFIRMED" } }, { startsAt: { lt: now } }],
+      },
+      select: {
+        id: true,
+        serviceLabel: true,
+        modality: true,
+        status: true,
+        startsAt: true,
+        endsAt: true,
+        timezone: true,
+        version: true,
+      },
+      orderBy: [{ updatedAt: "desc" }, { startsAt: "desc" }],
       take: 100,
     }),
     prisma.appointmentRequest.findMany({
@@ -1757,29 +1839,28 @@ export async function getPatientPortalSchedulingView(
     }),
   ]);
 
-  const upcomingAppointments: PatientAppointmentDto[] = [];
-  const recentHistory: PatientAppointmentDto[] = [];
+  const toPatientDto = (appt: {
+    id: string;
+    serviceLabel: string;
+    modality: "IN_PERSON" | "ONLINE";
+    status: "CONFIRMED" | "CANCELLED" | "COMPLETED" | "NO_SHOW";
+    startsAt: Date;
+    endsAt: Date;
+    timezone: string;
+    version: number;
+  }): PatientAppointmentDto => ({
+    id: appt.id,
+    serviceLabel: appt.serviceLabel,
+    modality: appt.modality,
+    status: appt.status,
+    startsAt: appt.startsAt.toISOString(),
+    endsAt: appt.endsAt.toISOString(),
+    timezone: appt.timezone,
+    version: appt.version,
+  });
 
-  for (const appt of ownAppointments) {
-    const dto: PatientAppointmentDto = {
-      id: appt.id,
-      serviceLabel: appt.serviceLabel,
-      modality: appt.modality,
-      status: appt.status,
-      startsAt: appt.startsAt.toISOString(),
-      endsAt: appt.endsAt.toISOString(),
-      timezone: appt.timezone,
-      version: appt.version,
-    };
-
-    if (appt.status === "CONFIRMED" && appt.startsAt.getTime() >= now.getTime()) {
-      upcomingAppointments.push(dto);
-    } else {
-      recentHistory.push(dto);
-    }
-  }
-
-  recentHistory.reverse();
+  const upcomingAppointments: PatientAppointmentDto[] = upcomingRows.map(toPatientDto);
+  const recentHistory: PatientAppointmentDto[] = historyRows.map(toPatientDto);
 
   let services: ServiceCatalogDto[] = [];
   const slotsByService: Record<string, ComputedSlotOption[]> = {};
@@ -1831,7 +1912,7 @@ export async function getPatientPortalSchedulingView(
     const pendingStartsSet = new Set(
       pendingDoctorRequests.map((r) => r.startsAt.toISOString())
     );
-    const patientBusyWindows = ownAppointments
+    const patientBusyWindows = [...upcomingRows, ...historyRows]
       .filter((a) => a.status !== "CANCELLED" && a.endsAt.getTime() > now.getTime())
       .map((a) => ({ startsAt: a.startsAt, endsAt: a.endsAt }));
     services = svcRows;

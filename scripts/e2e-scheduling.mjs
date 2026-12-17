@@ -60,8 +60,8 @@ async function seedTwoPastConfirmedAppointments(patientId, serviceCode) {
     // Round down to clean UTC minute in the past so UI labels match exact HH:MM
     const baseMs = Math.floor(nowMs / 60_000) * 60_000;
 
-    for (let hoursAgo = 2; hoursAgo <= 120 && createdIds.length < 2; hoursAgo += 2) {
-      const candidateStart = new Date(baseMs - hoursAgo * 3600_000);
+    for (let minsAgo = 75; minsAgo <= 13 * 24 * 60 && createdIds.length < 2; minsAgo += 45) {
+      const candidateStart = new Date(baseMs - minsAgo * 60_000);
       const bounds = computeAppointmentBounds(candidateStart, service);
 
       const conflict = await prisma.appointment.findFirst({

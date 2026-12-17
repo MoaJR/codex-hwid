@@ -24,26 +24,37 @@ Não apague o histórico útil deste arquivo: substitua apenas o registro da ses
 
 ---
 
-## Registro da sessão atual — 17/12/2026 (Agenda Gráfica e Interativa `Semana`/`Dia`/`Mês`, Verificação Pós-Deploy de Produção e Roadmap Clínico Fase 6 — 58/58 Unit + 38/38 Playwright + 27/27 Scheduling E2E)
+## Registro da sessão atual — 17/12/2026 (Agenda Interativa Avançada com Drag-and-Drop Completo, `PATCH /api/medico/availability/[id]`, Dock de Pacientes e Hardening de Fixtures — 60/60 Unit + 38/38 Playwright + 27/27 Scheduling E2E)
 
-1. **Verificação somente leitura de Produção (`https://drdouglasvaz.vercel.app`) concluída**:
-   - `/api/health` (`200 OK`), `/api/auth/get-session` (`200 OK`, autenticação operacional), `/login` ativo e `/primeiro-acesso` encerrado (`"Ativação inicial já concluída"` — conta titular única já ativada em Produção).
-   - `/sobre` e `/privacidade` respondendo `200 OK` com titulação dinâmica (`"Pós Graduado em Psiquiatria"`), aguardando apenas o preenchimento institucional pelo titular em `/painel/administracao/configuracoes` (CRM/RQE, biografia, canais e e-mail oficial LGPD **D1**).
+1. **Novas funções puras de geometria e validação (`src/modules/scheduling/calendar-layout.mjs`, `calendar-layout.d.mts`, `tests/calendar-layout.test.mjs`)**:
+   - `validateDropSlot` (reaproveita `isSlotAvailableForBooking` no cliente com rótulos por motivo: `Horário já decorrido`, `Fora do expediente`, `Período bloqueado`, `Conflito com consulta/preparo`), `computeDraggedRange` (normaliza arraste para cima/baixo com encaixe no passo escolhido), `computeResizedExceptionRange` (redimensionamento mantendo o início fixo), `computeDayOccupancy` (minutos abertos, agendados e `%` de ocupação diária) e `findNextAvailableSlot` (localiza a próxima vaga livre no catálogo).
 
-2. **Agenda Gráfica e Interativa implementada em `/painel/agenda` (`src/modules/scheduling/calendar-layout.mjs`, `calendar-layout.d.mts`, `src/components/scheduling/agenda-calendar-view.tsx`, `staff-agenda-workspace.tsx`, `staff-agenda-dialogs.tsx`, `schemas.ts`, `scheduling-store.ts`, `/api/medico/agenda`, `globals.css`)**:
-   - **Visões `Semana`, `Dia` e `Mês`** em `America/Sao_Paulo` (com adaptação automática para `Dia` + faixa rápida de 7 dias em viewports `< 760px`), navegação `Anterior` / `Hoje` / `Próximo` e busca sob demanda de períodos distantes via `GET /api/medico/agenda?from=YYYY-MM-DD&to=YYYY-MM-DD` (validada por `AgendaWindowQuerySchema`, limite máximo de 93 dias).
-   - **Camadas visuais e interações diretas**: faixas de expediente aberto (`AvailabilityRule` / `EXTRA_OPENING`), bloqueios hachurados (`BLOCK` com liberação inline para `DOCTOR`), linha indicadora do horário atual ("Agora"), blocos proporcionais à duração com raias paralelas automáticas e cauda de buffer pós-consulta, solicitações pendentes (`PENDING`) diretamente na grade com decisão rápida (`RequestQuickInspectDialog`), clique em slot livre para agendar já pré-posicionado (com atalho `"Bloquear 1h neste horário"` para `DOCTOR`) e *drag-and-drop* para reagendar consultas confirmadas mediante diálogo de confirmação + versão otimista (mantendo alternativa completa por teclado e `DataTable` sincronizada logo abaixo).
-   - Zero cores hexadecimais avulsas em `src/app/globals.css` e zero dependências externas pesadas adicionadas.
+2. **Backend seguro para mover/redimensionar exceções (`src/modules/scheduling/schemas.ts`, `scheduling-store.ts`, `src/app/api/medico/availability/[id]/route.ts`)**:
+   - `UpdateAvailabilityExceptionSchema` (Zod `.strict()`, `endsAt > startsAt`, duração máxima de 24h), `updateAvailabilityException` com `ROLES.DOCTOR` exclusivo (negado a `SECRETARY`/`PATIENT`), `pg_advisory_xact_lock` por médico e `AuditEvent(AVAILABILITY_EXCEPTION_UPDATED)` sem PII; rota `PATCH /api/medico/availability/[id]` com `validateCanonicalOrigin`, `readBoundedJson(4096)`, rate limit `scheduling:mutate` e status estáveis (`400/401/403/404/429`).
 
-3. **Análise completa de novos serviços clínicos e operacionais documentada (`docs/ROADMAP_CLINICAL.md`) e referenciada nos docs canônicos**:
-   - Detalhadas as Fases **6A** (Prontuário Eletrônico Psiquiátrico imutável com Exame do Estado Mental, adendos CFM 1.821/2007 e criptografia de envelope AES-256-GCM), **6B** (Receituário Digital simples e controle especial Portaria 344/98, atestados e exames com assinatura qualificada ICP-Brasil / Memed conforme Lei 14.063/2020), **6C** (Cofre privado de documentos e upload seguro de exames), **6D** (Telemedicina integrada às consultas `ONLINE` + TCLE CFM 2.314/2022), **6E** (Lembretes operacionais sem PII clínico e recados seguros) e **6F** (Escalas psiquiátricas longitudinais PHQ-9/GAD-7/ASRS-18/MDQ sob prescrição médica e recibos particulares / Receita Saúde), governadas pelos *Gates* **G1–G4** e mantendo isolamento estrito `ROLES.DOCTOR` (sem acesso clínico para `SECRETARY` ou `ADMIN` isolado).
+3. **Cinco fluxos de *drag-and-drop* e produtividade na grade (`src/components/scheduling/agenda-calendar-view.tsx`, `staff-agenda-workspace.tsx`, `staff-agenda-dialogs.tsx`, `staff-appointment-drawer.tsx`, `src/app/globals.css`)**:
+   - **Drag-and-drop semântico de consultas e solicitações**: prévia ao vivo verde (`✓ horário livre`) ou vermelha (`✕ motivo do conflito`) com bloqueio de soltura inválida e feedback textual acessível; consultas continuam exigindo confirmação + versão otimista antes do `PATCH`.
+   - **Drag-to-create por ponteiro (mouse/toque)**: seleção vertical em área livre (`Semana`/`Dia`) abre `SlotRangeActionDialog` para `+ Agendar consulta`, `Bloquear período` ou `Abrir turno extra` no intervalo exato arrastado.
+   - **Drag-to-move e drag-to-resize de `BLOCK` e `EXTRA_OPENING`**: faixas ganham arraste e alça inferior de redimensionamento persistindo via `PATCH /api/medico/availability/[id]` (exclusivo `DOCTOR`), com opção de remover/liberar inline.
+   - **Dock `Arrastar paciente`**: chips de pacientes pesquisáveis e arrastáveis direto para horários livres da grade (ou clique para agendar na próxima vaga/padrão).
+   - **Produtividade e acessibilidade**: alternância `5 dias (Seg–Sex)` ↔ `7 dias (Seg–Dom)`, seletor de passo `15m/30m/60m`, filtros de camadas `Canceladas` e `Bloqueios`, barra de ocupação por dia, botão `Próxima vaga` com rolagem e destaque temporário, auto-scroll inicial para o início do expediente, e deslocamento rápido por teclado no `AppointmentInspectDrawer` (`-30 min`, `+30 min`, `+1 dia`). Zero cores hexadecimais literais em `globals.css`.
 
-4. **Checks validados em 17/12/2026**:
-   - `npm test`: **58/58** testes unitários aprovados (`tests/calendar-layout.test.mjs` incluso).
+4. **Correções de robustez descobertas no aceite**:
+   - `getPatientPortalSchedulingView` separou `upcomingRows` (`CONFIRMED` futuras) e `historyRows` (`status != CONFIRMED` ou `startsAt < now`, `orderBy updatedAt desc`, `take: 100`, `slice(0, 80)`), garantindo que desfechos recém-registrados nunca sejam ocultados em pacientes com histórico extenso.
+   - `POST /api/setup/owner` responde `409 SETUP_ALREADY_COMPLETED` (quando já há usuário) antes de consumir a cota de rate limit.
+   - Fixtures locais (`tests/e2e/scheduling-and-portal.spec.ts` e `scripts/e2e-scheduling.mjs`) passaram a buscar janelas livres em passo mais granular (75 min / 45 min em até 13 dias), sem afrouxar limites do servidor; o teste Playwright limpa exceções residuais no banco local e aguarda a janela de `ApiRateLimit`.
+   - Servidor local `next dev` reiniciado com `npm run dev` em background (`/tmp/codex-hwid-dev.pid`, log `/tmp/codex-hwid-dev.log`) para descartar cache obsoleto do Turbopack em `scheduling-store.ts`.
+
+5. **Contexto consolidado (sessão anterior de 17/12/2026, mantido)**:
+   - Produção (`https://drdouglasvaz.vercel.app`) verificada somente leitura: `/api/health` `200`, `/api/auth/get-session` `200`, `/primeiro-acesso` encerrado com conta titular única já ativada; `/sobre` e `/privacidade` com `"Pós Graduado em Psiquiatria"` dinâmico; resta ao titular preencher `/painel/administracao/configuracoes` (CRM/RQE, canais e e-mail LGPD **D1**).
+   - Agenda Gráfica base (`Semana`/`Dia`/`Mês`, `TimeGrid`, janela navegável `?from=&to=` até 93 dias) e Roadmap Clínico Fase 6 (`docs/ROADMAP_CLINICAL.md`, Fases 6A–6F com *Gates* G1–G4) permanecem vigentes.
+
+6. **Checks validados em 17/12/2026**:
+   - `npm test`: **60/60** testes unitários aprovados (`tests/calendar-layout.test.mjs` com 9 testes, incluindo `validateDropSlot`, `computeDraggedRange`, `computeResizedExceptionRange`, `computeDayOccupancy`, `findNextAvailableSlot` e guarda do `PATCH /api/medico/availability/[id]`).
    - `npm run typecheck`: saída `0`.
-   - `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next`: compilado sem erros nem avisos.
+   - `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next`: compilado sem erros nem avisos (`tsconfig.json` restaurado após o build).
    - `npm run db:inspect:schema` (**20/20** tabelas), `npm run scheduling:check` (`ready`), `npm run privacy:check` (`ready`, `auditFreeOfEmailMarkers: true`) e `npm run e2e:scheduling -- --confirm E2E` (**27/27** checks `true`, `failedChecks: []`).
-   - `E2E_REUSE_SERVER=1 E2E_CONFIRM=E2E npm run e2e:frontend`: **38/38** testes Playwright aprovados em `desktop-chromium` e `mobile-chromium` (zero overflow de `320px` a `1280px`).
+   - `E2E_REUSE_SERVER=1 E2E_CONFIRM=E2E npm run e2e:frontend`: **38/38** testes Playwright aprovados em `desktop-chromium` e `mobile-chromium` (drag-to-create e drag-to-resize reais via mouse, alternância 5d/7d, passo 15m/30m, dock de pacientes, RBAC `403` do `SECRETARY` no PATCH e zero overflow em `320px`/`768px`/`1280px`).
 
 ---
 

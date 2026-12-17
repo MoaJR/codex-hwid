@@ -181,3 +181,95 @@ export function summarizeMonthDay(params: {
     endsAt: string | Date;
   }>;
 }): MonthDaySummary;
+
+export interface DropSlotValidationResult {
+  valid: boolean;
+  reason: string;
+  label: string;
+}
+
+export interface DraggedRangeResult {
+  dateKey: string;
+  startMinute: number;
+  endMinute: number;
+  durationMinutes: number;
+  startLabel: string;
+  endLabel: string;
+  startsAtIso: string;
+  endsAtIso: string;
+  topPct: number;
+  heightPct: number;
+}
+
+export interface DayOccupancySummary {
+  openMinutes: number;
+  bookedMinutes: number;
+  activeCount: number;
+  occupancyPct: number;
+}
+
+export function validateDropSlot(params: {
+  startsAtIso: string;
+  nowMs: number;
+  timezone?: string;
+  durationMinutes: number;
+  bufferBeforeMinutes?: number;
+  bufferAfterMinutes?: number;
+  rules?: Array<{ active?: boolean; dayOfWeek: number; startMinute: number; endMinute: number }>;
+  exceptions?: Array<{
+    kind: "BLOCK" | "EXTRA_OPENING";
+    startsAt: string | Date;
+    endsAt: string | Date;
+  }>;
+  appointments?: Array<{
+    id: string;
+    status: string;
+    blockedFrom: string | Date;
+    blockedUntil: string | Date;
+  }>;
+  excludeAppointmentId?: string | null;
+}): DropSlotValidationResult;
+
+export function computeDraggedRange(params: {
+  dateKey: string;
+  startRatio: number;
+  currentRatio: number;
+  gridStartMinute: number;
+  gridEndMinute: number;
+  stepMinutes?: number;
+  minDurationMinutes?: number;
+  timezone?: string;
+}): DraggedRangeResult;
+
+export function computeResizedExceptionRange(params: {
+  dateKey: string;
+  startMinuteFixed: number;
+  currentRatio: number;
+  gridStartMinute: number;
+  gridEndMinute: number;
+  stepMinutes?: number;
+  timezone?: string;
+}): DraggedRangeResult;
+
+export function computeDayOccupancy(params: {
+  dateKey: string;
+  timezone?: string;
+  rules?: Array<{ active?: boolean; dayOfWeek: number; startMinute: number; endMinute: number }>;
+  exceptions?: Array<{
+    kind: "BLOCK" | "EXTRA_OPENING";
+    startsAt: string | Date;
+    endsAt: string | Date;
+  }>;
+  appointments?: Array<{
+    startsAt: string;
+    durationMinutes: number;
+    status: string;
+  }>;
+}): DayOccupancySummary;
+
+export function findNextAvailableSlot<
+  TSlot extends { startsAt: string; endsAt: string; dateKey: string; timeLabel: string },
+>(
+  slotsByService: Record<string, TSlot[]>,
+  preferredServiceCode?: string
+): { serviceCode: string; slot: TSlot } | null;

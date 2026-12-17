@@ -61,6 +61,18 @@ export async function POST(request: Request) {
 
   try {
     const prisma = getPrisma();
+    const existingUsers = await prisma.user.count({ take: 1 });
+    if (existingUsers > 0) {
+      return NextResponse.json(
+        {
+          error: "SETUP_ALREADY_COMPLETED",
+          message:
+            "A conta titular do consultório já foi ativada. Esta rota está bloqueada permanentemente.",
+        },
+        { status: 409 }
+      );
+    }
+
     const rate = await consumeApiRateLimit(
       prisma,
       "setup:initial-owner",

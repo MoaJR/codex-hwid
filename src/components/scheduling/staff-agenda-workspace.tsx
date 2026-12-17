@@ -37,7 +37,9 @@ import {
   NewPatientDialog,
   RequestQuickInspectDialog,
   RescheduleAppointmentDialog,
+  SlotRangeActionDialog,
   type PendingStaffConfirm,
+  type SelectedGridRange,
 } from "@/components/scheduling/staff-agenda-dialogs";
 import { AppointmentInspectDrawer } from "@/components/scheduling/staff-appointment-drawer";
 import { StaffAvailabilityTab } from "@/components/scheduling/staff-availability-tab";
@@ -154,6 +156,7 @@ export function StaffAgendaWorkspace({
   );
   const [inspectPatientId, setInspectPatientId] = useState<string | null>(null);
   const [quickInspectReq, setQuickInspectReq] = useState<StaffPendingRequestDto | null>(null);
+  const [selectedGridRange, setSelectedGridRange] = useState<SelectedGridRange | null>(null);
   const [rescheduleTarget, setRescheduleTarget] = useState<StaffAppointmentDto | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingStaffConfirm | null>(null);
 
@@ -525,13 +528,23 @@ export function StaffAgendaWorkspace({
     [ws.timezone, ws.windowFromIso, ws.windowUntilIso]
   );
 
-  const handleSelectEmptySlot = useCallback(
-    (slot: EmptySlotSelection) => {
+  const openBookingAtSlot = useCallback(
+    (
+      slot: EmptySlotSelection,
+      opts?: { forcedPatientId?: string; preferredServiceCode?: string }
+    ) => {
       clearFeedback();
-      let matchedServiceCode: string | undefined;
+      let matchedServiceCode: string | undefined = opts?.preferredServiceCode;
       let matchedSlotIso: string | undefined;
 
-      for (const svc of ws.services) {
+      const servicesToScan = opts?.preferredServiceCode
+        ? [
+            ...ws.services.filter((s) => s.code === opts.preferredServiceCode),
+            ...ws.services.filter((s) => s.code !== opts.preferredServiceCode),
+          ]
+        : ws.services;
+
+      for (const svc of servicesToScan) {
         const svcSlots = ws.slotsByService[svc.code] ?? [];
         const exact = svcSlots.find((s) => s.startsAt === slot.startsAtIso);
         if (exact) {
@@ -544,7 +557,7 @@ export function StaffAgendaWorkspace({
       if (!matchedSlotIso) {
         const clickMs = Date.parse(slot.startsAtIso);
         let bestDiff = Number.POSITIVE_INFINITY;
-        for (const svc of ws.services) {
+        for (const svc of servicesToScan) {
           const sameDaySlots = (ws.slotsByService[svc.code] ?? []).filter(
             (s) => s.dateKey === slot.dateKey
           );
@@ -559,7 +572,7 @@ export function StaffAgendaWorkspace({
         }
       }
 
-      setNewApptPatientId(filterPatientId || undefined);
+      setNewApptPatientId(opts?.forcedPatientId || filterPatientId || undefined);
       setNewApptServiceCode(matchedServiceCode);
       setNewApptSlotIso(matchedSlotIso);
       setClickedSlotLabel(`${slot.dateKey.split("-").reverse().join("/")} às ${slot.timeLabel}`);
@@ -567,6 +580,59 @@ export function StaffAgendaWorkspace({
       setNewApptOpen(true);
     },
     [ws.services, ws.slotsByService, filterPatientId]
+  );
+
+  const handleSelectEmptySlot = useCallback(
+    (slot: EmptySlotSelection) => {
+      openBookingAtSlot(slot);
+    },
+    [openBookingAtSlot]
+  );
+
+  const handleUpdateException = useCallback(
+    async (exceptionId: string, startsAt: string, endsAt: string) => {
+      if (busyKey) return;
+      clearFeedback();
+      setBusyKey(`upd-avail-${exceptionId}`);
+      try {
+        const response = await fetch(`/api/medico/availability/${exceptionId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ startsAt, endsAt }),
+        });
+        const data = (await response.json().catch(() => null)) as
+          | { ok?: boolean; message?: string }
+          | null;
+        if (!response.ok || !data?.ok) {
+          setFeedbackError(data?.message ?? "Não foi possível atualizar o período na agenda.");
+          return;
+        }
+        setFeedbackSuccess("Período de exceção atualizado diretamente na grade.");
+        router.refresh();
+      } catch {
+        setFeedbackError("Falha de conexão ao atualizar exceção.");
+      } finally {
+        setBusyKey(null);
+      }
+    },
+    [busyKey, router]
+  );
+
+  const handleQuickShiftAppointment = useCallback(
+    (appt: StaffAppointmentDto, deltaMinutes: number) => {
+      const nextStartsAt = new Date(
+        Date.parse(appt.startsAt) + deltaMinutes * 60_000
+      ).toISOString();
+      const targetLabel = formatDateTimeSp(nextStartsAt, appt.timezone);
+      setInspectApptId(null);
+      setPendingConfirm({
+        kind: "DRAG_RESCHEDULE",
+        appointment: appt,
+        nextStartsAt,
+        targetLabel,
+      });
+    },
+    []
   );
 
   const handleQuickBlockSlot = useCallback(
@@ -1105,6 +1171,9 @@ export function StaffAgendaWorkspace({
                     })
                   : []
               }
+              patients={ws.patients}
+              services={ws.services}
+              slotsByService={ws.slotsByService}
               rules={ws.rules}
               exceptions={ws.exceptions}
               timezone={ws.timezone}
@@ -1119,6 +1188,10 @@ export function StaffAgendaWorkspace({
               }}
               onInspectRequest={(req) => setQuickInspectReq(req)}
               onSelectEmptySlot={handleSelectEmptySlot}
+              onSelectDraggedRange={(range) => {
+                clearFeedback();
+                setSelectedGridRange(range);
+              }}
               onDropReschedule={(appt, nextStartsAtIso, targetLabel) =>
                 setPendingConfirm({
                   kind: "DRAG_RESCHEDULE",
@@ -1127,7 +1200,18 @@ export function StaffAgendaWorkspace({
                   targetLabel,
                 })
               }
+              onDropPatientToSlot={(pat, slot) =>
+                openBookingAtSlot(slot, { forcedPatientId: pat.id })
+              }
+              onDropRequestToSlot={(req, slot) =>
+                openBookingAtSlot(slot, {
+                  forcedPatientId: req.patientId,
+                  preferredServiceCode: req.serviceCode,
+                })
+              }
+              onUpdateException={(exId, sIso, eIso) => void handleUpdateException(exId, sIso, eIso)}
               onRemoveException={(exId) => void handleRemoveAvailability(exId)}
+              onInvalidDropFeedback={(msg) => setFeedbackError(msg)}
             />
 
             <DataTable
@@ -1138,7 +1222,7 @@ export function StaffAgendaWorkspace({
             columns={appointmentColumns}
             getRowId={(row) => row.id}
             initialSorting={[{ id: "startsAt", desc: false }]}
-            defaultPageSize={25}
+            defaultPageSize={50}
             searchValue={appointmentSearch}
             onSearchChange={setAppointmentSearch}
             searchLabel="Buscar consulta por paciente ou serviço"
@@ -1422,6 +1506,7 @@ export function StaffAgendaWorkspace({
           setInspectApptId(null);
           setRescheduleTarget(appt);
         }}
+        onRequestQuickShift={handleQuickShiftAppointment}
         onRequestCancel={(appt) => {
           setInspectApptId(null);
           setPendingConfirm({ kind: "CANCEL", appointment: appt });
@@ -1469,6 +1554,34 @@ export function StaffAgendaWorkspace({
           setInspectApptId(null);
           setInspectPatientId(pid);
         }}
+      />
+
+      <SlotRangeActionDialog
+        range={selectedGridRange}
+        canManageAvailability={canManageAvailability}
+        busy={Boolean(busyKey)}
+        onClose={() => setSelectedGridRange(null)}
+        onBookAppointment={(r) =>
+          openBookingAtSlot({
+            dateKey: r.dateKey,
+            startsAtIso: r.startsAtIso,
+            timeLabel: r.startLabel,
+          })
+        }
+        onCreateBlock={(r) =>
+          void handleAddException({
+            kind: "BLOCK",
+            startsAt: r.startsAtIso,
+            endsAt: r.endsAtIso,
+          })
+        }
+        onCreateExtraOpening={(r) =>
+          void handleAddException({
+            kind: "EXTRA_OPENING",
+            startsAt: r.startsAtIso,
+            endsAt: r.endsAtIso,
+          })
+        }
       />
 
       <NewPatientDialog

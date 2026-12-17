@@ -7,16 +7,27 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  GripVertical,
   Plus,
+  Sparkles,
+  UserPlus,
   UserX,
   Video,
   XCircle,
 } from "lucide-react";
-import { localDateTimeToUtc, utcToLocalParts } from "@/modules/scheduling/availability.mjs";
+import {
+  localDateTimeToUtc,
+  utcToLocalParts,
+  type ComputedSlotOption,
+} from "@/modules/scheduling/availability.mjs";
 import {
   computeDayBackgroundBands,
+  computeDayOccupancy,
+  computeDraggedRange,
   computeNowIndicator,
+  computeResizedExceptionRange,
   computeVisibleHourBounds,
+  findNextAvailableSlot,
   getMonthGridCells,
   getVisibleDateRange,
   getWeekDateKeys,
@@ -25,14 +36,28 @@ import {
   shiftAnchorDateKey,
   snapPointerToSlot,
   summarizeMonthDay,
+  validateDropSlot,
   type CalendarViewMode,
+  type DraggedRangeResult,
 } from "@/modules/scheduling/calendar-layout.mjs";
 import type {
+  ServiceCatalogDto,
   StaffAppointmentDto,
   StaffExceptionDto,
+  StaffPatientOptionDto,
   StaffPendingRequestDto,
   StaffRuleDto,
 } from "@/modules/scheduling/scheduling-store";
+
+export type ActiveDragPayload =
+  | { kind: "APPOINTMENT"; appointment: StaffAppointmentDto }
+  | { kind: "PATIENT"; patient: StaffPatientOptionDto }
+  | { kind: "REQUEST"; request: StaffPendingRequestDto }
+  | {
+      kind: "EXCEPTION";
+      exception: StaffExceptionDto;
+      durationMinutes: number;
+    };
 
 export type UnifiedTimedItem =
   | {
@@ -62,6 +87,9 @@ export interface EmptySlotSelection {
 export interface AgendaCalendarViewProps {
   appointments: StaffAppointmentDto[];
   pendingRequests: StaffPendingRequestDto[];
+  patients?: StaffPatientOptionDto[];
+  services?: ServiceCatalogDto[];
+  slotsByService?: Record<string, ComputedSlotOption[]>;
   rules: StaffRuleDto[];
   exceptions: StaffExceptionDto[];
   timezone: string;
@@ -73,12 +101,17 @@ export interface AgendaCalendarViewProps {
   onInspectAppointment: (appt: StaffAppointmentDto) => void;
   onInspectRequest: (req: StaffPendingRequestDto) => void;
   onSelectEmptySlot: (slot: EmptySlotSelection) => void;
+  onSelectDraggedRange?: (range: DraggedRangeResult & { dateFormatted: string }) => void;
   onDropReschedule: (
     appt: StaffAppointmentDto,
     nextStartsAtIso: string,
     targetLabel: string
   ) => void;
+  onDropPatientToSlot?: (patient: StaffPatientOptionDto, slot: EmptySlotSelection) => void;
+  onDropRequestToSlot?: (request: StaffPendingRequestDto, slot: EmptySlotSelection) => void;
+  onUpdateException?: (exceptionId: string, startsAtIso: string, endsAtIso: string) => void;
   onRemoveException?: (exceptionId: string) => void;
+  onInvalidDropFeedback?: (message: string) => void;
 }
 
 const SHORT_WEEKDAYS_MON_FIRST = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
@@ -155,10 +188,174 @@ function formatDayShortMeta(dateKey: string, timezone: string) {
   return { dow, dayNum: day, fullLabel };
 }
 
+function CalendarBackgroundBand({
+  band,
+  dateKey,
+  rawException,
+  canManageAvailability,
+  busy,
+  snapStep,
+  timezone,
+  gridStartMinute,
+  gridEndMinute,
+  resizingPreview,
+  onStartDragException,
+  onEndDragException,
+  onStartResize,
+  onMoveResize,
+  onEndResize,
+  onCancelResize,
+  onRemoveException,
+}: {
+  band: {
+    id: string;
+    kind: "OPENING" | "EXTRA_OPENING" | "BLOCK";
+    startMinute: number;
+    endMinute: number;
+    startLabel: string;
+    endLabel: string;
+    topPct: number;
+    heightPct: number;
+  };
+  dateKey: string;
+  rawException: StaffExceptionDto | null;
+  canManageAvailability: boolean;
+  busy: boolean;
+  snapStep: number;
+  timezone: string;
+  gridStartMinute: number;
+  gridEndMinute: number;
+  resizingPreview: DraggedRangeResult | null;
+  onStartDragException: (payload: ActiveDragPayload) => void;
+  onEndDragException: () => void;
+  onStartResize: (pointerId: number, exceptionId: string, startMin: number, preview: DraggedRangeResult) => void;
+  onMoveResize: (pointerId: number, preview: DraggedRangeResult) => void;
+  onEndResize: (pointerId: number) => void;
+  onCancelResize: () => void;
+  onRemoveException?: (id: string) => void;
+}) {
+  const isEx = band.kind === "BLOCK" || band.kind === "EXTRA_OPENING";
+  const topVal = resizingPreview ? resizingPreview.topPct : band.topPct;
+  const heightVal = resizingPreview ? resizingPreview.heightPct : band.heightPct;
+  const startLbl = resizingPreview ? resizingPreview.startLabel : band.startLabel;
+  const endLbl = resizingPreview ? resizingPreview.endLabel : band.endLabel;
+  const canEdit = Boolean(canManageAvailability && rawException && !busy);
+
+  const cls =
+    band.kind === "BLOCK"
+      ? `agenda-band agenda-band-block ${canEdit ? "agenda-band-draggable" : ""}`.trim()
+      : band.kind === "EXTRA_OPENING"
+        ? `agenda-band ${canManageAvailability ? "agenda-band-extra-interactive" : "agenda-band-extra"} ${canEdit ? "agenda-band-draggable" : ""}`.trim()
+        : "agenda-band agenda-band-opening";
+
+  return (
+    <div
+      data-band-interactive={isEx ? "true" : undefined}
+      draggable={canEdit}
+      onDragStart={(ev) => {
+        if (!canEdit || !rawException) return;
+        ev.dataTransfer.effectAllowed = "move";
+        ev.dataTransfer.setData("text/plain", `ex:${rawException.id}`);
+        onStartDragException({
+          kind: "EXCEPTION",
+          exception: rawException,
+          durationMinutes: Math.max(snapStep, band.endMinute - band.startMinute),
+        });
+      }}
+      onDragEnd={onEndDragException}
+      className={cls}
+      style={{ top: `${topVal}%`, height: `${heightVal}%` }}
+    >
+      {isEx && (band.kind === "BLOCK" || canManageAvailability) && (
+        <>
+          <span
+            className={
+              band.kind === "BLOCK" ? "agenda-band-block-label" : "agenda-band-extra-label"
+            }
+          >
+            {band.kind === "BLOCK" ? "Bloqueado" : "Turno extra"} ({startLbl}–{endLbl})
+          </span>
+          {canManageAvailability && onRemoveException && (
+            <button
+              type="button"
+              className="agenda-band-block-remove"
+              disabled={busy}
+              onClick={(ev) => {
+                ev.stopPropagation();
+                onRemoveException(band.id);
+              }}
+            >
+              {band.kind === "BLOCK" ? "Liberar" : "Remover"}
+            </button>
+          )}
+          {canEdit && (
+            <div
+              className="agenda-band-resize-handle"
+              title="Arraste a borda inferior para redimensionar"
+              onPointerDown={(ev) => {
+                ev.stopPropagation();
+                ev.preventDefault();
+                const lane = ev.currentTarget.closest(".agenda-day-lane") as HTMLElement | null;
+                if (!lane) return;
+                const rect = lane.getBoundingClientRect();
+                if (rect.height <= 0) return;
+                try {
+                  ev.currentTarget.setPointerCapture(ev.pointerId);
+                } catch {
+                  // Ignore
+                }
+                const preview = computeResizedExceptionRange({
+                  dateKey,
+                  startMinuteFixed: band.startMinute,
+                  currentRatio: (ev.clientY - rect.top) / rect.height,
+                  gridStartMinute,
+                  gridEndMinute,
+                  stepMinutes: snapStep,
+                  timezone,
+                });
+                onStartResize(ev.pointerId, band.id, band.startMinute, preview);
+              }}
+              onPointerMove={(ev) => {
+                ev.stopPropagation();
+                const lane = ev.currentTarget.closest(".agenda-day-lane") as HTMLElement | null;
+                if (!lane) return;
+                const rect = lane.getBoundingClientRect();
+                if (rect.height <= 0) return;
+                const preview = computeResizedExceptionRange({
+                  dateKey,
+                  startMinuteFixed: band.startMinute,
+                  currentRatio: (ev.clientY - rect.top) / rect.height,
+                  gridStartMinute,
+                  gridEndMinute,
+                  stepMinutes: snapStep,
+                  timezone,
+                });
+                onMoveResize(ev.pointerId, preview);
+              }}
+              onPointerUp={(ev) => {
+                ev.stopPropagation();
+                try {
+                  ev.currentTarget.releasePointerCapture(ev.pointerId);
+                } catch {
+                  // Ignore
+                }
+                onEndResize(ev.pointerId);
+              }}
+              onPointerCancel={onCancelResize}
+            >
+              <span className="agenda-band-resize-grip" aria-hidden="true" />
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 function CalendarTimedEventBlock({
   pos,
   busy,
-  onDragStart,
+  onDragStartPayload,
   onDragEnd,
   onInspectAppointment,
   onInspectRequest,
@@ -174,7 +371,7 @@ function CalendarTimedEventBlock({
     widthPct: number;
   };
   busy: boolean;
-  onDragStart: (appt: StaffAppointmentDto) => void;
+  onDragStartPayload: (payload: ActiveDragPayload) => void;
   onDragEnd: () => void;
   onInspectAppointment: (appt: StaffAppointmentDto) => void;
   onInspectRequest: (req: StaffPendingRequestDto) => void;
@@ -182,6 +379,7 @@ function CalendarTimedEventBlock({
   const entry = pos.item;
   const isReq = entry.kind === "REQUEST";
   const isConfirmed = entry.kind === "APPOINTMENT" && entry.status === "CONFIRMED";
+  const canDragCard = (isConfirmed || isReq) && !busy;
   const modCls = isReq
     ? "agenda-event-request"
     : entry.status === "COMPLETED"
@@ -212,15 +410,20 @@ function CalendarTimedEventBlock({
         <button
           type="button"
           data-event-card="true"
-          draggable={isConfirmed && !busy}
+          draggable={canDragCard}
           onDragStart={(ev) => {
-            if (!isConfirmed || entry.kind !== "APPOINTMENT") return;
+            if (!canDragCard) return;
             ev.dataTransfer.effectAllowed = "move";
-            ev.dataTransfer.setData("text/plain", entry.appointment.id);
-            onDragStart(entry.appointment);
+            if (entry.kind === "APPOINTMENT") {
+              ev.dataTransfer.setData("text/plain", `appt:${entry.appointment.id}`);
+              onDragStartPayload({ kind: "APPOINTMENT", appointment: entry.appointment });
+            } else {
+              ev.dataTransfer.setData("text/plain", `req:${entry.request.id}`);
+              onDragStartPayload({ kind: "REQUEST", request: entry.request });
+            }
           }}
           onDragEnd={onDragEnd}
-          className={`agenda-event-card ${modCls} ${isConfirmed ? "agenda-event-draggable" : ""}`.trim()}
+          className={`agenda-event-card ${modCls} ${canDragCard ? "agenda-event-draggable" : ""}`.trim()}
           onClick={(ev) => {
             ev.stopPropagation();
             if (entry.kind === "APPOINTMENT") {
@@ -282,6 +485,9 @@ function CalendarTimedEventBlock({
 export function AgendaCalendarView({
   appointments,
   pendingRequests,
+  patients = [],
+  services = [],
+  slotsByService = {},
   rules,
   exceptions,
   timezone,
@@ -293,8 +499,13 @@ export function AgendaCalendarView({
   onInspectAppointment,
   onInspectRequest,
   onSelectEmptySlot,
+  onSelectDraggedRange,
   onDropReschedule,
+  onDropPatientToSlot,
+  onDropRequestToSlot,
+  onUpdateException,
   onRemoveException,
+  onInvalidDropFeedback,
 }: AgendaCalendarViewProps) {
   const todayDateKey = useMemo(
     () => utcToLocalParts(new Date(nowMs), timezone).dateKey,
@@ -303,7 +514,22 @@ export function AgendaCalendarView({
 
   const [viewMode, setViewMode] = useState<CalendarViewMode>("week");
   const [anchorDateKey, setAnchorDateKey] = useState<string>(() => todayDateKey);
+  const [workdaysOnly, setWorkdaysOnly] = useState(false);
+  const [snapStep, setSnapStep] = useState<15 | 30 | 60>(30);
+  const [showCancelled, setShowCancelled] = useState(true);
+  const [showBlocks, setShowBlocks] = useState(true);
+  const [patientDockOpen, setPatientDockOpen] = useState(false);
+  const [dockSearch, setDockSearch] = useState("");
+  const [highlightedSlot, setHighlightedSlot] = useState<{
+    dateKey: string;
+    topPct: number;
+    heightPct: number;
+    label: string;
+  } | null>(null);
+
   const userChoseViewRef = useRef(false);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const didInitialScrollRef = useRef(false);
 
   useEffect(() => {
     if (!userChoseViewRef.current && typeof window !== "undefined" && window.innerWidth < 760) {
@@ -317,25 +543,56 @@ export function AgendaCalendarView({
     onVisibleRangeChange(range.startDateKey, range.endDateKey);
   }, [anchorDateKey, viewMode, onVisibleRangeChange]);
 
-  const [draggingAppt, setDraggingAppt] = useState<StaffAppointmentDto | null>(null);
+  const [activeDrag, setActiveDrag] = useState<ActiveDragPayload | null>(null);
   const [dragPreview, setDragPreview] = useState<{
     dateKey: string;
     topPct: number;
     heightPct: number;
     timeLabel: string;
+    endTimeLabel: string;
     startsAtIso: string;
+    endsAtIso: string;
+    valid: boolean;
+    reasonLabel: string;
   } | null>(null);
+
+  const [pointerSelection, setPointerSelection] = useState<{
+    pointerId: number;
+    dateKey: string;
+    startClientY: number;
+    startRatio: number;
+    currentRatio: number;
+    dragged: boolean;
+  } | null>(null);
+
+  const [resizingEx, setResizingEx] = useState<{
+    pointerId: number;
+    exceptionId: string;
+    dateKey: string;
+    startMinuteFixed: number;
+    preview: DraggedRangeResult;
+  } | null>(null);
+
+  const visibleAppointments = useMemo(
+    () => (showCancelled ? appointments : appointments.filter((a) => a.status !== "CANCELLED")),
+    [appointments, showCancelled]
+  );
+
+  const visibleExceptions = useMemo(
+    () => (showBlocks ? exceptions : exceptions.filter((ex) => ex.kind !== "BLOCK")),
+    [exceptions, showBlocks]
+  );
 
   const hourBounds = useMemo(
     () =>
       computeVisibleHourBounds({
         rules,
-        exceptions,
-        appointments,
+        exceptions: visibleExceptions,
+        appointments: visibleAppointments,
         pendingRequests,
         timezone,
       }),
-    [rules, exceptions, appointments, pendingRequests, timezone]
+    [rules, visibleExceptions, visibleAppointments, pendingRequests, timezone]
   );
 
   const nowIndicator = useMemo(
@@ -349,11 +606,20 @@ export function AgendaCalendarView({
     [nowMs, timezone, hourBounds.gridStartMinute, hourBounds.gridEndMinute]
   );
 
+  useEffect(() => {
+    if (didInitialScrollRef.current || !viewportRef.current || viewMode === "month") return;
+    const firstRuleMin = rules.length > 0 ? Math.min(...rules.map((r) => r.startMinute)) : 8 * 60;
+    const targetMin = Math.max(hourBounds.gridStartMinute, firstRuleMin - 30);
+    const offsetHours = (targetMin - hourBounds.gridStartMinute) / 60;
+    viewportRef.current.scrollTop = Math.max(0, Math.round(offsetHours * HOUR_ROW_PX));
+    didInitialScrollRef.current = true;
+  }, [hourBounds.gridStartMinute, rules, viewMode]);
+
   const weekDateKeys = useMemo(() => getWeekDateKeys(anchorDateKey, 1), [anchorDateKey]);
-  const visibleDayColumns = useMemo(
-    () => (viewMode === "day" ? [anchorDateKey] : weekDateKeys),
-    [viewMode, anchorDateKey, weekDateKeys]
-  );
+  const visibleDayColumns = useMemo(() => {
+    if (viewMode === "day") return [anchorDateKey];
+    return workdaysOnly ? weekDateKeys.slice(0, 5) : weekDateKeys;
+  }, [viewMode, anchorDateKey, weekDateKeys, workdaysOnly]);
 
   const monthCells = useMemo(
     () => (viewMode === "month" ? getMonthGridCells(anchorDateKey, 1) : []),
@@ -362,7 +628,7 @@ export function AgendaCalendarView({
 
   const unifiedTimedItems = useMemo<UnifiedTimedItem[]>(() => {
     const list: UnifiedTimedItem[] = [];
-    for (const appt of appointments) {
+    for (const appt of visibleAppointments) {
       list.push({
         kind: "APPOINTMENT",
         id: `appt-${appt.id}`,
@@ -384,11 +650,11 @@ export function AgendaCalendarView({
       });
     }
     return list;
-  }, [appointments, pendingRequests]);
+  }, [visibleAppointments, pendingRequests]);
 
   const datesWithActivity = useMemo(() => {
     const active = new Set<string>();
-    for (const a of appointments) {
+    for (const a of visibleAppointments) {
       if (a.status !== "CANCELLED") {
         active.add(utcToLocalParts(new Date(a.startsAt), timezone).dateKey);
       }
@@ -397,7 +663,60 @@ export function AgendaCalendarView({
       active.add(utcToLocalParts(new Date(r.startsAt), timezone).dateKey);
     }
     return active;
-  }, [appointments, pendingRequests, timezone]);
+  }, [visibleAppointments, pendingRequests, timezone]);
+
+  const dockPatients = useMemo(() => {
+    const q = dockSearch
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+    if (!q) return patients.slice(0, 24);
+    return patients
+      .filter((p) =>
+        `${p.name} ${p.email}`
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .includes(q)
+      )
+      .slice(0, 24);
+  }, [patients, dockSearch]);
+
+  const nextFreeSlot = useMemo(() => findNextAvailableSlot(slotsByService), [slotsByService]);
+
+  function handleJumpToNextSlot() {
+    if (!nextFreeSlot) return;
+    const { slot } = nextFreeSlot;
+    setAnchorDateKey(slot.dateKey);
+    if (viewMode === "month") {
+      handleChangeView(typeof window !== "undefined" && window.innerWidth < 760 ? "day" : "week");
+    }
+    const parts = utcToLocalParts(new Date(slot.startsAt), timezone);
+    const endParts = utcToLocalParts(new Date(slot.endsAt), timezone);
+    const span = Math.max(60, hourBounds.totalMinutes);
+    const topPct = Math.max(
+      0,
+      ((parts.minutesFromMidnight - hourBounds.gridStartMinute) / span) * 100
+    );
+    const heightPct = Math.max(
+      4,
+      ((endParts.minutesFromMidnight - parts.minutesFromMidnight) / span) * 100
+    );
+    setHighlightedSlot({
+      dateKey: slot.dateKey,
+      topPct,
+      heightPct,
+      label: `Próxima vaga livre: ${slot.timeLabel}`,
+    });
+    if (viewportRef.current) {
+      const targetHours = Math.max(0, (parts.minutesFromMidnight - hourBounds.gridStartMinute) / 60 - 0.5);
+      viewportRef.current.scrollTo({ top: Math.round(targetHours * HOUR_ROW_PX), behavior: "smooth" });
+    }
+    window.setTimeout(() => {
+      setHighlightedSlot(null);
+    }, 4500);
+  }
 
   function handleChangeView(next: CalendarViewMode) {
     userChoseViewRef.current = true;
@@ -419,6 +738,169 @@ export function AgendaCalendarView({
       dateKey,
       startsAtIso: utc.toISOString(),
       timeLabel: `${hh}:${mm}`,
+    });
+  }
+
+  function evaluateLaneDragOver(dk: string, ratio: number): boolean {
+    if (!activeDrag) return false;
+    const defaultSvc = services[0];
+    const dur =
+      activeDrag.kind === "APPOINTMENT"
+        ? activeDrag.appointment.durationMinutes
+        : activeDrag.kind === "REQUEST"
+          ? activeDrag.request.durationMinutes
+          : activeDrag.kind === "EXCEPTION"
+            ? activeDrag.durationMinutes
+            : defaultSvc?.durationMinutes ?? 50;
+
+    const snapped = snapPointerToSlot({
+      dateKey: dk,
+      offsetRatio: ratio,
+      gridStartMinute: hourBounds.gridStartMinute,
+      gridEndMinute: hourBounds.gridEndMinute,
+      stepMinutes: snapStep,
+      durationMinutes: dur,
+      timezone,
+    });
+    const endMin = Math.min(1440, snapped.minuteFromMidnight + dur);
+    const endIso = localDateTimeToUtc(dk, endMin, timezone).toISOString();
+    const endLabel = `${String(Math.floor(endMin / 60)).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}`;
+
+    let valid = true;
+    let reasonLabel = "Horário livre";
+    if (activeDrag.kind === "EXCEPTION") {
+      reasonLabel =
+        activeDrag.exception.kind === "BLOCK"
+          ? `Mover bloqueio (${snapped.timeLabel}–${endLabel})`
+          : `Mover turno extra (${snapped.timeLabel}–${endLabel})`;
+    } else {
+      const bufBefore =
+        activeDrag.kind === "APPOINTMENT"
+          ? Math.max(
+              0,
+              Math.round(
+                (Date.parse(activeDrag.appointment.startsAt) -
+                  Date.parse(activeDrag.appointment.blockedFrom)) /
+                  60_000
+              )
+            )
+          : defaultSvc?.bufferBeforeMinutes ?? 0;
+      const bufAfter =
+        activeDrag.kind === "APPOINTMENT"
+          ? Math.max(
+              0,
+              Math.round(
+                (Date.parse(activeDrag.appointment.blockedUntil) -
+                  Date.parse(activeDrag.appointment.endsAt)) /
+                  60_000
+              )
+            )
+          : defaultSvc?.bufferAfterMinutes ?? 10;
+
+      const check = validateDropSlot({
+        startsAtIso: snapped.startsAtIso,
+        nowMs,
+        timezone,
+        durationMinutes: dur,
+        bufferBeforeMinutes: bufBefore,
+        bufferAfterMinutes: bufAfter,
+        rules,
+        exceptions,
+        appointments,
+        excludeAppointmentId:
+          activeDrag.kind === "APPOINTMENT" ? activeDrag.appointment.id : null,
+      });
+      valid = check.valid;
+      reasonLabel = check.label;
+    }
+
+    const span = Math.max(60, hourBounds.totalMinutes);
+    const topPct = ((snapped.minuteFromMidnight - hourBounds.gridStartMinute) / span) * 100;
+    const heightPct = (dur / span) * 100;
+    setDragPreview({
+      dateKey: dk,
+      topPct,
+      heightPct,
+      timeLabel: snapped.timeLabel,
+      endTimeLabel: endLabel,
+      startsAtIso: snapped.startsAtIso,
+      endsAtIso: endIso,
+      valid,
+      reasonLabel,
+    });
+    return valid;
+  }
+
+  function executeLaneDrop(dk: string) {
+    if (!activeDrag || !dragPreview) return;
+    const payload = activeDrag;
+    const preview = dragPreview;
+    setActiveDrag(null);
+    setDragPreview(null);
+
+    if (!preview.valid) {
+      onInvalidDropFeedback?.(
+        `Não foi possível soltar às ${preview.timeLabel}: ${preview.reasonLabel.toLowerCase()}.`
+      );
+      return;
+    }
+
+    const meta = formatDayShortMeta(dk, timezone);
+    const label = `${meta.fullLabel} às ${preview.timeLabel}`;
+
+    if (payload.kind === "APPOINTMENT") {
+      if (preview.startsAtIso !== payload.appointment.startsAt) {
+        onDropReschedule(payload.appointment, preview.startsAtIso, label);
+      }
+    } else if (payload.kind === "PATIENT" && onDropPatientToSlot) {
+      onDropPatientToSlot(payload.patient, {
+        dateKey: dk,
+        startsAtIso: preview.startsAtIso,
+        timeLabel: preview.timeLabel,
+      });
+    } else if (payload.kind === "REQUEST" && onDropRequestToSlot) {
+      onDropRequestToSlot(payload.request, {
+        dateKey: dk,
+        startsAtIso: preview.startsAtIso,
+        timeLabel: preview.timeLabel,
+      });
+    } else if (payload.kind === "EXCEPTION" && onUpdateException) {
+      onUpdateException(payload.exception.id, preview.startsAtIso, preview.endsAtIso);
+    }
+  }
+
+  function finishLanePointerSelection(dk: string, endRatio: number) {
+    if (!pointerSelection) return;
+    const sel = pointerSelection;
+    setPointerSelection(null);
+    if (sel.dragged && onSelectDraggedRange) {
+      const computed = computeDraggedRange({
+        dateKey: dk,
+        startRatio: sel.startRatio,
+        currentRatio: endRatio,
+        gridStartMinute: hourBounds.gridStartMinute,
+        gridEndMinute: hourBounds.gridEndMinute,
+        stepMinutes: snapStep,
+        minDurationMinutes: snapStep,
+        timezone,
+      });
+      const meta = formatDayShortMeta(dk, timezone);
+      onSelectDraggedRange({ ...computed, dateFormatted: meta.fullLabel });
+      return;
+    }
+    const snapped = snapPointerToSlot({
+      dateKey: dk,
+      offsetRatio: endRatio,
+      gridStartMinute: hourBounds.gridStartMinute,
+      gridEndMinute: hourBounds.gridEndMinute,
+      stepMinutes: snapStep,
+      durationMinutes: snapStep,
+      timezone,
+    });
+    onSelectEmptySlot({
+      dateKey: dk,
+      startsAtIso: snapped.startsAtIso,
+      timeLabel: snapped.timeLabel,
     });
   }
 
@@ -523,10 +1005,137 @@ export function AgendaCalendarView({
           </div>
 
           <span className="agenda-view-readout">
-            Clique em um horário livre para agendar • Arraste uma consulta confirmada para reagendar
+            Arraste na grade vazia para criar/bloquear • Arraste consultas, bloqueios ou pacientes
           </span>
         </div>
+
+        <div className="agenda-toolbar-subrow">
+          <div className="action-cluster">
+            {viewMode === "week" && (
+              <button
+                type="button"
+                className="agenda-pill-toggle"
+                aria-pressed={workdaysOnly}
+                onClick={() => setWorkdaysOnly((v) => !v)}
+              >
+                {workdaysOnly ? "5 dias (Seg–Sex)" : "7 dias (Seg–Dom)"}
+              </button>
+            )}
+
+            <div className="action-cluster" role="group" aria-label="Precisão de encaixe da grade">
+              {([15, 30, 60] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  className="agenda-pill-toggle"
+                  aria-pressed={snapStep === st}
+                  onClick={() => setSnapStep(st)}
+                >
+                  Passo {st}m
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              className="agenda-pill-toggle"
+              aria-pressed={showCancelled}
+              onClick={() => setShowCancelled((v) => !v)}
+            >
+              Canceladas
+            </button>
+
+            <button
+              type="button"
+              className="agenda-pill-toggle"
+              aria-pressed={showBlocks}
+              onClick={() => setShowBlocks((v) => !v)}
+            >
+              Bloqueios
+            </button>
+          </div>
+
+          <div className="action-cluster">
+            {patients.length > 0 && (
+              <button
+                type="button"
+                className="agenda-pill-toggle"
+                aria-pressed={patientDockOpen}
+                onClick={() => setPatientDockOpen((v) => !v)}
+              >
+                <UserPlus className="site-icon-sm" aria-hidden="true" focusable="false" />
+                <span>Arrastar paciente</span>
+              </button>
+            )}
+
+            {nextFreeSlot && (
+              <button
+                type="button"
+                className="agenda-pill-toggle"
+                onClick={handleJumpToNextSlot}
+              >
+                <Sparkles className="site-icon-sm" aria-hidden="true" focusable="false" />
+                <span>Próxima vaga</span>
+              </button>
+            )}
+          </div>
+        </div>
       </header>
+
+      {patientDockOpen && patients.length > 0 && (
+        <div className="agenda-patient-dock" role="region" aria-label="Agendamento rápido por arraste de paciente">
+          <div className="agenda-patient-dock-bar">
+            <span className="agenda-view-readout">
+              Arraste o cartão de um paciente até um horário livre na grade (ou clique para agendar):
+            </span>
+            <div style={{ minWidth: "220px", maxWidth: "320px", flex: 1 }}>
+              <input
+                id="dock-paciente-busca"
+                type="search"
+                aria-label="Filtrar paciente para arrastar"
+                placeholder="Filtrar paciente por nome..."
+                value={dockSearch}
+                onChange={(e) => setDockSearch(e.target.value)}
+                className="field-input"
+              />
+            </div>
+          </div>
+
+          <div className="agenda-patient-chips">
+            {dockPatients.map((pat) => (
+              <button
+                key={pat.id}
+                type="button"
+                draggable={!busy}
+                onDragStart={(ev) => {
+                  if (busy) return;
+                  ev.dataTransfer.effectAllowed = "copyMove";
+                  ev.dataTransfer.setData("text/plain", `patient:${pat.id}`);
+                  setActiveDrag({ kind: "PATIENT", patient: pat });
+                }}
+                onDragEnd={() => {
+                  setActiveDrag(null);
+                  setDragPreview(null);
+                }}
+                onClick={() => {
+                  if (onDropPatientToSlot) {
+                    const fallback = nextFreeSlot?.slot;
+                    const dk = fallback?.dateKey ?? anchorDateKey;
+                    const iso =
+                      fallback?.startsAt ?? localDateTimeToUtc(dk, 9 * 60, timezone).toISOString();
+                    const lbl = fallback?.timeLabel ?? "09:00";
+                    onDropPatientToSlot(pat, { dateKey: dk, startsAtIso: iso, timeLabel: lbl });
+                  }
+                }}
+                className="agenda-patient-chip"
+              >
+                <GripVertical className="site-icon-sm" aria-hidden="true" focusable="false" />
+                <span>{pat.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {viewMode === "day" && (
         <div className="agenda-mini-week" role="group" aria-label="Seleção rápida de dia da semana">
@@ -565,43 +1174,65 @@ export function AgendaCalendarView({
               {visibleDayColumns.map((dk) => {
                 const meta = formatDayShortMeta(dk, timezone);
                 const isToday = dk === todayDateKey;
+                const occ = computeDayOccupancy({
+                  dateKey: dk,
+                  timezone,
+                  rules,
+                  exceptions: visibleExceptions,
+                  appointments: visibleAppointments,
+                });
                 return (
                   <div
                     key={dk}
                     className={`agenda-day-col-header ${isToday ? "agenda-day-col-header-today" : ""}`.trim()}
+                    style={{ flexDirection: "column", alignItems: "stretch" }}
                   >
-                    <button
-                      type="button"
-                      className="agenda-day-focus-btn"
-                      aria-label={`Ver dia ${meta.fullLabel}`}
-                      onClick={() => {
-                        setAnchorDateKey(dk);
-                        handleChangeView("day");
-                      }}
-                    >
-                      <span className="agenda-day-dow">{meta.dow}</span>
-                      <span
-                        className={`agenda-day-num ${isToday ? "agenda-day-num-today" : ""}`.trim()}
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "4px" }}>
+                      <button
+                        type="button"
+                        className="agenda-day-focus-btn"
+                        aria-label={`Ver dia ${meta.fullLabel}`}
+                        onClick={() => {
+                          setAnchorDateKey(dk);
+                          handleChangeView("day");
+                        }}
                       >
-                        {String(meta.dayNum).padStart(2, "0")}
-                      </span>
-                    </button>
+                        <span className="agenda-day-dow">{meta.dow}</span>
+                        <span
+                          className={`agenda-day-num ${isToday ? "agenda-day-num-today" : ""}`.trim()}
+                        >
+                          {String(meta.dayNum).padStart(2, "0")}
+                        </span>
+                      </button>
 
-                    <button
-                      type="button"
-                      className="agenda-day-quick-add"
-                      aria-label={`Agendar consulta em ${meta.fullLabel}`}
-                      title={`Agendar consulta em ${meta.fullLabel}`}
-                      onClick={() => handleQuickBookDay(dk)}
+                      <button
+                        type="button"
+                        className="agenda-day-quick-add"
+                        aria-label={`Agendar consulta em ${meta.fullLabel}`}
+                        title={`Agendar consulta em ${meta.fullLabel}`}
+                        onClick={() => handleQuickBookDay(dk)}
+                      >
+                        <Plus className="site-icon-sm" aria-hidden="true" focusable="false" />
+                      </button>
+                    </div>
+
+                    <div
+                      className="agenda-day-occ"
+                      title={`Ocupação do dia: ${occ.activeCount} atendimento(s) (${occ.occupancyPct}%)`}
                     >
-                      <Plus className="site-icon-sm" aria-hidden="true" focusable="false" />
-                    </button>
+                      <div className="agenda-day-occ-bar" aria-hidden="true">
+                        <div
+                          className="agenda-day-occ-fill"
+                          style={{ width: `${occ.occupancyPct}%` }}
+                        />
+                      </div>
+                    </div>
                   </div>
                 );
               })}
             </div>
 
-            <div className="agenda-timegrid-viewport">
+            <div ref={viewportRef} className="agenda-timegrid-viewport">
               <div
                 className="agenda-timegrid-body"
                 style={{ gridTemplateColumns, height: `${totalGridHeightPx}px` }}
@@ -620,7 +1251,7 @@ export function AgendaCalendarView({
                     dateKey: dk,
                     timezone,
                     rules,
-                    exceptions,
+                    exceptions: visibleExceptions,
                     gridStartMinute: hourBounds.gridStartMinute,
                     gridEndMinute: hourBounds.gridEndMinute,
                   });
@@ -631,74 +1262,80 @@ export function AgendaCalendarView({
                     gridStartMinute: hourBounds.gridStartMinute,
                     gridEndMinute: hourBounds.gridEndMinute,
                   });
+                  const activeRangePreview =
+                    pointerSelection && pointerSelection.dateKey === dk && pointerSelection.dragged
+                      ? computeDraggedRange({
+                          dateKey: dk,
+                          startRatio: pointerSelection.startRatio,
+                          currentRatio: pointerSelection.currentRatio,
+                          gridStartMinute: hourBounds.gridStartMinute,
+                          gridEndMinute: hourBounds.gridEndMinute,
+                          stepMinutes: snapStep,
+                          minDurationMinutes: snapStep,
+                          timezone,
+                        })
+                      : null;
 
                   return (
                     <div
                       key={dk}
                       data-date-key={dk}
                       className={`agenda-day-lane ${isToday ? "agenda-day-lane-today" : ""}`.trim()}
-                      onClick={(e) => {
-                        if (busy) return;
+                      onPointerDown={(e) => {
+                        if (busy || e.button !== 0) return;
                         const target = e.target as HTMLElement;
-                        if (target.closest("button, [data-event-card='true']")) return;
+                        if (target.closest("button, [data-event-card='true'], [data-band-interactive='true']")) return;
                         const rect = e.currentTarget.getBoundingClientRect();
                         if (rect.height <= 0) return;
-                        const ratio = (e.clientY - rect.top) / rect.height;
-                        const snapped = snapPointerToSlot({
+                        const ratio = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+                        try {
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                        } catch {
+                          // Ignore
+                        }
+                        setPointerSelection({
+                          pointerId: e.pointerId,
                           dateKey: dk,
-                          offsetRatio: ratio,
-                          gridStartMinute: hourBounds.gridStartMinute,
-                          gridEndMinute: hourBounds.gridEndMinute,
-                          stepMinutes: 30,
-                          durationMinutes: 30,
-                          timezone,
-                        });
-                        onSelectEmptySlot({
-                          dateKey: dk,
-                          startsAtIso: snapped.startsAtIso,
-                          timeLabel: snapped.timeLabel,
+                          startClientY: e.clientY,
+                          startRatio: ratio,
+                          currentRatio: ratio,
+                          dragged: false,
                         });
                       }}
-                      onDragOver={(e) => {
-                        if (!draggingAppt || busy) return;
-                        e.preventDefault();
-                        e.dataTransfer.dropEffect = "move";
+                      onPointerMove={(e) => {
+                        if (!pointerSelection || pointerSelection.pointerId !== e.pointerId) return;
                         const rect = e.currentTarget.getBoundingClientRect();
                         if (rect.height <= 0) return;
-                        const ratio = (e.clientY - rect.top) / rect.height;
-                        const snapped = snapPointerToSlot({
-                          dateKey: dk,
-                          offsetRatio: ratio,
-                          gridStartMinute: hourBounds.gridStartMinute,
-                          gridEndMinute: hourBounds.gridEndMinute,
-                          stepMinutes: 30,
-                          durationMinutes: draggingAppt.durationMinutes,
-                          timezone,
-                        });
-                        const span = Math.max(60, hourBounds.totalMinutes);
-                        const topPct =
-                          ((snapped.minuteFromMidnight - hourBounds.gridStartMinute) / span) * 100;
-                        const heightPct = (draggingAppt.durationMinutes / span) * 100;
-                        setDragPreview({
-                          dateKey: dk,
-                          topPct,
-                          heightPct,
-                          timeLabel: snapped.timeLabel,
-                          startsAtIso: snapped.startsAtIso,
-                        });
+                        const ratio = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+                        const moved = Math.abs(e.clientY - pointerSelection.startClientY) >= 10;
+                        setPointerSelection((prev) =>
+                          prev ? { ...prev, currentRatio: ratio, dragged: prev.dragged || moved } : null
+                        );
+                      }}
+                      onPointerUp={(e) => {
+                        if (!pointerSelection || pointerSelection.pointerId !== e.pointerId) return;
+                        try {
+                          e.currentTarget.releasePointerCapture(e.pointerId);
+                        } catch {
+                          // Ignore
+                        }
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        if (rect.height <= 0) return;
+                        finishLanePointerSelection(dk, Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)));
+                      }}
+                      onPointerCancel={() => setPointerSelection(null)}
+                      onDragOver={(e) => {
+                        if (!activeDrag || busy) return;
+                        e.preventDefault();
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        if (rect.height <= 0) return;
+                        const ok = evaluateLaneDragOver(dk, (e.clientY - rect.top) / rect.height);
+                        e.dataTransfer.dropEffect = ok ? "move" : "none";
                       }}
                       onDrop={(e) => {
-                        if (!draggingAppt || !dragPreview || busy) return;
+                        if (!activeDrag || busy) return;
                         e.preventDefault();
-                        const appt = draggingAppt;
-                        const targetIso = dragPreview.startsAtIso;
-                        const meta = formatDayShortMeta(dk, timezone);
-                        const label = `${meta.fullLabel} às ${dragPreview.timeLabel}`;
-                        setDraggingAppt(null);
-                        setDragPreview(null);
-                        if (targetIso !== appt.startsAt) {
-                          onDropReschedule(appt, targetIso, label);
-                        }
+                        executeLaneDrop(dk);
                       }}
                     >
                       {hourBounds.hours.map((h) => (
@@ -706,39 +1343,59 @@ export function AgendaCalendarView({
                       ))}
 
                       {bands.map((b) => {
-                        const bandClass =
-                          b.kind === "BLOCK"
-                            ? "agenda-band agenda-band-block"
-                            : b.kind === "EXTRA_OPENING"
-                              ? "agenda-band agenda-band-extra"
-                              : "agenda-band agenda-band-opening";
+                        const rawEx =
+                          b.kind === "BLOCK" || b.kind === "EXTRA_OPENING"
+                            ? visibleExceptions.find((ex) => ex.id === b.id) ?? null
+                            : null;
                         return (
-                          <div
+                          <CalendarBackgroundBand
                             key={b.id}
-                            className={bandClass}
-                            style={{ top: `${b.topPct}%`, height: `${b.heightPct}%` }}
-                          >
-                            {b.kind === "BLOCK" && (
-                              <>
-                                <span className="agenda-band-block-label">
-                                  Bloqueado ({b.startLabel}–{b.endLabel})
-                                </span>
-                                {canManageAvailability && onRemoveException && (
-                                  <button
-                                    type="button"
-                                    className="agenda-band-block-remove"
-                                    disabled={busy}
-                                    onClick={(ev) => {
-                                      ev.stopPropagation();
-                                      onRemoveException(b.id);
-                                    }}
-                                  >
-                                    Liberar
-                                  </button>
-                                )}
-                              </>
-                            )}
-                          </div>
+                            band={b}
+                            dateKey={dk}
+                            rawException={rawEx}
+                            canManageAvailability={canManageAvailability}
+                            busy={busy}
+                            snapStep={snapStep}
+                            timezone={timezone}
+                            gridStartMinute={hourBounds.gridStartMinute}
+                            gridEndMinute={hourBounds.gridEndMinute}
+                            resizingPreview={
+                              resizingEx && resizingEx.exceptionId === b.id
+                                ? resizingEx.preview
+                                : null
+                            }
+                            onStartDragException={setActiveDrag}
+                            onEndDragException={() => {
+                              setActiveDrag(null);
+                              setDragPreview(null);
+                            }}
+                            onStartResize={(pid, exId, startMin, preview) =>
+                              setResizingEx({
+                                pointerId: pid,
+                                exceptionId: exId,
+                                dateKey: dk,
+                                startMinuteFixed: startMin,
+                                preview,
+                              })
+                            }
+                            onMoveResize={(pid, preview) =>
+                              setResizingEx((prev) =>
+                                prev && prev.pointerId === pid ? { ...prev, preview } : prev
+                              )
+                            }
+                            onEndResize={(pid) => {
+                              if (!resizingEx || resizingEx.pointerId !== pid) return;
+                              const done = resizingEx;
+                              setResizingEx(null);
+                              onUpdateException?.(
+                                done.exceptionId,
+                                done.preview.startsAtIso,
+                                done.preview.endsAtIso
+                              );
+                            }}
+                            onCancelResize={() => setResizingEx(null)}
+                            onRemoveException={onRemoveException}
+                          />
                         );
                       })}
 
@@ -752,15 +1409,41 @@ export function AgendaCalendarView({
                         </div>
                       )}
 
+                      {highlightedSlot && highlightedSlot.dateKey === dk && (
+                        <div
+                          className="agenda-slot-highlight"
+                          style={{
+                            top: `${highlightedSlot.topPct}%`,
+                            height: `${highlightedSlot.heightPct}%`,
+                          }}
+                        >
+                          {highlightedSlot.label}
+                        </div>
+                      )}
+
+                      {activeRangePreview && (
+                        <div
+                          className="agenda-range-selection"
+                          style={{
+                            top: `${activeRangePreview.topPct}%`,
+                            height: `${Math.max(4, activeRangePreview.heightPct)}%`,
+                          }}
+                        >
+                          {activeRangePreview.startLabel} – {activeRangePreview.endLabel} (
+                          {activeRangePreview.durationMinutes} min)
+                        </div>
+                      )}
+
                       {dragPreview && dragPreview.dateKey === dk && (
                         <div
-                          className="agenda-drag-preview"
+                          className={`agenda-drag-preview ${dragPreview.valid ? "agenda-drag-preview-valid" : "agenda-drag-preview-invalid"}`}
                           style={{
                             top: `${dragPreview.topPct}%`,
                             height: `${Math.max(4, dragPreview.heightPct)}%`,
                           }}
                         >
-                          Mover para {dragPreview.timeLabel}
+                          {dragPreview.valid ? "✓" : "✕"} {dragPreview.timeLabel}–
+                          {dragPreview.endTimeLabel} • {dragPreview.reasonLabel}
                         </div>
                       )}
 
@@ -769,9 +1452,9 @@ export function AgendaCalendarView({
                           key={pos.item.id}
                           pos={pos}
                           busy={busy}
-                          onDragStart={setDraggingAppt}
+                          onDragStartPayload={setActiveDrag}
                           onDragEnd={() => {
-                            setDraggingAppt(null);
+                            setActiveDrag(null);
                             setDragPreview(null);
                           }}
                           onInspectAppointment={onInspectAppointment}

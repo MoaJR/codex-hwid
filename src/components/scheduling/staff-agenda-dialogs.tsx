@@ -661,3 +661,100 @@ export function RequestQuickInspectDialog({
     </PanelDialog>
   );
 }
+
+export interface SelectedGridRange {
+  dateKey: string;
+  dateFormatted: string;
+  startLabel: string;
+  endLabel: string;
+  durationMinutes: number;
+  startsAtIso: string;
+  endsAtIso: string;
+}
+
+export function SlotRangeActionDialog({
+  range,
+  canManageAvailability,
+  busy,
+  onClose,
+  onBookAppointment,
+  onCreateBlock,
+  onCreateExtraOpening,
+}: {
+  range: SelectedGridRange | null;
+  canManageAvailability: boolean;
+  busy: boolean;
+  onClose: () => void;
+  onBookAppointment: (range: SelectedGridRange) => void;
+  onCreateBlock: (range: SelectedGridRange) => void;
+  onCreateExtraOpening: (range: SelectedGridRange) => void;
+}) {
+  return (
+    <PanelDialog
+      open={Boolean(range)}
+      onClose={onClose}
+      eyebrow="Intervalo selecionado na grade"
+      title={
+        range
+          ? `${range.dateFormatted} • ${range.startLabel} às ${range.endLabel}`
+          : "Intervalo na grade"
+      }
+      description={
+        range
+          ? `Duração selecionada: ${range.durationMinutes} minutos. Escolha a operação desejada para este intervalo:`
+          : undefined
+      }
+      footer={
+        <button type="button" className="button button-ghost button-sm" onClick={onClose}>
+          Fechar
+        </button>
+      }
+    >
+      {range && (
+        <div className="form-stack">
+          <button
+            type="button"
+            className="button"
+            disabled={busy}
+            onClick={() => {
+              const target = range;
+              onClose();
+              onBookAppointment(target);
+            }}
+          >
+            + Agendar consulta às {range.startLabel}
+          </button>
+
+          {canManageAvailability && (
+            <div className="form-grid form-grid-2">
+              <button
+                type="button"
+                className="button button-danger"
+                disabled={busy}
+                onClick={() => {
+                  const target = range;
+                  onClose();
+                  onCreateBlock(target);
+                }}
+              >
+                Bloquear período ({range.startLabel}–{range.endLabel})
+              </button>
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={busy}
+                onClick={() => {
+                  const target = range;
+                  onClose();
+                  onCreateExtraOpening(target);
+                }}
+              >
+                Abrir turno extra ({range.startLabel}–{range.endLabel})
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </PanelDialog>
+  );
+}

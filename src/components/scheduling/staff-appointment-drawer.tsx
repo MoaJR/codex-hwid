@@ -38,6 +38,7 @@ export function AppointmentInspectDrawer({
   onOpenNewAppointmentForPatient,
   onRequestOutcome,
   onRequestReschedule,
+  onRequestQuickShift,
   onRequestCancel,
   onSelectAppointment,
 }: {
@@ -50,6 +51,7 @@ export function AppointmentInspectDrawer({
   onOpenNewAppointmentForPatient: (patientId: string) => void;
   onRequestOutcome: (appt: StaffAppointmentDto, status: "COMPLETED" | "NO_SHOW") => void;
   onRequestReschedule: (appt: StaffAppointmentDto) => void;
+  onRequestQuickShift?: (appt: StaffAppointmentDto, deltaMinutes: number) => void;
   onRequestCancel: (appt: StaffAppointmentDto) => void;
   onSelectAppointment: (appt: StaffAppointmentDto) => void;
 }) {
@@ -172,6 +174,40 @@ export function AppointmentInspectDrawer({
                   <span>Cancelar</span>
                 </button>
               </div>
+
+              {onRequestQuickShift && (
+                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)", paddingTop: "var(--space-2)", borderTop: "1px solid var(--color-border)" }}>
+                  <span className="muted" style={{ fontSize: "var(--text-xs)", fontWeight: 600 }}>
+                    Deslocamento rápido (alternativa acessível ao arraste na grade):
+                  </span>
+                  <div className="action-cluster">
+                    <button
+                      type="button"
+                      className="button button-secondary button-sm"
+                      disabled={Boolean(busyKey)}
+                      onClick={() => onRequestQuickShift(appointment, -30)}
+                    >
+                      -30 min
+                    </button>
+                    <button
+                      type="button"
+                      className="button button-secondary button-sm"
+                      disabled={Boolean(busyKey)}
+                      onClick={() => onRequestQuickShift(appointment, 30)}
+                    >
+                      +30 min
+                    </button>
+                    <button
+                      type="button"
+                      className="button button-secondary button-sm"
+                      disabled={Boolean(busyKey)}
+                      onClick={() => onRequestQuickShift(appointment, 24 * 60)}
+                    >
+                      +1 dia
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </section>

@@ -2,14 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   computeDayBackgroundBands,
+  computeDayOccupancy,
+  computeDraggedRange,
   computeNowIndicator,
+  computeResizedExceptionRange,
   computeVisibleHourBounds,
+  findNextAvailableSlot,
   getMonthGridCells,
   getWeekDateKeys,
   layoutTimedEventsForDay,
   shiftAnchorDateKey,
   snapPointerToSlot,
   summarizeMonthDay,
+  validateDropSlot,
 } from "../src/modules/scheduling/calendar-layout.mjs";
 import { localDateTimeToUtc } from "../src/modules/scheduling/availability.mjs";
 
@@ -188,4 +193,125 @@ test("agenda route and scheduling store support bounded navigable date windows (
   assert.match(routeSrc, /AgendaWindowQuerySchema\.safeParse/);
   assert.match(calendarViewSrc, /Modo de visualização do calendário/);
   assert.doesNotMatch(calendarViewSrc, /#[0-9a-fA-F]{3,8}\b/);
+});
+
+test("validateDropSlot, computeDraggedRange, computeResizedExceptionRange, computeDayOccupancy and findNextAvailableSlot work deterministically", () => {
+  const tz = "America/Sao_Paulo";
+  const nowMs = localDateTimeToUtc("2026-12-17", 8 * 60, tz).getTime();
+  const rules = [{ active: true, dayOfWeek: 4, startMinute: 9 * 60, endMinute: 17 * 60 }];
+  const blockStart = localDateTimeToUtc("2026-12-17", 12 * 60, tz).toISOString();
+  const blockEnd = localDateTimeToUtc("2026-12-17", 13 * 60, tz).toISOString();
+  const exceptions = [{ kind: "BLOCK", startsAt: blockStart, endsAt: blockEnd }];
+
+  // Valid drop at 10:00
+  const okDrop = validateDropSlot({
+    startsAtIso: localDateTimeToUtc("2026-12-17", 10 * 60, tz).toISOString(),
+    nowMs,
+    timezone: tz,
+    durationMinutes: 50,
+    bufferAfterMinutes: 10,
+    rules,
+    exceptions,
+    appointments: [],
+  });
+  assert.equal(okDrop.valid, true);
+  assert.equal(okDrop.label, "Horário livre");
+
+  // Blocked drop at 12:00
+  const blockedDrop = validateDropSlot({
+    startsAtIso: blockStart,
+    nowMs,
+    timezone: tz,
+    durationMinutes: 50,
+    rules,
+    exceptions,
+    appointments: [],
+  });
+  assert.equal(blockedDrop.valid, false);
+  assert.equal(blockedDrop.reason, "BLOCKED_BY_EXCEPTION");
+  assert.equal(blockedDrop.label, "Período bloqueado");
+
+  // Outside availability at 19:00
+  const outsideDrop = validateDropSlot({
+    startsAtIso: localDateTimeToUtc("2026-12-17", 19 * 60, tz).toISOString(),
+    nowMs,
+    timezone: tz,
+    durationMinutes: 50,
+    rules,
+    exceptions,
+    appointments: [],
+  });
+  assert.equal(outsideDrop.valid, false);
+  assert.equal(outsideDrop.reason, "OUTSIDE_AVAILABILITY");
+
+  // Drag-to-create range (handles upward or downward drag and snaps to 15m)
+  const dragged = computeDraggedRange({
+    dateKey: "2026-12-17",
+    startRatio: 0.5, // 13:00 on 08:00..18:00 grid
+    currentRatio: 0.35, // 11:30 upward drag -> normalizes 11:30..13:00
+    gridStartMinute: 8 * 60,
+    gridEndMinute: 18 * 60,
+    stepMinutes: 15,
+    timezone: tz,
+  });
+  assert.equal(dragged.startLabel, "11:30");
+  assert.equal(dragged.endLabel, "13:00");
+  assert.equal(dragged.durationMinutes, 90);
+
+  // Resize exception from 12:00 to 14:30
+  const resized = computeResizedExceptionRange({
+    dateKey: "2026-12-17",
+    startMinuteFixed: 12 * 60,
+    currentRatio: 0.65, // 14:30 on 08:00..18:00
+    gridStartMinute: 8 * 60,
+    gridEndMinute: 18 * 60,
+    stepMinutes: 30,
+    timezone: tz,
+  });
+  assert.equal(resized.startLabel, "12:00");
+  assert.equal(resized.endLabel, "14:30");
+  assert.equal(resized.durationMinutes, 150);
+
+  // Day occupancy: 8h rule (480m) - 1h block (60m) = 420m open; 105m booked = 25%
+  const occ = computeDayOccupancy({
+    dateKey: "2026-12-17",
+    timezone: tz,
+    rules,
+    exceptions,
+    appointments: [
+      {
+        startsAt: localDateTimeToUtc("2026-12-17", 10 * 60, tz).toISOString(),
+        durationMinutes: 105,
+        status: "CONFIRMED",
+      },
+    ],
+  });
+  assert.equal(occ.openMinutes, 420);
+  assert.equal(occ.bookedMinutes, 105);
+  assert.equal(occ.occupancyPct, 25);
+
+  const nextSlot = findNextAvailableSlot({
+    A: [{ startsAt: "2026-12-18T14:00:00.000Z", endsAt: "2026-12-18T14:50:00.000Z", dateKey: "2026-12-18", timeLabel: "11:00" }],
+    B: [{ startsAt: "2026-12-18T12:00:00.000Z", endsAt: "2026-12-18T12:50:00.000Z", dateKey: "2026-12-18", timeLabel: "09:00" }],
+  });
+  assert.equal(nextSlot?.serviceCode, "B");
+});
+
+test("PATCH /api/medico/availability/[id] enforces canonical origin, strict schema, DOCTOR role, lock and audit", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const availIdRoute = fs.readFileSync(
+    path.join(process.cwd(), "src/app/api/medico/availability/[id]/route.ts"),
+    "utf8"
+  );
+  const storeSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/modules/scheduling/scheduling-store.ts"),
+    "utf8"
+  );
+
+  assert.match(availIdRoute, /export async function PATCH/);
+  assert.match(availIdRoute, /validateCanonicalOrigin/);
+  assert.match(availIdRoute, /UpdateAvailabilityExceptionSchema\.safeParse/);
+  assert.match(storeSrc, /export async function updateAvailabilityException/);
+  assert.match(storeSrc, /AVAILABILITY_EXCEPTION_UPDATED/);
 });
