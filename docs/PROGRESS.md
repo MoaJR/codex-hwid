@@ -1,5 +1,23 @@
 # Progresso — atualizado em 17/12/2026
 
+## Validação Online Completa Pós-Merge do PR #8 e Fase 6 Mantida Atrás dos Gates G1–G4 (66/66 Unit + 40/40 Playwright + 27/27 Scheduling E2E; build limpo) — 17/12/2026
+- **Validação em ambiente online** (`node_modules` completos, Chromium do Playwright, PostgreSQL local em `127.0.0.1:5433`, Next em `:3000`):
+  - `npm test`: **66/66** aprovados (`fail 0`), incluindo `tests/privacy-and-retention.test.mjs` e `tests/security-contracts.test.mjs`, que falhavam na sessão anterior apenas por ausência de `@prisma/client`.
+  - `npm run typecheck`: **exit 0**.
+  - `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next`: **exit 0** (`prisma generate` v6.19.3 + `next build` 15.5.31, sem warnings nem erros).
+  - `E2E_CONFIRM=E2E E2E_REUSE_SERVER=1 npm run e2e:frontend`: **40/40** aprovados em `desktop-chromium` e `mobile-chromium` (4.6 min, `E2E_EXIT=0`), incluindo os 6 casos adicionados em `tests/e2e/scheduling-and-portal.spec.ts` no PR #8.
+  - `npm run e2e:scheduling -- --confirm E2E`: **27/27** checks `true`, `failedChecks: []`.
+  - `npm run db:inspect:schema` (`20/20` tabelas, `status: "ready"`), `npm run scheduling:check` (`ready`, 5/5 invariantes), `npm run privacy:check` (`ready`, `auditFreeOfEmailMarkers: true`), `npm run services:check` (booleanos `true`) e `npm run auth:check -- --report-only` (`status: "ready"`).
+- **Ajustes operacionais (sem alteração de código-fonte)**:
+  - `next dev` reiniciado via `npm run dev` (instância de 16:36, anterior ao merge, descartada para evitar cache obsoleto de módulos antes do Playwright);
+  - `tsconfig.json` alterado automaticamente pelo `next build` (include de `.next-build/types/**/*.ts`) revertido com `git checkout` — `.next-build` segue apenas em `exclude`;
+  - `nohup.out` gerado por execução em background removido; árvore final limpa.
+- **Fase 6 mantida atrás dos Gates G1–G4 (decisão do responsável em 17/12/2026)**:
+  - Questionado se a documentação já autorizava iniciar receitas/prontuário, confirmou-se que `docs/ROADMAP_CLINICAL.md` §2/§5, `.clinerules/05-security-privacy-lgpd.md` e `docs/PRIVACY.md` §7 condicionam a Fase 6 aos Gates G1–G4; por instrução do responsável, seguiu-se a recomendação da documentação.
+  - Registrado em `docs/DECISIONS.md` (entrada "Fase 6 (prontuário, receitas e documentos clínicos) mantida atrás dos Gates G1–G4") e em novo quadro `docs/ROADMAP_CLINICAL.md` §2.1 com status e item de decisão de cada gate.
+  - `prisma/schema.prisma` permanece com **20 models** (zero tabelas de saúde), `src/modules/access/policy.mjs` sem permissões `clinical.*`/`prescription.*` e `PANEL_MODULES` com os 6 módulos operacionais; `/privacidade` mantém a declaração de ausência de prontuário neste marco.
+  - Nota técnica do Gate G4 registrada: Better Auth `1.7.30` oferece `two-factor` (TOTP) e não oferece plugin de passkey (`better-auth/plugins/passkey` não resolve).
+
 ## Consolidação dos PRs #6/#7 e Auditoria Técnica Desktop/Mobile (CSS Tokens, Focus-Trap Encadeado, Touch Scroll, Race Remoto e Cobertura E2E — 56/56 Unit Pure Node; ambiente offline sem `node_modules`) — 17/12/2026
 - **Merge dos PRs abertos na `main`**:
   - PR `#6` mesclado na `main` (`--merge --delete-branch`); conflitos de merge entre PR `#6` e PR `#7` (`fix/scheduling-a11y-touch-focus`) resolvidos com verificação `55/55` nos testes unitários *pure Node* e status `SUCCESS` no check `Vercel`, seguido do merge do PR `#7` na `main` (nenhum PR aberto restante antes das novas entregas).

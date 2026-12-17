@@ -205,3 +205,17 @@ Esta decisão atualiza a apresentação e a organização de navegação; não a
 
 **Escolha.** Por decisão explícita do responsável em 17/12/2026, foi removida a proibição de conectar agentes/ferramentas. Permanecem vigentes a proteção contra exposição/versionamento de segredos em logs, chat ou commits, a proibição de usar dados reais de pacientes em testes/fixtures e a proteção contra comandos destrutivos (`drop`, `truncate`, `migrate reset` ou suítes E2E de mutação) contra Produção.
 
+---
+
+## 2026-12-17 — Fase 6 (prontuário, receitas e documentos clínicos) mantida atrás dos Gates G1–G4
+
+**Contexto.** O `docs/ROADMAP_CLINICAL.md` documenta as Fases 6A–6F (prontuário eletrônico psiquiátrico, receituário digital com assinatura ICP-Brasil, cofre privado de documentos, telemedicina, lembretes e escalas), mas condiciona a primeira migration de dados de saúde ao fechamento dos Gates G1–G4. Em 17/12/2026 o responsável questionou se a documentação já autorizava iniciar esse desenvolvimento; após releitura de `docs/ROADMAP_CLINICAL.md` §2 e §5, `.clinerules/05-security-privacy-lgpd.md`, `docs/PRIVACY.md` §7 e `docs/CLINE_NEXT.md`, determinou **seguir a recomendação da documentação**.
+
+**Escolha.**
+1. Nenhuma tabela, enum, permissão (`clinical.*` / `prescription.*`), rota, API ou tela clínica é criada enquanto G1–G3 estiverem abertos; `PANEL_MODULES` continua com `implemented: true` apenas para os seis módulos operacionais existentes e `/privacidade` mantém a declaração de ausência de prontuário neste marco.
+2. Segue-se o sequenciamento recomendado em `docs/ROADMAP_CLINICAL.md` §5: **Etapa Preliminar** (decisões do titular) → **Onda 1** (6C base + 6A + 6B).
+3. **D7** (retenção de 5 anos de `AppointmentRequest` decididas) permanece **sem aprovação** e **D1** (canal oficial do titular) permanece pendente de informação real do titular, sem valor inventado.
+4. A estratégia do Gate **G4** fica registrada tecnicamente: o Better Auth instalado é `1.7.30` e expõe o plugin `two-factor` (TOTP), mas **não** expõe plugin de *passkey* (`better-auth/plugins/passkey` não resolve); reautenticação recente ou step-up TOTP são as alternativas sem dependência nova, e passkey exigiria pacote adicional.
+
+**Consequências.** O produto permanece sem dados de saúde e sem exposição regulatória até que o responsável aprove formalmente D7, informe D1/CRM/RQE, aprove o aditivo LGPD do Art. 11 e defina a modalidade de assinatura ICP-Brasil e o storage privado. O status e o item exato de decisão de cada gate estão em `docs/ROADMAP_CLINICAL.md` §2.1.
+

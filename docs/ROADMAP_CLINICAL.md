@@ -31,6 +31,17 @@ Antes de aplicar a primeira migration da Fase 6A em Produção e operar com dado
 - **Gate G4 — Reforço de Autenticação para Escopo Clínico:**
   - Reavaliar a decisão de 25/10/2026 (remoção de 2FA) especificamente para operações clínicas sensíveis: adotar **Passkey / WebAuthn** ou segundo fator / reautenticação recente (`freshSession`) antes de abrir prontuário completo, exportar histórico ou assinar prescrição.
 
+### 2.1 Status dos Gates em 17/12/2026 (todos abertos — nenhum código clínico iniciado)
+
+| Gate | Status | O que falta, exatamente | Quem decide |
+|---|---|---|---|
+| **G1** | **Aberto** | **D7** (retenção de 5 anos para `AppointmentRequest` decididas) sem aprovação escrita; **D1** sem canal oficial do titular; CRM/RQE e canais institucionais não preenchidos em `/painel/administracao/configuracoes` | Responsável (titular) |
+| **G2** | **Aberto** | Aditivo LGPD de dados sensíveis (Art. 11, II, "f") em `docs/PRIVACY.md` e `/privacidade`, com operadores (D4) e portabilidade/cópia integral | Texto redigido pelo agente; aprovação do responsável |
+| **G3** | **Aberto** | Modalidade de assinatura ICP-Brasil (Memed embarcada **ou** PDF/A próprio + certificado em nuvem Vidaas/BirdID) e provedor de storage privado (6C) | Responsável (envolve contrato/credenciais externas) |
+| **G4** | **Aberto** | Estratégia de reforço de autenticação clínica. **Nota técnica:** Better Auth instalado `1.7.30` traz `two-factor` (TOTP) e **não** traz plugin de *passkey* (`better-auth/plugins/passkey` não resolve); reautenticação recente (*fresh session*) ou step-up TOTP são viáveis sem nova dependência; passkey exigiria pacote adicional | Responsável escolhe entre *fresh session*, TOTP ou passkey |
+
+> **Regra de avanço (registrada em `docs/DECISIONS.md`, 17/12/2026):** nenhuma migration, permissão `clinical.*`/`prescription.*`, rota, API ou tela de saúde é criada enquanto G1–G3 estiverem abertos. Estado atual do código verificado no mesmo dia: 20 models operacionais (zero tabelas de saúde), 12 permissões sem escopo clínico, `PANEL_MODULES` com 6 módulos `implemented: true` e `/privacidade` declarando ausência de prontuário neste marco.
+
 ---
 
 ## 3. Análise Completa dos Novos Serviços e Arquitetura Proposta

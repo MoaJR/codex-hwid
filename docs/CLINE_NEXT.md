@@ -24,46 +24,42 @@ Não apague o histórico útil deste arquivo: substitua apenas o registro da ses
 
 ---
 
-## Registro da sessão atual — 17/12/2026 (Merge PRs #6/#7 + Auditoria Completa Desktop/Mobile: CSS Tokens, Swipe Guard, Focus Encadeado, Race Remoto e E2E)
+## Registro da sessão atual — 17/12/2026 (Validação Online Completa Pós-Merge do PR #8 + Fase 6 Mantida Atrás dos Gates G1–G4)
 
-1. **Consolidação inicial na `main`**:
-   - PR `#6` mesclado na `main` (`--merge --delete-branch`); conflitos entre PR `#6` e PR `#7` (`fix/scheduling-a11y-touch-focus`) resolvidos, validados em `55/55` unitários *pure Node* e check `Vercel` `SUCCESS`, e PR `#7` mesclado na `main` (fila de PRs abertos zerada antes da auditoria local).
+1. **Ambiente de validação (VM online)**: `node_modules` instalados (`@prisma/client` v6.19.3), Chromium do Playwright presente, PostgreSQL local em `127.0.0.1:5433`, servidor Next em `:3000` e acesso SSH ao remoto funcionando. `npm ci` **não foi executado** de propósito (apagaria `node_modules` sob um `next dev` ativo); a integridade foi aferida pelos próprios checks (build, `npm test`, Playwright).
 
-2. **Tokens CSS, camada visual e layout mobile (`src/app/globals.css`, `tests/design-tokens.test.mjs`)**:
-   - Corrigido o token inexistente `var(--brand-sky)` para `var(--brand-light)` em `.agenda-band-resize-handle:focus-visible`.
-   - Novo teste em `tests/design-tokens.test.mjs` garante que todos os `var(--*)` de `src/app/globals.css` sejam definidos em `src/styles/tokens.css`, `src/app/globals.css` ou `--font-dm-sans`/`--font-gantari`.
-   - Centralizado texto de `.app-bottom-nav-action`; adicionado truncamento em `.agenda-band-block-label` e `.agenda-band-extra-label`; ajustado `z-index` entre `.agenda-band-block-remove` (`2`) e `.agenda-band-resize-handle` (`1`).
+2. **Item 1 da tarefa anterior concluído — suíte completa com resultado real**:
+   - `npm test`: **66/66** aprovados (`fail 0`), incluindo `privacy-and-retention` e `security-contracts` (antes bloqueados por ausência de `@prisma/client`).
+   - `npm run typecheck`: **exit 0**.
+   - `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next`: **exit 0**, sem warnings/erros (`prisma generate` + `next build` 15.5.31).
+   - `E2E_CONFIRM=E2E E2E_REUSE_SERVER=1 npm run e2e:frontend`: **40/40** aprovados em `desktop-chromium` e `mobile-chromium` (4.6 min, `E2E_EXIT=0`), cobrindo os 6 casos novos de `tests/e2e/scheduling-and-portal.spec.ts`.
+   - `npm run e2e:scheduling -- --confirm E2E`: **27/27** checks `true`, `failedChecks: []`.
+   - `npm run db:inspect:schema` (`20/20` tabelas, `ready`), `npm run scheduling:check` (`ready`, 5/5 invariantes), `npm run privacy:check` (`ready`, `auditFreeOfEmailMarkers: true`), `npm run services:check` e `npm run auth:check -- --report-only` (`status: "ready"`).
+   - **Nenhum defeito de produto encontrado**; nenhuma linha de código-fonte foi alterada nesta sessão.
 
-3. **Gestos mobile e estabilidade de foco encadeado (`src/components/dashboard/panel-tabs.tsx`, `panel-dialog.tsx`)**:
-   - `PanelTabs.handleTouchEnd` ignora swipe iniciado em `.agenda-timegrid-scroll`, `.agenda-calendar-card`, `.data-table-scroll`, `.slot-day-strip` e `[data-no-tab-swipe='true']`.
-   - `PanelDialog` só executa `restoreEl.focus()` dentro de `requestAnimationFrame` quando `!document.querySelector('[role="dialog"]') && restoreEl.isConnected`, evitando perda de foco ao fechar drawer abrindo um diálogo em sequência.
+3. **Ajustes operacionais (fora do repositório)**:
+   - `next dev` que estava de pé desde 16:36 (antes do merge) foi reiniciado via `npm run dev` para descartar cache obsoleto de módulos antes do Playwright.
+   - `next build` com `NEXT_DIST_DIR=.next-build` alterou `tsconfig.json` (include de `.next-build/types/**/*.ts`), revertido com `git checkout -- tsconfig.json`; `.next-build` permanece apenas em `exclude`.
+   - `nohup.out` criado por execução em background foi removido; árvore final limpa.
 
-4. **Calendário, diálogos, race remoto e acessibilidade (`src/components/scheduling/agenda-calendar-view.tsx`, `staff-agenda-dialogs.tsx`, `staff-agenda-workspace.tsx`)**:
-   - `CalendarBackgroundBand` ignora `onPointerMove` sem arraste (`resizingActiveRef`); `.agenda-day-lane` `onPointerUp` aplica checagem `movedTouch` antes de abrir agendamento em toque; busca do dock recebeu `minWidth: "min(220px, 100%)"`; `.agenda-month-mobile-detail` exibe resumo de consultas e solicitações do dia selecionado.
-   - `NewAppointmentDialog` usa `prevSyncKeyRef` para não descartar alterações do usuário quando `patients`/`services` atualizam em segundo plano; `ConfirmStaffActionDialog` mantém `<PanelDialog open={Boolean(pending)}>` montado com fallbacks seguros.
-   - `StaffAgendaWorkspace` adiciona `remoteFetchSeqRef` e `remoteWorkspaceRef` (evitando sobrescrita por respostas fora de ordem e estabilizando `handleVisibleRangeChange`), limpa estados residuais em `initialQuery?.acao === "nova-consulta"`, limpa `inspectPatientId` ao abrir `Detalhes` e acrescenta `aria-label` descritivo em `Detalhes` e `Ficha` no desktop e mobile.
-
-5. **Testes e validação no ambiente atual (VM offline sem `node_modules`)**:
-   - Adicionadas asserções estáticas em `tests/agenda-contracts.test.mjs` e `tests/panel-access.test.mjs` e novo teste E2E completo em `tests/e2e/scheduling-and-portal.spec.ts`.
-   - **Unitários *pure Node* (11 arquivos)**: **56/56 passaram** (`fail 0`).
-   - **`npm test`**: **56 passaram / 2 falharam** (`tests/privacy-and-retention.test.mjs` e `tests/security-contracts.test.mjs` bloqueados por `@prisma/client` ausente na VM offline).
-   - **`npm run services:check` e `npm run auth:check -- --report-only`**: **exit 0**.
-   - **`node --check src/modules/scheduling/calendar-layout.mjs`**: **exit 0**; `prettier --check` sem erros de sintaxe nos 10 arquivos alterados.
-   - **`typecheck`, `build:next` e Playwright (`npm run e2e:frontend`)**: não executáveis na VM offline; build completo validado via check `Vercel` no PR antes do merge.
-
-6. **Contexto consolidado (mantido para continuidade)**:
-   - Produção (`https://drdouglasvaz.vercel.app`) configurada com `/primeiro-acesso` encerrado e conta titular única ativada; resta ao Dr. Douglas Vaz preencher `/painel/administracao/configuracoes` (CRM/RQE, canais e e-mail LGPD **D1**).
-   - Escopo clínico Fase 6 (`docs/ROADMAP_CLINICAL.md`, Fases 6A–6F com *Gates* G1–G4) permanece bloqueado até fechamento formal dos Gates.
+4. **Decisão de produto registrada (Fase 6 permanece bloqueada)**:
+   - O responsável questionou se a documentação autorizava iniciar receitas/prontuário; confirmado que `docs/ROADMAP_CLINICAL.md` §2/§5, `.clinerules/05-security-privacy-lgpd.md` e `docs/PRIVACY.md` §7 condicionam a Fase 6 aos Gates **G1–G4**, e o responsável determinou **seguir a recomendação da documentação**.
+   - Registrado em `docs/DECISIONS.md` (entrada "Fase 6 (prontuário, receitas e documentos clínicos) mantida atrás dos Gates G1–G4") e em `docs/ROADMAP_CLINICAL.md` §2.1, com status e item exato de decisão de cada gate.
+   - **Nenhuma** migration, permissão `clinical.*`/`prescription.*`, rota, API ou tela de saúde foi criada. `prisma/schema.prisma` continua com 20 models operacionais; `PANEL_MODULES` mantém os 6 módulos existentes; `/privacidade` segue declarando ausência de prontuário neste marco.
+   - Nota técnica do Gate G4: Better Auth instalado `1.7.30` expõe `two-factor` (TOTP) e **não** expõe plugin de passkey (`better-auth/plugins/passkey` não resolve); reautenticação recente ou step-up TOTP são viáveis sem dependência nova.
 
 ---
 
-## Próxima tarefa — Validação Online Pós-Merge + Fechamento dos Gates G1–G4 (`docs/ROADMAP_CLINICAL.md`)
+## Próxima tarefa — Fechamento dos Gates G1–G4 com o titular (Etapa Preliminar; sem código clínico)
 
-1. **Executar suíte completa em ambiente online com dependências e Postgres (`E2E_CONFIRM=E2E`)**:
-   - Rodar `npm ci`, `npm test`, `npm run typecheck`, `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next` e `npm run e2e:frontend` (validando desktop e mobile no Playwright para `tests/e2e/scheduling-and-portal.spec.ts`, incluindo foco drawer -> modal, swipe guards, `NewAppointmentDialog` sync, slider `ArrowDown`, `-30 min`/`+30 min` e `Detalhes`/`Ficha`).
-2. **Fechamento dos Gates G1–G4 antes de abrir tabelas de saúde (`docs/ROADMAP_CLINICAL.md` §2)**:
-   - Preencher em Produção (`/painel/administracao/configuracoes`) os dados institucionais confirmados pelo Dr. Douglas Vaz e o e-mail oficial LGPD (**D1**);
-   - Obter aprovação formal para a política **D7** (retenção de 5 anos para `AppointmentRequest` decididas em `docs/PRIVACY.md` e `docs/DECISIONS.md`);
-   - Definir junto ao responsável a modalidade de assinatura ICP-Brasil para a Fase 6B (integração embarcada Memed vs. PDF/A próprio + certificado ICP-Brasil em nuvem Vidaas/BirdID), o provedor de storage privado (Fase 6C) e o reforço de autenticação clínica (Passkey/WebAuthn ou reautenticação curta — Gate G4).
-3. **Implementação da Onda 1 do Roadmap Clínico (somente após autorização explícita dos Gates G1–G4)**:
-   - Construir a fundação de criptografia de envelope (`AES-256-GCM`) + storage privado autenticado (6C base) e iniciar o **Prontuário Eletrônico Psiquiátrico — Fase 6A** (`/painel/prontuarios` exclusivo para `ROLES.DOCTOR`, integrado ao `AppointmentInspectDrawer` da Agenda Gráfica, mantendo `implemented: true` apenas após cobertura completa de testes unitários, RBAC negativo e Playwright).
+Obter do Dr. Douglas Vaz, por escrito, as decisões que destravam a Fase 6 e registrá-las em `docs/DECISIONS.md` e `docs/PRIVACY.md` §8:
+
+1. **D7 (Gate G1)** — aprovar a retenção de 5 anos para `AppointmentRequest` recusadas, retiradas e expiradas (proposta em `docs/PRIVACY.md` §5-D7, hoje "sem aprovação").
+2. **D1 (Gate G1)** — informar o **canal oficial do titular/encarregado LGPD**, CRM/RQE e canais institucionais, e preencher `/painel/administracao/configuracoes` em Produção (nunca inventar valores).
+3. **G2** — aprovar o aditivo LGPD de dados sensíveis de saúde (Art. 11, II, "f") a ser redigido em `docs/PRIVACY.md` e `/privacidade`, incluindo operadores (D4) e portabilidade de cópia integral do prontuário.
+4. **G3** — escolher a modalidade de assinatura ICP-Brasil (Memed embarcada **vs.** PDF/A próprio + certificado em nuvem Vidaas/BirdID) e o provedor de storage privado da Fase 6C.
+5. **G4** — escolher o reforço de autenticação clínica: reautenticação recente (*fresh session*), step-up TOTP (`two-factor` já disponível) ou passkey (exige pacote adicional).
+
+**Somente após G1–G3 fechados e autorização explícita**, iniciar a **Onda 1** (`docs/ROADMAP_CLINICAL.md` §5): fundação de criptografia de envelope `AES-256-GCM` + storage privado (6C base) e **Prontuário Eletrônico Psiquiátrico — Fase 6A** (`/painel/prontuarios` exclusivo para `ROLES.DOCTOR`, `clinical.*` negado a `SECRETARY` e a `ADMIN` isolado, `contentSha256`, imutabilidade com adendos, `AuditEvent` sem PII, testes negativos e Playwright; `implemented: true` apenas após cobertura completa).
+
+**Estado de referência para retomar:** `main` limpo, `npm test` 66/66, `typecheck` 0, `build:next` exit 0, `e2e:frontend` 40/40, `e2e:scheduling` 27/27.
