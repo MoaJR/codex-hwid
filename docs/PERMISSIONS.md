@@ -51,5 +51,12 @@ Esta matriz conceitual não cria novas permissões: nomes exatos de capabilities
 - Operações sensíveis (abrir, salvar, finalizar, adendar) exigem confirmação recente da senha do médico (Gate G4-A, janela de 15 minutos) além do grant persistido.
 - Cobertura: `tests/clinical-api-routes.test.mjs`, `tests/role-matrix.test.mjs`, `tests/panel-access.test.mjs` e `tests/e2e/clinical-record.spec.ts` (positivos e negativos em desktop e mobile).
 
+## Cofre privado do paciente implementado (Fase 6C, 17/12/2026 — branch `feat/fase6-onda1`)
+
+- Módulo `documents` (`Meus documentos`, `/painel/documentos`) no `PANEL_MODULES` tem `experience: "patient"`, `roles: [PATIENT]`, `mobilePriority: 3` e `implemented: true`: aparece apenas no portal do paciente; titular, `ADMIN` isolado e secretaria nunca recebem o item.
+- A página `/painel/documentos` usa `requirePatientDocumentPage()` (`src/server/auth/guards.ts`), que nega por padrão via `patient.document` com `patientUserId: actor.userId` derivado da sessão e redireciona para `/painel`. Nenhum `patientId` é aceito de query, rota ou corpo.
+- Upload e download só ocorrem por `POST /api/paciente/documents` e `GET /api/paciente/documents/[id]/download`, que revalidam sessão e `patient.document` e derivam o titular de `Patient.userId = actor.userId`; documento de terceiro responde `404`, equipe responde `403`.
+- Cobertura: `tests/role-matrix.test.mjs`, `tests/panel-access.test.mjs`, `tests/patient-documents-ui.test.mjs`, `tests/clinical-foundation.test.mjs` e `tests/e2e/patient-documents.spec.ts` (positivos do paciente e negativas de titular/secretaria em navegação, página e API).
+
 ## Verificação
 Atualizar os testes para confirmar que a conta titular vê uma única navegação profissional sem itens duplicados, acessa as funções explicitamente concedidas e que o portal do paciente permanece isolado. Manter testes negativos para acesso cruzado entre pacientes e para funções não concedidas à equipe. Para a matriz RBAC planejada das próximas fases clínicas (Fases 6A–6F, onde `ROLES.DOCTOR` permanece obrigatório para prontuários, receitas e teleconsulta, sem herança de `ADMIN` nem acesso clínico para `SECRETARY`), consulte `docs/ROADMAP_CLINICAL.md`.

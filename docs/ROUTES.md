@@ -1,6 +1,6 @@
 # Rotas implementadas
 
-> **Estado da reconstrução do zero em 17/12/2026 (Marcos 1 a 5 + desfechos operacionais + configurações institucionais concluídos):** todas as 49 rotas públicas, editoriais, administrativas, de configurações institucionais, de conta, ativação inicial única e operacionais de agenda listadas abaixo (47 entradas de rota no App Router, com 4 páginas estáticas em `/tratamentos/[slug]`) — bem como todos os redirecionamentos permanentes `308` (`/conta`, `/admin`, `/paciente`, `/medico/agenda`, `/medico/conteudos*`) — estão implementadas, protegidas no servidor e validadas por testes unitários, aceites HTTP e Playwright em desktop e mobile.
+> **Estado em 17/12/2026 (Marcos 1 a 5 + desfechos operacionais + configurações institucionais + Fases 6A/6C em branch):** todas as rotas públicas, editoriais, administrativas, de configurações institucionais, de conta, ativação inicial única, operacionais de agenda e clínicas 6A/6C listadas abaixo (57 entradas de rota no App Router: 24 páginas e 33 route handlers, com 4 páginas estáticas em `/tratamentos/[slug]`) — bem como todos os redirecionamentos permanentes `308` (`/conta`, `/admin`, `/paciente`, `/medico/agenda`, `/medico/conteudos*`) — estão implementadas, protegidas no servidor e validadas por testes unitários, aceites HTTP e Playwright em desktop e mobile. As rotas clínicas (`/painel/prontuarios*`, `/painel/documentos`, `/api/clinical/*` e `/api/paciente/documents*`) vivem apenas na branch `feat/fase6-onda1`, sem merge nem deploy.
 
 | Rota | Estado |
 | --- | --- |
@@ -25,6 +25,7 @@
 | /painel/acompanhamento | Próximos atendimentos, histórico recente com estados exatos (`Concluído`, `Ausência registrada`, `Cancelado`, `Aguardando registro`), solicitação de horário do catálogo e cancelamento do próprio atendimento |
 | /painel/administracao | Painel administrativo editorial e de acesso operacional da equipe de secretaria; exige `settings.manage`, sem dados clínicos, agenda ou pacientes |
 | /painel/administracao/configuracoes | Configurações institucionais do site (toggle `Psiquiatra` ↔ `Pós Graduado em Psiquiatria`, CRM/RQE, minibiografia, canais de contato e canal oficial LGPD D1); exige `settings.manage`, sem dados clínicos |
+| /painel/documentos | Cofre privado do paciente (Fase 6C): lista e envia os próprios documentos (PDF/JPEG/PNG até 10 MiB) e baixa por endpoint autenticado; `requirePatientDocumentPage()` (`patient.document`, somente `PATIENT`, titularidade da sessão); equipe e titular redirecionam para `/painel`; `loading.tsx` com skeleton — Fase 6C |
 | /painel/conta | Perfil, troca de senha e encerramento de outros acessos; sem acesso clínico |
 | /api/auth/[...all] | Better Auth GET/POST; habilitado por `AUTH_ENABLED` após provisionamento e responde 503 quando não configurado |
 | /api/account/sessions/revoke-others | POST próprio, protegido e auditado; preserva a sessão atual |
@@ -68,7 +69,7 @@
 
 Rotas anteriores (`/admin`, `/conta`, `/paciente`, `/medico/agenda`, `/medico/conteudos[/novo|/:id]`) respondem redirecionamento permanente (308) para o equivalente em `/painel/*`, definido em `next.config.mjs`; o redirecionamento não concede acesso, pois cada página nova mantém o guard server-side. As APIs `/api/medico/*`, `/api/paciente/*` e `/api/admin/*` não mudaram.
 
-O protótipo `/demonstracao.html` foi removido e deve retornar 404. A **Fase 6A (Prontuário Eletrônico Psiquiátrico)** está implementada em código na branch `feat/fase6-onda1` (`/painel/prontuarios`, `/painel/prontuarios/[id]` e `/api/clinical/encounters*`), com atalho contextual “Abrir prontuário” no `AppointmentInspectDrawer` apenas para `DOCTOR`. Prescrições, mensagens clínicas, teleconsulta e demais módulos clínicos continuam ausentes e possuem arquitetura, *Gates* LGPD/CFM e sequenciamento documentados em `docs/ROADMAP_CLINICAL.md` (Fases 6B–6F). A área do paciente projeta somente rótulo do serviço, modalidade, estado e horário das próprias consultas. Slugs de tratamento desconhecidos retornam 404.
+O protótipo `/demonstracao.html` foi removido e deve retornar 404. A **Fase 6A (Prontuário Eletrônico Psiquiátrico)** está implementada em código na branch `feat/fase6-onda1` (`/painel/prontuarios`, `/painel/prontuarios/[id]` e `/api/clinical/encounters*`), com atalho contextual “Abrir prontuário” no `AppointmentInspectDrawer` apenas para `DOCTOR`. A **Fase 6C (cofre privado do paciente)** também está implementada na mesma branch: API `/api/paciente/documents*` e UI `/painel/documentos` para o paciente titular, com armazenamento privado e download autenticado. Prescrições, mensagens clínicas, teleconsulta e demais módulos clínicos continuam ausentes e possuem arquitetura, *Gates* LGPD/CFM e sequenciamento documentados em `docs/ROADMAP_CLINICAL.md` (Fases 6B–6F). A área do paciente projeta somente rótulo do serviço, modalidade, estado e horário das próprias consultas. Slugs de tratamento desconhecidos retornam 404.
 
 ---
 
