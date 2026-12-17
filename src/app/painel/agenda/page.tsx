@@ -9,9 +9,22 @@ export const metadata: Metadata = {
   title: "Agenda clínica",
 };
 
-export default async function PainelAgendaPage() {
+export default async function PainelAgendaPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    tab?: string;
+    acao?: string;
+    status?: string;
+    patientId?: string;
+    inspect?: string;
+  }>;
+}) {
   const actor = await requireSchedulingPage();
-  const res = await getStaffSchedulingWorkspace(actor);
+  const [res, params] = await Promise.all([
+    getStaffSchedulingWorkspace(actor),
+    searchParams,
+  ]);
 
   if (!res.ok) {
     if (res.code === "FORBIDDEN") {
@@ -34,17 +47,10 @@ export default async function PainelAgendaPage() {
   const canManageAvailability = actor.roles.includes("DOCTOR");
 
   return (
-    <>
-      <DashboardPageHeader
-        eyebrow="Atendimento"
-        title="Agenda clínica e solicitações"
-        description={`Gestão operacional da agenda de ${res.workspace.doctorDisplayName}: fila de solicitações do portal, agendamento interno, reagendamentos, desfechos de consultas e regras de disponibilidade.`}
-      />
-
-      <StaffAgendaWorkspace
-        initialWorkspace={res.workspace}
-        canManageAvailability={canManageAvailability}
-      />
-    </>
+    <StaffAgendaWorkspace
+      initialWorkspace={res.workspace}
+      canManageAvailability={canManageAvailability}
+      initialQuery={params}
+    />
   );
 }

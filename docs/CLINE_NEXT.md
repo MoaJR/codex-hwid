@@ -24,27 +24,30 @@ Não apague o histórico útil deste arquivo: substitua apenas o registro da ses
 
 ---
 
-## Registro da sessão atual — 17/12/2026 (Redesign Editorial Acolhedor, Iconografia Monoline/Duotone, Vetores Serenos e Suíte Playwright 34/34)
+## Registro da sessão atual — 17/12/2026 (Sistema de Gestão Autenticado Interconectado: Tabelas Headless `@tanstack/react-table`, Modais/SlideDrawers, Gestos `framer-motion`, `SlotPicker` Visual e Suíte 45/45 Unit + 34/34 Playwright)
 
-1. **Redesign visual completo do site institucional com personalidade acolhedora, elegante e fiel à identidade oficial**:
-   - **Inspiração pesquisada**: analisados padrões visuais e de jornada do paciente de referências em psiquiatria e saúde mental (McLean Hospital, Talkiatry, Alma, Sheppard Pratt e Holiste Psiquiatria), traduzidos para a paleta oficial (`#0367A6`, `#023859`, `#0378A6`, `#049DBF`, `#F2F2F2`) sem inventar credenciais, depoimentos ou dados clínicos.
-   - **Iconografia e vetores autorais (`src/components/site/site-icons.tsx`, `src/components/site/site-illustrations.tsx`, `src/components/dashboard/icons.tsx`)**:
-     - `SiteIcon` entrega 22 ícones monoline com preenchimento duotone sutil (`strokeWidth={1.7}`, `aria-hidden="true"`, `focusable="false"`) e mapeamento temático `iconForTreatmentSlug` para Ansiedade, Depressão, TDAH em adultos e Transtorno bipolar.
-     - `PortraitAuraVector` emoldura o retrato oficial do Dr. Douglas Vaz na Home e em `/sobre`; `SubtleHorizonVector` traz leveza orgânica aos cabeçalhos `.page-hero` das páginas internas em desktop; `CareConnectionVector` compõe o fundo do `.cta-banner`. `PanelIcon` recebeu refinamento de traço (`1.75px`) para harmonia com o painel.
-   - **Tokens, tipografia e componentes (`src/styles/tokens.css`, `src/app/globals.css`, páginas públicas e `/painel`)**:
-     - `h1` e `h2` passam a utilizar `Gantari` (`--font-display`), mantendo `DM Sans` para leitura corrida, formulários e navegação.
-     - Novos tokens atmosféricos derivados da paleta oficial (`--color-surface-warm`, `--gradient-hero`, `--gradient-page-hero`, `--gradient-portrait`, `--gradient-cta`, `--gradient-auth`, `--shadow-card`, `--shadow-card-hover`, `--shadow-portrait`), mantendo **zero cores hexadecimais avulsas** em `src/app/globals.css` e nos SVGs.
-     - Aplicados `.eyebrow-pill`, `.icon-chip`, `.portrait-stage`, `.journey-card` (etapas `01`–`03`), `.check-list` e `.feature-card-interactive` em `/`, `/sobre`, `/tratamentos`, `/tratamentos/[slug]`, `/consulta-online`, `/agendar`, `/contato`, `/blog`, `/blog/[slug]`, `/privacidade`, `/login`, `/primeiro-acesso`, `/not-found` e `/painel`, além de alinhamento exato de `.page-hero-inner` à grade `.container` e breakpoint `1120px` sem quebra de linha no header desktop.
-   - **Correção de acessibilidade nos drawers mobile (`src/components/site/site-shell.tsx`, `src/components/dashboard/app-shell.tsx`)**:
-     - Restauração de foco ao botão acionador (`Menu` / `Abrir menu`) movida para `useEffect` pós-commit (`restoreFocusRef`), garantindo que o foco retorne após a remoção de `inert` do cabeçalho ao pressionar `Escape` ou fechar a gaveta.
-   - **Suporte a `NEXT_DIST_DIR` opcional (`next.config.mjs`, `.gitignore`)**: permite validar builds de produção isolados sem sobrescrever `.next` enquanto `next dev --turbopack` está ativo em `http://localhost:3000`.
+1. **Reestruturação completa do layout e dos sistemas internos dos painéis autenticados (`/painel/*`)**:
+   - **Dependências instaladas**: `@tanstack/react-table` (`^8.21.3`), `framer-motion` (`^15.0.3`) e `lucide-react` (`^1.94.0`).
+   - **Primitivas compartilhadas e acessíveis (`src/components/dashboard/data-table.tsx`, `panel-dialog.tsx`, `panel-tabs.tsx`, `src/components/scheduling/slot-picker.tsx`, `src/app/globals.css`)**:
+     - `DataTable`: tabela semântica ordenável (`aria-sort`), com busca instantânea, filtros, paginação (10/25/50) no desktop (`>= 820px`) e conversão automática em cards táteis no mobile (`< 820px`), preservando **zero cores hexadecimais avulsas** em `globals.css`.
+     - `PanelDialog`: Modais e *SlideDrawers* laterais direitos com gesto de swipe horizontal para fechar (`drag="x"`), `Escape`, clique no backdrop, armadilha de foco `Tab`/`Shift+Tab` e restauração de foco.
+     - `PanelTabs`: navegação por teclado (`ArrowLeft`/`ArrowRight`/`Home`/`End`), indicador animado (`layoutId`) e swipe horizontal em toque.
+     - `SlotPicker`: escolha visual de horário em 3 etapas (serviço/modalidade → dia com contagem de vagas → horário em `America/Sao_Paulo`).
+   - **Casca autenticada e Visão Geral interconectada (`src/components/dashboard/app-shell.tsx`, `src/app/painel/layout.tsx`, `src/modules/account/overview-summary.ts`, `src/app/painel/page.tsx`)**:
+     - `AppShell` com `<MotionConfig reducedMotion="user">`, topbar contextual desktop (`.app-desktop-topbar` com breadcrumb e ações rápidas por papel), avatar de iniciais, badges vivos (`getNavigationBadges`) e swipe-left na gaveta mobile (`#app-mobile-drawer`).
+     - `/painel` agora exibe indicadores operacionais reais, próximas consultas, fila de solicitações e conteúdos recentes estritamente isolados por RBAC (`APPOINTMENT_WRITE`, `CONTENT_WRITE`, `SETTINGS_MANAGE`, `PATIENT_PORTAL`), com deep-links diretos para abas, filtros e modais.
+   - **Workspaces modulares reconstruídos**:
+     - `/painel/agenda` (`staff-agenda-workspace.tsx`, `staff-agenda-dialogs.tsx`, `staff-appointment-drawer.tsx`, `staff-availability-tab.tsx`): 4 abas (`Consultas`, `Solicitações`, `Pacientes`, `Disponibilidade`), diretório tabular completo de pacientes cadastrados, *SlideDrawer* lateral de detalhes do atendimento/paciente e modais `+ Nova consulta`, `+ Cadastrar paciente` e reagendamento.
+     - `/painel/conteudos*` (`editorial-table-workspace.tsx`, `article-editor-form.tsx`): tabela editorial com abas de contagem e filtro por categoria; editor em 2 colunas com *drag-and-drop* de blocos (`Reorder.Group` + botões `↑ Subir`/`↓ Descer`) e sidebar *sticky* de workflow + checklist.
+     - `/painel/administracao` (`secretary-access-panel.tsx`): KPIs clicáveis conectados ao CMS e `DataTable` de secretárias com modal `+ Cadastrar secretaria` (sem tocar dados clínicos).
+     - `/painel/acompanhamento` (`patient-portal-workspace.tsx`) e `/painel/conta` (`account-security-forms.tsx`): Portal do Paciente com `SlotPicker` visual e `DataTable` buscáveis (solicitações e histórico ampliado para até 80 registros paginados); conta com checklist de requisitos de senha em tempo real.
 
 2. **Checks validados em 17/12/2026**:
-   - `npm test`: **44/44** testes aprovados (incluindo nova guarda para ícones e vetores em `tests/design-tokens.test.mjs`).
+   - `npm test`: **45/45** testes aprovados.
    - `npm run typecheck`: saída `0`.
-   - `NEXT_DIST_DIR=.next-build npm run build:next`: compilado sem erros nem avisos.
-   - `npm run e2e:frontend:install` + `E2E_REUSE_SERVER=1 E2E_CONFIRM=E2E npm run e2e:frontend`: **34/34** testes Playwright aprovados em `desktop-chromium` e `mobile-chromium`.
-   - **Inspeção visual direta em navegador Chromium**: verificadas capturas reais e ausência de overflow horizontal em `320px`, `360px`, `375px`, `390px`, `768px`, `1024px`, `1120px`, `1280px` e `1440px`, mantendo o servidor `npm run dev` saudável em `http://localhost:3000`.
+   - `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next`: compilado sem erros nem avisos.
+   - `npm run scheduling:check` (`ready`) e `npm run e2e:scheduling -- --confirm E2E`: **27/27** checks `true`.
+   - `E2E_REUSE_SERVER=1 E2E_CONFIRM=E2E npm run e2e:frontend`: **34/34** testes Playwright aprovados em `desktop-chromium` e `mobile-chromium`.
 
 ---
 

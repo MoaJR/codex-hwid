@@ -1,17 +1,51 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { ColumnDef } from "@tanstack/react-table";
 import {
-  formatMinutesLabel,
-  localDateTimeToUtc,
-  WEEKDAY_LABELS_PT,
-} from "@/modules/scheduling/availability.mjs";
+  CalendarCheck2,
+  CalendarClock,
+  CalendarPlus,
+  Clock,
+  Sliders,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
 import {
   canRecordAppointmentOutcome,
   getStaffAppointmentStatusMeta,
 } from "@/modules/scheduling/outcomes.mjs";
-import type { StaffSchedulingWorkspaceDto } from "@/modules/scheduling/scheduling-store";
+import type {
+  StaffAppointmentDto,
+  StaffPatientOptionDto,
+  StaffPendingRequestDto,
+  StaffSchedulingWorkspaceDto,
+} from "@/modules/scheduling/scheduling-store";
+import { DashboardPageHeader } from "@/components/dashboard/page-header";
+import { DataTable } from "@/components/dashboard/data-table";
+import { PanelTabs, type PanelTabOption } from "@/components/dashboard/panel-tabs";
+import {
+  ConfirmStaffActionDialog,
+  NewAppointmentDialog,
+  NewPatientDialog,
+  RescheduleAppointmentDialog,
+  type PendingStaffConfirm,
+} from "@/components/scheduling/staff-agenda-dialogs";
+import { AppointmentInspectDrawer } from "@/components/scheduling/staff-appointment-drawer";
+import { StaffAvailabilityTab } from "@/components/scheduling/staff-availability-tab";
+
+export type AgendaTabId = "consultas" | "solicitacoes" | "pacientes" | "disponibilidade";
+type StatusFilter = "ALL" | "CONFIRMED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
+
+export interface StaffAgendaInitialQuery {
+  tab?: string;
+  acao?: string;
+  status?: string;
+  patientId?: string;
+  inspect?: string;
+}
 
 function formatDateTimeSp(iso: string, timezone = "America/Sao_Paulo"): string {
   try {
@@ -33,28 +67,40 @@ function modalityLabel(modality: "IN_PERSON" | "ONLINE"): string {
   return modality === "ONLINE" ? "Telemedicina (online)" : "Presencial";
 }
 
-function parseTimeToMinutes(hhmm: string): number | null {
-  const m = /^(\d{2}):(\d{2})$/.exec(hhmm.trim());
-  if (!m) return null;
-  const hh = Number(m[1]);
-  const mm = Number(m[2]);
-  if (hh < 0 || hh > 24 || mm < 0 || mm >= 60) return null;
-  const total = hh * 60 + mm;
-  return total <= 1440 ? total : null;
+function resolveValidTab(raw: string | undefined, canManageAvailability: boolean): AgendaTabId {
+  const clean = (raw ?? "").trim().toLowerCase();
+  if (clean === "solicitacoes") return "solicitacoes";
+  if (clean === "pacientes") return "pacientes";
+  if (clean === "disponibilidade" && canManageAvailability) return "disponibilidade";
+  return "consultas";
+}
+
+function resolveValidStatus(raw: string | undefined): StatusFilter {
+  const clean = (raw ?? "").trim().toUpperCase();
+  if (
+    clean === "CONFIRMED" ||
+    clean === "COMPLETED" ||
+    clean === "NO_SHOW" ||
+    clean === "CANCELLED"
+  ) {
+    return clean;
+  }
+  return "ALL";
 }
 
 export function StaffAgendaWorkspace({
   initialWorkspace,
   canManageAvailability = true,
+  initialQuery,
 }: {
   initialWorkspace: StaffSchedulingWorkspaceDto;
   canManageAvailability?: boolean;
+  initialQuery?: StaffAgendaInitialQuery;
 }) {
   const router = useRouter();
   const ws = initialWorkspace;
 
   const [nowMs, setNowMs] = useState<number>(() => Date.parse(ws.serverNow));
-
   useEffect(() => {
     setNowMs(Date.parse(ws.serverNow));
   }, [ws.serverNow]);
@@ -66,94 +112,90 @@ export function StaffAgendaWorkspace({
     return () => window.clearInterval(interval);
   }, []);
 
+  const [activeTab, setActiveTab] = useState<AgendaTabId>(() =>
+    resolveValidTab(initialQuery?.tab, canManageAvailability)
+  );
+  const [filterStatus, setFilterStatus] = useState<StatusFilter>(() =>
+    resolveValidStatus(initialQuery?.status)
+  );
+  const [filterModality, setFilterModality] = useState<"ALL" | "IN_PERSON" | "ONLINE">("ALL");
+  const [filterPatientId, setFilterPatientId] = useState<string>(initialQuery?.patientId ?? "");
+  const [appointmentSearch, setAppointmentSearch] = useState("");
+  const [requestSearch, setRequestSearch] = useState("");
+  const [patientSearch, setPatientSearch] = useState("");
+
+  // Modals & SlideDrawer state
+  const [newApptOpen, setNewApptOpen] = useState(initialQuery?.acao === "nova-consulta");
+  const [newApptPatientId, setNewApptPatientId] = useState<string | undefined>(
+    initialQuery?.patientId
+  );
+  const [newApptError, setNewApptError] = useState<string | null>(null);
+  const [newPatientOpen, setNewPatientOpen] = useState(initialQuery?.acao === "novo-paciente");
+
+  const [inspectApptId, setInspectApptId] = useState<string | null>(
+    initialQuery?.inspect ?? null
+  );
+  const [inspectPatientId, setInspectPatientId] = useState<string | null>(null);
+  const [rescheduleTarget, setRescheduleTarget] = useState<StaffAppointmentDto | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingStaffConfirm | null>(null);
+
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const feedbackRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (initialQuery?.tab) {
+      setActiveTab(resolveValidTab(initialQuery.tab, canManageAvailability));
+    }
+    if (initialQuery?.status) {
+      setFilterStatus(resolveValidStatus(initialQuery.status));
+    }
+    if (initialQuery?.acao === "nova-consulta") {
+      setNewApptOpen(true);
+    } else if (initialQuery?.acao === "novo-paciente") {
+      setNewPatientOpen(true);
+    }
+    if (initialQuery?.inspect) {
+      setInspectApptId(initialQuery.inspect);
+    }
+  }, [
+    initialQuery?.tab,
+    initialQuery?.status,
+    initialQuery?.acao,
+    initialQuery?.inspect,
+    canManageAvailability,
+  ]);
+
+  useEffect(() => {
     if (feedbackError) {
-      const reduced =
-        typeof window !== "undefined" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      feedbackRef.current?.scrollIntoView({
-        behavior: reduced ? "auto" : "smooth",
-        block: "nearest",
-      });
+      feedbackRef.current?.scrollIntoView({ behavior: "auto", block: "nearest" });
     }
   }, [feedbackError]);
 
-  // Create appointment form state
-  const [selectedPatientId, setSelectedPatientId] = useState(ws.patients[0]?.id ?? "");
-  const [selectedServiceCode, setSelectedServiceCode] = useState(ws.services[0]?.code ?? "");
-  const availableSlotsForCreate = ws.slotsByService[selectedServiceCode] ?? [];
-  const [selectedSlotIso, setSelectedSlotIso] = useState("");
-
-  // Reschedule, cancel & outcome inline confirmation state
-  const [reschedulingId, setReschedulingId] = useState<string | null>(null);
-  const [rescheduleSlotIso, setRescheduleSlotIso] = useState("");
-  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
-  const [confirmOutcome, setConfirmOutcome] = useState<{
-    id: string;
-    status: "COMPLETED" | "NO_SHOW";
-  } | null>(null);
-
-  // Request decision confirmation state
-  const [confirmRejectReqId, setConfirmRejectReqId] = useState<string | null>(null);
-
-  // Weekly availability rule form state
-  const [ruleDayOfWeek, setRuleDayOfWeek] = useState("1");
-  const [ruleStartTime, setRuleStartTime] = useState("09:00");
-  const [ruleEndTime, setRuleEndTime] = useState("18:00");
-
-  // Exception form state
-  const [exceptionKind, setExceptionKind] = useState<"BLOCK" | "EXTRA_OPENING">("BLOCK");
-  const [exceptionDate, setExceptionDate] = useState("");
-  const [exceptionStartTime, setExceptionStartTime] = useState("13:00");
-  const [exceptionEndTime, setExceptionEndTime] = useState("17:00");
-
-  // Patient provisioning form state
-  const [showPatientForm, setShowPatientForm] = useState(false);
-  const [newPatientName, setNewPatientName] = useState("");
-  const [newPatientEmail, setNewPatientEmail] = useState("");
-  const [newPatientPassword, setNewPatientPassword] = useState("");
-  const [patientFormError, setPatientFormError] = useState<string | null>(null);
-
-  // Appointment list filter state
-  const [filterStatus, setFilterStatus] = useState<
-    "ALL" | "CONFIRMED" | "COMPLETED" | "NO_SHOW" | "CANCELLED"
-  >("ALL");
-  const [filterModality, setFilterModality] = useState<"ALL" | "IN_PERSON" | "ONLINE">("ALL");
-  const [filterQuery, setFilterQuery] = useState("");
-
-  const effectivePatientId =
-    selectedPatientId && ws.patients.some((p) => p.id === selectedPatientId)
-      ? selectedPatientId
-      : ws.patients[0]?.id ?? "";
-
-  const effectiveCreateSlot =
-    selectedSlotIso && availableSlotsForCreate.some((s) => s.startsAt === selectedSlotIso)
-      ? selectedSlotIso
-      : availableSlotsForCreate[0]?.startsAt ?? "";
+  const switchTab = useCallback(
+    (next: AgendaTabId) => {
+      setActiveTab(next);
+      router.replace(next === "consultas" ? "/painel/agenda" : `/painel/agenda?tab=${next}`, {
+        scroll: false,
+      });
+    },
+    [router]
+  );
 
   function clearFeedback() {
     setFeedbackError(null);
     setFeedbackSuccess(null);
-    setPatientFormError(null);
+    setNewApptError(null);
   }
 
-  async function handleCreateAppointment(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleCreateAppointment(payload: {
+    patientId: string;
+    serviceCode: string;
+    startsAt: string;
+  }) {
     if (busyKey) return;
     clearFeedback();
-
-    if (!effectivePatientId || !selectedServiceCode || !effectiveCreateSlot) {
-      setFeedbackError(
-        "Selecione um paciente, um serviço e um horário disponível para agendar."
-      );
-      return;
-    }
-
     setBusyKey("create-appt");
     try {
       const response = await fetch("/api/medico/appointments", {
@@ -162,138 +204,48 @@ export function StaffAgendaWorkspace({
           "Content-Type": "application/json",
           "Idempotency-Key": crypto.randomUUID(),
         },
-        body: JSON.stringify({
-          patientId: effectivePatientId,
-          serviceCode: selectedServiceCode,
-          startsAt: effectiveCreateSlot,
-        }),
+        body: JSON.stringify(payload),
       });
-
       const data = (await response.json().catch(() => null)) as
         | { ok?: boolean; message?: string }
         | null;
-
       if (!response.ok || !data?.ok) {
-        setFeedbackError(
-          data?.message ?? "Não foi possível confirmar o agendamento."
-        );
+        setNewApptError(data?.message ?? "Não foi possível confirmar o agendamento.");
         return;
       }
-
-      setSelectedSlotIso("");
+      setNewApptOpen(false);
       setFeedbackSuccess("Consulta agendada e confirmada com sucesso.");
       router.refresh();
     } catch {
-      setFeedbackError("Falha de conexão ao registrar a consulta.");
+      setNewApptError("Falha de conexão ao registrar a consulta.");
     } finally {
       setBusyKey(null);
     }
   }
 
-  async function handleReschedule(appointmentId: string, version: number) {
-    if (busyKey || !rescheduleSlotIso) return;
+  async function handleReschedule(appointmentId: string, version: number, nextStartsAt: string) {
+    if (busyKey) return;
     clearFeedback();
     setBusyKey(`resched-${appointmentId}`);
-
     try {
       const response = await fetch(`/api/medico/appointments/${appointmentId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          startsAt: rescheduleSlotIso,
-          version,
-        }),
+        body: JSON.stringify({ startsAt: nextStartsAt, version }),
       });
-
       const data = (await response.json().catch(() => null)) as
         | { ok?: boolean; message?: string }
         | null;
-
       if (!response.ok || !data?.ok) {
-        setFeedbackError(
-          data?.message ?? "Não foi possível reagendar a consulta."
-        );
+        setFeedbackError(data?.message ?? "Não foi possível reagendar a consulta.");
+        if (response.status === 409) router.refresh();
         return;
       }
-
-      setReschedulingId(null);
-      setRescheduleSlotIso("");
+      setRescheduleTarget(null);
       setFeedbackSuccess("Consulta reagendada com sucesso.");
       router.refresh();
     } catch {
       setFeedbackError("Falha de conexão ao reagendar a consulta.");
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  async function handleCancelAppointment(appointmentId: string) {
-    if (busyKey) return;
-    clearFeedback();
-    setBusyKey(`cancel-${appointmentId}`);
-
-    try {
-      const response = await fetch(`/api/medico/appointments/${appointmentId}/cancel`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-
-      const data = (await response.json().catch(() => null)) as
-        | { ok?: boolean; message?: string }
-        | null;
-
-      if (!response.ok || !data?.ok) {
-        setFeedbackError(data?.message ?? "Não foi possível cancelar a consulta.");
-        return;
-      }
-
-      setConfirmCancelId(null);
-      setFeedbackSuccess("Consulta cancelada e horário liberado na agenda.");
-      router.refresh();
-    } catch {
-      setFeedbackError("Falha de conexão ao cancelar a consulta.");
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  async function handleRecordOutcome(
-    appointmentId: string,
-    status: "COMPLETED" | "NO_SHOW",
-    version: number
-  ) {
-    if (busyKey) return;
-    clearFeedback();
-    setBusyKey(`outcome-${appointmentId}`);
-
-    try {
-      const response = await fetch(`/api/medico/appointments/${appointmentId}/outcome`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status, version }),
-      });
-
-      const data = (await response.json().catch(() => null)) as
-        | { ok?: boolean; message?: string }
-        | null;
-
-      if (!response.ok || !data?.ok) {
-        setFeedbackError(
-          data?.message ?? "Não foi possível registrar o desfecho da consulta."
-        );
-        return;
-      }
-
-      setConfirmOutcome(null);
-      setFeedbackSuccess(
-        status === "COMPLETED"
-          ? "Consulta marcada como concluída."
-          : "Ausência do paciente registrada."
-      );
-      router.refresh();
-    } catch {
-      setFeedbackError("Falha de conexão ao registrar o desfecho da consulta.");
     } finally {
       setBusyKey(null);
     }
@@ -307,7 +259,6 @@ export function StaffAgendaWorkspace({
     if (busyKey) return;
     clearFeedback();
     setBusyKey(`req-${decision}-${requestId}`);
-
     try {
       const response = await fetch(
         `/api/medico/appointment-requests/${requestId}/${decision}`,
@@ -317,19 +268,15 @@ export function StaffAgendaWorkspace({
           body: JSON.stringify({ version }),
         }
       );
-
       const data = (await response.json().catch(() => null)) as
         | { ok?: boolean; message?: string }
         | null;
-
       if (!response.ok || !data?.ok) {
-        setFeedbackError(
-          data?.message ?? "Não foi possível registrar a decisão da solicitação."
-        );
+        setFeedbackError(data?.message ?? "Não foi possível registrar a decisão da solicitação.");
+        if (response.status === 409) router.refresh();
         return;
       }
-
-      setConfirmRejectReqId(null);
+      setPendingConfirm(null);
       setFeedbackSuccess(
         decision === "approve"
           ? "Solicitação aprovada e consulta confirmada na agenda."
@@ -343,40 +290,105 @@ export function StaffAgendaWorkspace({
     }
   }
 
-  async function handleAddRule(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busyKey) return;
-    clearFeedback();
-
-    const startMinute = parseTimeToMinutes(ruleStartTime);
-    const endMinute = parseTimeToMinutes(ruleEndTime);
-    if (startMinute === null || endMinute === null || endMinute <= startMinute) {
-      setFeedbackError("Informe horários inicial e final válidos (ex.: 09:00 até 18:00).");
+  async function handleExecutePendingConfirm() {
+    if (!pendingConfirm || busyKey) return;
+    if (pendingConfirm.kind === "REJECT_REQ") {
+      await handleRequestDecision(
+        pendingConfirm.request.id,
+        pendingConfirm.request.version,
+        "reject"
+      );
       return;
     }
 
+    clearFeedback();
+    if (pendingConfirm.kind === "CANCEL") {
+      setBusyKey(`cancel-${pendingConfirm.appointment.id}`);
+      try {
+        const response = await fetch(
+          `/api/medico/appointments/${pendingConfirm.appointment.id}/cancel`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+          }
+        );
+        const data = (await response.json().catch(() => null)) as
+          | { ok?: boolean; message?: string }
+          | null;
+        if (!response.ok || !data?.ok) {
+          setFeedbackError(data?.message ?? "Não foi possível cancelar a consulta.");
+          if (response.status === 409) router.refresh();
+          return;
+        }
+        setPendingConfirm(null);
+        setFeedbackSuccess("Consulta cancelada e horário liberado na agenda.");
+        router.refresh();
+      } catch {
+        setFeedbackError("Falha de conexão ao cancelar a consulta.");
+      } finally {
+        setBusyKey(null);
+      }
+      return;
+    }
+
+    const targetStatus = pendingConfirm.kind;
+    setBusyKey(`outcome-${pendingConfirm.appointment.id}`);
+    try {
+      const response = await fetch(
+        `/api/medico/appointments/${pendingConfirm.appointment.id}/outcome`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            status: targetStatus,
+            version: pendingConfirm.appointment.version,
+          }),
+        }
+      );
+      const data = (await response.json().catch(() => null)) as
+        | { ok?: boolean; message?: string }
+        | null;
+      if (!response.ok || !data?.ok) {
+        setFeedbackError(data?.message ?? "Não foi possível registrar o desfecho da consulta.");
+        if (response.status === 409) router.refresh();
+        return;
+      }
+      setPendingConfirm(null);
+      setFeedbackSuccess(
+        targetStatus === "COMPLETED"
+          ? "Consulta marcada como concluída."
+          : "Ausência do paciente registrada."
+      );
+      router.refresh();
+    } catch {
+      setFeedbackError("Falha de conexão ao registrar o desfecho da consulta.");
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleAddRule(payload: {
+    dayOfWeek: number;
+    startMinute: number;
+    endMinute: number;
+  }) {
+    if (busyKey) return;
+    clearFeedback();
     setBusyKey("add-rule");
     try {
       const response = await fetch("/api/medico/availability", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: "RULE",
-          dayOfWeek: Number(ruleDayOfWeek),
-          startMinute,
-          endMinute,
-        }),
+        body: JSON.stringify({ type: "RULE", ...payload }),
       });
-
       const data = (await response.json().catch(() => null)) as
         | { ok?: boolean; message?: string }
         | null;
-
       if (!response.ok || !data?.ok) {
         setFeedbackError(data?.message ?? "Não foi possível adicionar a regra semanal.");
         return;
       }
-
       setFeedbackSuccess("Regra semanal de disponibilidade adicionada.");
       router.refresh();
     } catch {
@@ -386,45 +398,29 @@ export function StaffAgendaWorkspace({
     }
   }
 
-  async function handleAddException(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleAddException(payload: {
+    kind: "BLOCK" | "EXTRA_OPENING";
+    startsAt: string;
+    endsAt: string;
+  }) {
     if (busyKey) return;
     clearFeedback();
-
-    const startMin = parseTimeToMinutes(exceptionStartTime);
-    const endMin = parseTimeToMinutes(exceptionEndTime);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(exceptionDate) || startMin === null || endMin === null || endMin <= startMin) {
-      setFeedbackError("Informe uma data e janela de horário válidas para a exceção.");
-      return;
-    }
-
-    const startsAtUtc = localDateTimeToUtc(exceptionDate, startMin, ws.timezone);
-    const endsAtUtc = localDateTimeToUtc(exceptionDate, endMin, ws.timezone);
-
     setBusyKey("add-exception");
     try {
       const response = await fetch("/api/medico/availability", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: "EXCEPTION",
-          kind: exceptionKind,
-          startsAt: startsAtUtc.toISOString(),
-          endsAt: endsAtUtc.toISOString(),
-        }),
+        body: JSON.stringify({ type: "EXCEPTION", ...payload }),
       });
-
       const data = (await response.json().catch(() => null)) as
         | { ok?: boolean; message?: string }
         | null;
-
       if (!response.ok || !data?.ok) {
         setFeedbackError(data?.message ?? "Não foi possível salvar a exceção de agenda.");
         return;
       }
-
       setFeedbackSuccess(
-        exceptionKind === "BLOCK"
+        payload.kind === "BLOCK"
           ? "Bloqueio de agenda registrado com sucesso."
           : "Abertura extra registrada com sucesso."
       );
@@ -436,139 +432,430 @@ export function StaffAgendaWorkspace({
     }
   }
 
-  async function handleRemoveAvailability(entryId: string) {
-    if (busyKey) return;
-    clearFeedback();
-    setBusyKey(`del-avail-${entryId}`);
-
-    try {
-      const response = await fetch(`/api/medico/availability/${entryId}`, {
-        method: "DELETE",
-      });
-      const data = (await response.json().catch(() => null)) as
-        | { ok?: boolean; message?: string }
-        | null;
-
-      if (!response.ok || !data?.ok) {
-        setFeedbackError(
-          data?.message ?? "Não foi possível remover o item de disponibilidade."
-        );
-        return;
+  const handleRemoveAvailability = useCallback(
+    async (entryId: string) => {
+      if (busyKey) return;
+      clearFeedback();
+      setBusyKey(`del-avail-${entryId}`);
+      try {
+        const response = await fetch(`/api/medico/availability/${entryId}`, {
+          method: "DELETE",
+        });
+        const data = (await response.json().catch(() => null)) as
+          | { ok?: boolean; message?: string }
+          | null;
+        if (!response.ok || !data?.ok) {
+          setFeedbackError(data?.message ?? "Não foi possível remover o item de disponibilidade.");
+          return;
+        }
+        setFeedbackSuccess("Disponibilidade atualizada com sucesso.");
+        router.refresh();
+      } catch {
+        setFeedbackError("Falha de conexão ao remover item de disponibilidade.");
+      } finally {
+        setBusyKey(null);
       }
+    },
+    [busyKey, router]
+  );
 
-      setFeedbackSuccess("Disponibilidade atualizada com sucesso.");
-      router.refresh();
-    } catch {
-      setFeedbackError("Falha de conexão ao remover item de disponibilidade.");
-    } finally {
-      setBusyKey(null);
+  const counts = useMemo(() => {
+    const c = { CONFIRMED: 0, COMPLETED: 0, NO_SHOW: 0, CANCELLED: 0 };
+    for (const a of ws.appointments) {
+      c[a.status] += 1;
     }
-  }
+    return c;
+  }, [ws.appointments]);
 
-  async function handleProvisionPatient(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busyKey) return;
-    clearFeedback();
+  const filteredAppointments = useMemo(() => {
+    const q = appointmentSearch
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
 
-    const normalizedName = newPatientName.trim();
-    const normalizedEmail = newPatientEmail.trim();
-
-    if (normalizedName.length < 2) {
-      setPatientFormError("Informe o nome completo do paciente.");
-      return;
-    }
-
-    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      setPatientFormError("Informe um e-mail válido para o acesso do paciente.");
-      return;
-    }
-
-    if (newPatientPassword.length < 12) {
-      setPatientFormError("A senha inicial do paciente deve ter pelo menos 12 caracteres.");
-      return;
-    }
-
-    setBusyKey("create-patient");
-    try {
-      const response = await fetch("/api/medico/patients", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: normalizedName,
-          email: normalizedEmail,
-          initialPassword: newPatientPassword,
-        }),
-      });
-
-      const data = (await response.json().catch(() => null)) as
-        | { ok?: boolean; message?: string; patient?: { id: string; name: string } }
-        | null;
-
-      if (!response.ok || !data?.ok || !data.patient) {
-        setPatientFormError(data?.message ?? "Não foi possível cadastrar o acesso do paciente.");
-        return;
+    return ws.appointments.filter((appt) => {
+      if (filterStatus !== "ALL" && appt.status !== filterStatus) return false;
+      if (filterModality !== "ALL" && appt.modality !== filterModality) return false;
+      if (filterPatientId && appt.patientId !== filterPatientId) return false;
+      if (q) {
+        const hay = `${appt.patientName} ${appt.serviceLabel} ${formatDateTimeSp(appt.startsAt, appt.timezone)}`
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "");
+        if (!hay.includes(q)) return false;
       }
+      return true;
+    });
+  }, [ws.appointments, filterStatus, filterModality, filterPatientId, appointmentSearch]);
 
-      setSelectedPatientId(data.patient.id);
-      setNewPatientName("");
-      setNewPatientEmail("");
-      setNewPatientPassword("");
-      setPatientFormError(null);
-      setShowPatientForm(false);
-      setFeedbackSuccess(
-        `Paciente ${data.patient.name} cadastrado com acesso ao Portal do paciente.`
-      );
-      router.refresh();
-    } catch {
-      setPatientFormError("Falha de conexão ao cadastrar paciente.");
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  const confirmedAppointments = ws.appointments.filter((a) => a.status === "CONFIRMED");
-  const completedAppointments = ws.appointments.filter((a) => a.status === "COMPLETED");
-  const noShowAppointments = ws.appointments.filter((a) => a.status === "NO_SHOW");
-  const cancelledAppointments = ws.appointments.filter((a) => a.status === "CANCELLED");
-
-  const normalizedFilterQuery = filterQuery
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-
-  const filteredAppointments = ws.appointments.filter((appt) => {
-    if (filterStatus !== "ALL" && appt.status !== filterStatus) return false;
-    if (filterModality !== "ALL" && appt.modality !== filterModality) return false;
-    if (normalizedFilterQuery) {
-      const haystack = `${appt.patientName} ${appt.serviceLabel}`
+  const filteredRequests = useMemo(() => {
+    const q = requestSearch
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+    if (!q) return ws.pendingRequests;
+    return ws.pendingRequests.filter((r) =>
+      `${r.patientName} ${r.serviceLabel}`
         .toLowerCase()
         .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "");
-      if (!haystack.includes(normalizedFilterQuery)) return false;
+        .replace(/[\u0300-\u036f]/g, "")
+        .includes(q)
+    );
+  }, [ws.pendingRequests, requestSearch]);
+
+  const filteredPatients = useMemo(() => {
+    const q = patientSearch
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+    if (!q) return ws.patients;
+    return ws.patients.filter((p) =>
+      `${p.name} ${p.email}`
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .includes(q)
+    );
+  }, [ws.patients, patientSearch]);
+
+  const inspectedAppointment = useMemo(
+    () => (inspectApptId ? ws.appointments.find((a) => a.id === inspectApptId) ?? null : null),
+    [inspectApptId, ws.appointments]
+  );
+
+  const inspectedPatient = useMemo(() => {
+    const pid = inspectedAppointment?.patientId ?? inspectPatientId;
+    return pid ? ws.patients.find((p) => p.id === pid) ?? null : null;
+  }, [inspectedAppointment, inspectPatientId, ws.patients]);
+
+  const patientAppointmentsForDrawer = useMemo(() => {
+    const pid = inspectedAppointment?.patientId ?? inspectPatientId;
+    if (!pid) return [];
+    return ws.appointments.filter((a) => a.patientId === pid);
+  }, [inspectedAppointment, inspectPatientId, ws.appointments]);
+
+  const activePatientFilterObj = useMemo(
+    () => (filterPatientId ? ws.patients.find((p) => p.id === filterPatientId) ?? null : null),
+    [filterPatientId, ws.patients]
+  );
+
+  const tabs = useMemo<Array<PanelTabOption<AgendaTabId>>>(() => {
+    const base: Array<PanelTabOption<AgendaTabId>> = [
+      { id: "consultas", label: "Consultas", badge: counts.CONFIRMED },
+      {
+        id: "solicitacoes",
+        label: "Solicitações",
+        badge: ws.pendingRequests.length,
+        alertBadge: true,
+      },
+      { id: "pacientes", label: "Pacientes", badge: ws.patients.length },
+    ];
+    if (canManageAvailability) {
+      base.push({ id: "disponibilidade", label: "Disponibilidade", badge: ws.rules.length });
     }
-    return true;
-  });
+    return base;
+  }, [counts.CONFIRMED, ws.pendingRequests.length, ws.patients.length, ws.rules.length, canManageAvailability]);
 
-  const hasActiveFilters =
-    filterStatus !== "ALL" ||
-    filterModality !== "ALL" ||
-    filterQuery.trim().length > 0;
+  const appointmentColumns = useMemo<Array<ColumnDef<StaffAppointmentDto>>>(
+    () => [
+      {
+        accessorKey: "patientName",
+        header: "Paciente & Serviço",
+        cell: ({ row }) => (
+          <div className="data-table-cell-main">
+            <span className="data-table-cell-title">{row.original.patientName}</span>
+            <span className="data-table-cell-sub">
+              {row.original.serviceLabel} • {modalityLabel(row.original.modality)}
+            </span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "startsAt",
+        header: "Data e horário",
+        cell: ({ row }) => (
+          <div className="data-table-cell-main">
+            <strong style={{ color: "var(--brand-deep)" }}>
+              {formatDateTimeSp(row.original.startsAt, row.original.timezone)}
+            </strong>
+            <span className="data-table-cell-sub">
+              {row.original.durationMinutes} min • v{row.original.version}
+            </span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "status",
+        header: "Situação",
+        cell: ({ row }) => {
+          const meta = getStaffAppointmentStatusMeta(row.original.status);
+          return (
+            <span className={`status-badge ${meta.badgeClass}`.trim()}>
+              <span className="status-badge-dot" aria-hidden="true" />
+              {meta.label}
+            </span>
+          );
+        },
+      },
+      {
+        id: "actions",
+        header: "Ações",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const appt = row.original;
+          const isConfirmed = appt.status === "CONFIRMED";
+          const canOutcome = canRecordAppointmentOutcome(appt.status, appt.startsAt, nowMs);
+          if (!isConfirmed) {
+            return (
+              <button
+                type="button"
+                className="button button-ghost button-sm"
+                onClick={() => setInspectApptId(appt.id)}
+              >
+                Detalhes
+              </button>
+            );
+          }
+          return (
+            <div className="action-cluster">
+              {canOutcome && (
+                <>
+                  <button
+                    type="button"
+                    className="button button-sm"
+                    disabled={Boolean(busyKey)}
+                    onClick={() => setPendingConfirm({ kind: "COMPLETED", appointment: appt })}
+                  >
+                    Concluída
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-secondary button-sm"
+                    disabled={Boolean(busyKey)}
+                    onClick={() => setPendingConfirm({ kind: "NO_SHOW", appointment: appt })}
+                  >
+                    Não compareceu
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="button button-secondary button-sm"
+                disabled={Boolean(busyKey)}
+                onClick={() => setRescheduleTarget(appt)}
+              >
+                Reagendar
+              </button>
+              <button
+                type="button"
+                className="button button-danger button-sm"
+                disabled={Boolean(busyKey)}
+                onClick={() => setPendingConfirm({ kind: "CANCEL", appointment: appt })}
+              >
+                Cancelar
+              </button>
+            </div>
+          );
+        },
+      },
+    ],
+    [busyKey, nowMs]
+  );
 
-  function resetAppointmentFilters() {
-    setFilterStatus("ALL");
-    setFilterModality("ALL");
-    setFilterQuery("");
-  }
+  const requestColumns = useMemo<Array<ColumnDef<StaffPendingRequestDto>>>(
+    () => [
+      {
+        accessorKey: "patientName",
+        header: "Paciente & Serviço",
+        cell: ({ row }) => (
+          <div className="data-table-cell-main">
+            <span className="data-table-cell-title">{row.original.patientName}</span>
+            <span className="data-table-cell-sub">
+              {row.original.serviceLabel} • {modalityLabel(row.original.modality)}
+            </span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "startsAt",
+        header: "Horário desejado",
+        cell: ({ row }) => (
+          <div className="data-table-cell-main">
+            <strong style={{ color: "var(--brand-deep)" }}>
+              {formatDateTimeSp(row.original.startsAt, row.original.timezone)}
+            </strong>
+            <span className="data-table-cell-sub">{row.original.durationMinutes} min</span>
+          </div>
+        ),
+      },
+      {
+        id: "status",
+        header: "Situação",
+        enableSorting: false,
+        cell: () => (
+          <span className="status-badge status-warning">
+            <span className="status-badge-dot" aria-hidden="true" />
+            Aguardando confirmação
+          </span>
+        ),
+      },
+      {
+        id: "actions",
+        header: "Decisão",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const req = row.original;
+          return (
+            <div className="action-cluster">
+              <button
+                type="button"
+                className="button button-sm"
+                disabled={Boolean(busyKey)}
+                aria-busy={busyKey === `req-approve-${req.id}`}
+                onClick={() => void handleRequestDecision(req.id, req.version, "approve")}
+              >
+                Aprovar horário
+              </button>
+              <button
+                type="button"
+                className="button button-danger button-sm"
+                disabled={Boolean(busyKey)}
+                onClick={() => setPendingConfirm({ kind: "REJECT_REQ", request: req })}
+              >
+                Recusar
+              </button>
+            </div>
+          );
+        },
+      },
+    ],
+    [busyKey]
+  );
+
+  const patientColumns = useMemo<Array<ColumnDef<StaffPatientOptionDto>>>(
+    () => [
+      {
+        accessorKey: "name",
+        header: "Paciente & E-mail",
+        cell: ({ row }) => (
+          <div className="data-table-cell-main">
+            <span className="data-table-cell-title">{row.original.name}</span>
+            <span className="data-table-cell-sub">{row.original.email}</span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "nextAppointmentAt",
+        header: "Próxima consulta",
+        cell: ({ row }) =>
+          row.original.nextAppointmentAt ? (
+            <div className="data-table-cell-main">
+              <strong style={{ color: "var(--brand-deep)" }}>
+                {formatDateTimeSp(row.original.nextAppointmentAt, ws.timezone)}
+              </strong>
+              <span className="data-table-cell-sub">{row.original.nextServiceLabel}</span>
+            </div>
+          ) : (
+            <span className="muted">Sem horário futuro</span>
+          ),
+      },
+      {
+        accessorKey: "totalInWindow",
+        header: "Na janela",
+        cell: ({ row }) => (
+          <div className="action-cluster">
+            <span className="status-badge status-info">
+              {row.original.confirmedCount} confirmada(s)
+            </span>
+            {row.original.completedCount > 0 && (
+              <span className="status-badge status-success">
+                {row.original.completedCount} concluída(s)
+              </span>
+            )}
+            {row.original.hasPendingRequest && (
+              <span className="status-badge status-warning">1 solicitação</span>
+            )}
+          </div>
+        ),
+      },
+      {
+        id: "actions",
+        header: "Ações",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const pat = row.original;
+          return (
+            <div className="action-cluster">
+              <button
+                type="button"
+                className="button button-sm"
+                onClick={() => {
+                  clearFeedback();
+                  setNewApptPatientId(pat.id);
+                  setNewApptOpen(true);
+                }}
+              >
+                + Agendar
+              </button>
+              <button
+                type="button"
+                className="button button-secondary button-sm"
+                onClick={() => {
+                  setFilterPatientId(pat.id);
+                  setFilterStatus("ALL");
+                  switchTab("consultas");
+                }}
+              >
+                Ver consultas ({pat.totalInWindow})
+              </button>
+            </div>
+          );
+        },
+      },
+    ],
+    [ws.timezone, switchTab]
+  );
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
+    <>
+      <DashboardPageHeader
+        eyebrow="Atendimento"
+        title="Agenda clínica e solicitações"
+        description={`Gestão integrada de ${ws.doctorDisplayName}: consultas, fila do portal, diretório de pacientes e disponibilidade (${ws.timezone}).`}
+        actions={
+          <div className="action-cluster">
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                clearFeedback();
+                setNewApptPatientId(filterPatientId || undefined);
+                setNewApptOpen(true);
+              }}
+            >
+              <CalendarPlus className="site-icon-sm" aria-hidden="true" focusable="false" />
+              <span>+ Nova consulta</span>
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => {
+                clearFeedback();
+                setNewPatientOpen(true);
+              }}
+            >
+              <UserPlus className="site-icon-sm" aria-hidden="true" focusable="false" />
+              <span>+ Cadastrar paciente</span>
+            </button>
+          </div>
+        }
+      />
+
       {feedbackError && (
-        <div
-          ref={feedbackRef}
-          className="context-notice context-notice-danger"
-          role="alert"
-        >
+        <div ref={feedbackRef} className="context-notice context-notice-danger" role="alert">
           <p className="form-error">{feedbackError}</p>
         </div>
       )}
@@ -579,923 +866,451 @@ export function StaffAgendaWorkspace({
         </div>
       )}
 
-      {/* 1. Fila "Aguardando confirmação" (Fase 5B) */}
-      <section className="panel" aria-labelledby="titulo-fila-solicitacoes" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
-          <div>
-            <h2 id="titulo-fila-solicitacoes" style={{ fontSize: "var(--text-lg)" }}>
-              Aguardando confirmação da equipe
-            </h2>
-            <p className="muted">
-              Solicitações enviadas pelo Portal do paciente. O horário só é reservado após aprovação.
-            </p>
-          </div>
-          <span className={`status-badge ${ws.pendingRequests.length > 0 ? "status-warning" : ""}`}>
-            <span className="status-badge-dot" aria-hidden="true" />
-            {ws.pendingRequests.length} pendente(s)
-          </span>
-        </div>
-
-        {ws.pendingRequests.length === 0 ? (
-          <p className="muted">Não há solicitações pendentes de pacientes no momento.</p>
-        ) : (
-          <div className="editorial-list">
-            {ws.pendingRequests.map((req) => (
-              <article key={req.id} className="soft-panel" style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
-                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-2)" }}>
-                      <span className="status-badge status-warning">
-                        <span className="status-badge-dot" aria-hidden="true" />
-                        Aguardando confirmação
-                      </span>
-                      <span className="eyebrow">{modalityLabel(req.modality)}</span>
-                    </div>
-                    <strong style={{ color: "var(--brand-deep)", fontSize: "var(--text-md)" }}>
-                      {req.patientName} — {req.serviceLabel}
-                    </strong>
-                    <span className="muted">
-                      Horário solicitado: <strong>{formatDateTimeSp(req.startsAt, req.timezone)}</strong> ({req.durationMinutes} min)
-                    </span>
-                  </div>
-
-                  {confirmRejectReqId !== req.id && (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
-                      <button
-                        type="button"
-                        className="button"
-                        disabled={Boolean(busyKey)}
-                        aria-busy={busyKey === `req-approve-${req.id}`}
-                        onClick={() => handleRequestDecision(req.id, req.version, "approve")}
-                      >
-                        Aprovar horário
-                      </button>
-                      <button
-                        type="button"
-                        className="button button-danger"
-                        disabled={Boolean(busyKey)}
-                        onClick={() => setConfirmRejectReqId(req.id)}
-                      >
-                        Recusar
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {confirmRejectReqId === req.id && (
-                  <div className="panel" style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-                    <strong style={{ color: "var(--brand-deep)" }}>
-                      Confirmar recusa desta solicitação de horário?
-                    </strong>
-                    <p className="muted">
-                      O paciente verá que o pedido não pôde ser confirmado e poderá solicitar nova opção.
-                    </p>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
-                      <button
-                        type="button"
-                        className="button button-danger"
-                        disabled={Boolean(busyKey)}
-                        aria-busy={busyKey === `req-reject-${req.id}`}
-                        onClick={() => handleRequestDecision(req.id, req.version, "reject")}
-                      >
-                        Confirmar recusa
-                      </button>
-                      <button
-                        type="button"
-                        className="button button-secondary"
-                        disabled={Boolean(busyKey)}
-                        onClick={() => setConfirmRejectReqId(null)}
-                      >
-                        Voltar
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* 2. Agendar nova consulta interna */}
-      <section className="panel" aria-labelledby="titulo-novo-agendamento">
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "var(--space-3)",
-            marginBottom: "var(--space-4)",
-          }}
-        >
-          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
-            <h2 id="titulo-novo-agendamento" style={{ fontSize: "var(--text-lg)" }}>
-              Agendar consulta para paciente cadastrado ({ws.patients.length} paciente(s))
-            </h2>
-            <p className="muted">
-              Duração, modalidade e intervalos de segurança são aplicados automaticamente pelo catálogo do servidor ({ws.timezone}).
-            </p>
-          </div>
+      <section aria-label="Indicadores da agenda">
+        <div className="stat-grid stat-grid-4">
+          <button
+            type="button"
+            className={`stat-card stat-card-interactive ${activeTab === "solicitacoes" ? "stat-card-active" : ""}`.trim()}
+            onClick={() => switchTab("solicitacoes")}
+          >
+            <div className="stat-card-top">
+              <span className="stat-card-label">Solicitações do portal</span>
+              <span className="icon-chip">
+                <CalendarClock className="site-icon" aria-hidden="true" focusable="false" />
+              </span>
+            </div>
+            <strong className="stat-card-value">{ws.pendingRequests.length}</strong>
+            <div className="stat-card-footer">
+              <span>Aguardando decisão</span>
+            </div>
+          </button>
 
           <button
             type="button"
-            className="button button-secondary"
+            className={`stat-card stat-card-interactive ${activeTab === "consultas" && filterStatus === "CONFIRMED" ? "stat-card-active" : ""}`.trim()}
             onClick={() => {
-              clearFeedback();
-              setShowPatientForm((prev) => !prev);
+              setFilterStatus("CONFIRMED");
+              switchTab("consultas");
             }}
-            aria-expanded={showPatientForm}
           >
-            {showPatientForm ? "Fechar cadastro de paciente" : "+ Cadastrar paciente"}
+            <div className="stat-card-top">
+              <span className="stat-card-label">Confirmadas na janela</span>
+              <span className="icon-chip">
+                <CalendarCheck2 className="site-icon" aria-hidden="true" focusable="false" />
+              </span>
+            </div>
+            <strong className="stat-card-value">{counts.CONFIRMED}</strong>
+            <div className="stat-card-footer">
+              <span>{counts.COMPLETED} concluída(s)</span>
+            </div>
           </button>
-        </div>
 
-        {showPatientForm && (
-          <form
-            className="soft-panel form-stack"
-            style={{ padding: "var(--space-4)", marginBottom: "var(--space-4)" }}
-            onSubmit={handleProvisionPatient}
-            noValidate
+          <button
+            type="button"
+            className={`stat-card stat-card-interactive ${activeTab === "pacientes" ? "stat-card-active" : ""}`.trim()}
+            onClick={() => switchTab("pacientes")}
           >
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
-              <strong style={{ color: "var(--brand-deep)" }}>
-                Novo cadastro mínimo para agendamento e Portal do paciente
-              </strong>
-              <p className="muted" style={{ fontSize: "var(--text-sm)" }}>
-                Registra exclusivamente nome, e-mail e senha inicial (mínimo de 12 caracteres), sem dados clínicos nesta etapa.
-              </p>
+            <div className="stat-card-top">
+              <span className="stat-card-label">Pacientes cadastrados</span>
+              <span className="icon-chip">
+                <Users className="site-icon" aria-hidden="true" focusable="false" />
+              </span>
             </div>
+            <strong className="stat-card-value">{ws.patients.length}</strong>
+            <div className="stat-card-footer">
+              <span>Diretório completo</span>
+            </div>
+          </button>
 
-            {patientFormError && (
-              <div
-                id="novo-paciente-erro"
-                className="context-notice context-notice-danger"
-                role="alert"
-              >
-                <p className="form-error">{patientFormError}</p>
+          {canManageAvailability ? (
+            <button
+              type="button"
+              className={`stat-card stat-card-interactive ${activeTab === "disponibilidade" ? "stat-card-active" : ""}`.trim()}
+              onClick={() => switchTab("disponibilidade")}
+            >
+              <div className="stat-card-top">
+                <span className="stat-card-label">Regras semanais</span>
+                <span className="icon-chip">
+                  <Sliders className="site-icon" aria-hidden="true" focusable="false" />
+                </span>
               </div>
-            )}
-
-            <div className="form-grid form-grid-2">
-              <div className="field">
-                <label htmlFor="novo-paciente-nome" className="field-label">
-                  Nome do paciente
-                </label>
-                <input
-                  id="novo-paciente-nome"
-                  type="text"
-                  required
-                  maxLength={120}
-                  value={newPatientName}
-                  onChange={(e) => {
-                    setNewPatientName(e.target.value);
-                    if (patientFormError) setPatientFormError(null);
-                  }}
-                  aria-invalid={
-                    Boolean(patientFormError) && newPatientName.trim().length < 2
-                  }
-                  aria-describedby={patientFormError ? "novo-paciente-erro" : undefined}
-                  className="field-input"
-                  disabled={Boolean(busyKey)}
-                />
+              <strong className="stat-card-value">{ws.rules.length}</strong>
+              <div className="stat-card-footer">
+                <span>{ws.exceptions.length} exceção(ões) ativa(s)</span>
               </div>
-
-              <div className="field">
-                <label htmlFor="novo-paciente-email" className="field-label">
-                  E-mail de acesso ao portal
-                </label>
-                <input
-                  id="novo-paciente-email"
-                  type="email"
-                  inputMode="email"
-                  autoComplete="email"
-                  required
-                  maxLength={180}
-                  value={newPatientEmail}
-                  onChange={(e) => {
-                    setNewPatientEmail(e.target.value);
-                    if (patientFormError) setPatientFormError(null);
-                  }}
-                  aria-invalid={
-                    Boolean(patientFormError) &&
-                    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newPatientEmail.trim())
-                  }
-                  aria-describedby={patientFormError ? "novo-paciente-erro" : undefined}
-                  className="field-input"
-                  disabled={Boolean(busyKey)}
-                />
+            </button>
+          ) : (
+            <div className="stat-card">
+              <div className="stat-card-top">
+                <span className="stat-card-label">Histórico na janela</span>
+                <span className="icon-chip">
+                  <Clock className="site-icon" aria-hidden="true" focusable="false" />
+                </span>
+              </div>
+              <strong className="stat-card-value">{ws.appointments.length}</strong>
+              <div className="stat-card-footer">
+                <span>{counts.NO_SHOW} ausência(s)</span>
               </div>
             </div>
-
-            <div className="field">
-              <label htmlFor="novo-paciente-senha" className="field-label">
-                Senha inicial provisória (mínimo de 12 caracteres)
-              </label>
-              <input
-                id="novo-paciente-senha"
-                type="password"
-                required
-                minLength={12}
-                maxLength={128}
-                autoComplete="new-password"
-                value={newPatientPassword}
-                onChange={(e) => {
-                  setNewPatientPassword(e.target.value);
-                  if (patientFormError) setPatientFormError(null);
-                }}
-                aria-invalid={
-                  Boolean(patientFormError) && newPatientPassword.length < 12
-                }
-                aria-describedby={patientFormError ? "novo-paciente-erro" : undefined}
-                className="field-input"
-                disabled={Boolean(busyKey)}
-              />
-            </div>
-
-            <div>
-              <button
-                type="submit"
-                className="button"
-                disabled={Boolean(busyKey)}
-                aria-busy={busyKey === "create-patient"}
-              >
-                {busyKey === "create-patient" ? "Cadastrando paciente..." : "Salvar acesso do paciente"}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {ws.patients.length === 0 ? (
-          <div className="context-notice">
-            <p className="muted">
-              Nenhum paciente cadastrado ainda. Utilize o botão <strong>+ Cadastrar paciente</strong> acima para criar o primeiro acesso e liberar o agendamento.
-            </p>
-          </div>
-        ) : (
-          <form className="form-stack" onSubmit={handleCreateAppointment}>
-            <div className="form-grid form-grid-2">
-              <div className="field">
-                <label htmlFor="agenda-paciente" className="field-label">
-                  Paciente
-                </label>
-                <select
-                  id="agenda-paciente"
-                  value={effectivePatientId}
-                  onChange={(e) => setSelectedPatientId(e.target.value)}
-                  className="field-select"
-                  disabled={Boolean(busyKey)}
-                >
-                  {ws.patients.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.email})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="field">
-                <label htmlFor="agenda-servico" className="field-label">
-                  Serviço do catálogo
-                </label>
-                <select
-                  id="agenda-servico"
-                  value={selectedServiceCode}
-                  onChange={(e) => {
-                    setSelectedServiceCode(e.target.value);
-                    setSelectedSlotIso("");
-                  }}
-                  className="field-select"
-                  disabled={Boolean(busyKey)}
-                >
-                  {ws.services.map((s) => (
-                    <option key={s.code} value={s.code}>
-                      {s.label} ({s.durationMinutes} min)
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="field">
-              <label htmlFor="agenda-horario" className="field-label">
-                Horário disponível (próximos 21 dias)
-              </label>
-              {availableSlotsForCreate.length === 0 ? (
-                <div className="context-notice" role="status">
-                  <p className="muted">
-                    Não há horários livres calculados para este serviço. Adicione uma regra semanal ou abertura extra abaixo.
-                  </p>
-                </div>
-              ) : (
-                <select
-                  id="agenda-horario"
-                  value={effectiveCreateSlot}
-                  onChange={(e) => setSelectedSlotIso(e.target.value)}
-                  className="field-select"
-                  disabled={Boolean(busyKey)}
-                >
-                  {availableSlotsForCreate.map((slot) => (
-                    <option key={slot.startsAt} value={slot.startsAt}>
-                      {formatDateTimeSp(slot.startsAt, ws.timezone)}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-
-            <div>
-              <button
-                type="submit"
-                className="button"
-                disabled={Boolean(busyKey) || availableSlotsForCreate.length === 0}
-                aria-busy={busyKey === "create-appt"}
-              >
-                {busyKey === "create-appt" ? "Confirmando consulta..." : "Confirmar agendamento"}
-              </button>
-            </div>
-          </form>
-        )}
+          )}
+        </div>
       </section>
 
-      {/* 3. Consultas da janela operacional */}
-      <section className="panel" aria-labelledby="titulo-consultas-janela" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
-            <h2 id="titulo-consultas-janela" style={{ fontSize: "var(--text-lg)" }}>
-              Consultas na janela operacional ({confirmedAppointments.length} confirmada(s))
-            </h2>
-            <p className="muted">
-              Últimos 7 dias, próximos 31 dias e atendimentos confirmados aguardando registro de desfecho.
-            </p>
-          </div>
-        </div>
-
-        {ws.appointments.length > 0 && (
-          <div className="form-grid form-grid-2" role="region" aria-label="Filtros da lista de consultas">
-            <div className="field">
-              <label htmlFor="filtro-consulta-busca" className="field-label">
-                Buscar paciente ou serviço
-              </label>
-              <input
-                id="filtro-consulta-busca"
-                type="search"
-                placeholder="Ex.: nome do paciente ou modalidade"
-                value={filterQuery}
-                onChange={(e) => setFilterQuery(e.target.value)}
-                className="field-input"
-              />
-            </div>
-
-            <div className="form-grid form-grid-2">
-              <div className="field">
-                <label htmlFor="filtro-consulta-status" className="field-label">
-                  Situação
-                </label>
-                <select
-                  id="filtro-consulta-status"
-                  value={filterStatus}
-                  onChange={(e) =>
-                    setFilterStatus(
-                      e.target.value as
-                        | "ALL"
-                        | "CONFIRMED"
-                        | "COMPLETED"
-                        | "NO_SHOW"
-                        | "CANCELLED"
-                    )
-                  }
-                  className="field-select"
-                >
-                  <option value="ALL">Todas ({ws.appointments.length})</option>
-                  <option value="CONFIRMED">Confirmadas ({confirmedAppointments.length})</option>
-                  <option value="COMPLETED">Concluídas ({completedAppointments.length})</option>
-                  <option value="NO_SHOW">Não compareceu ({noShowAppointments.length})</option>
-                  <option value="CANCELLED">Canceladas ({cancelledAppointments.length})</option>
-                </select>
-              </div>
-
-              <div className="field">
-                <label htmlFor="filtro-consulta-modalidade" className="field-label">
-                  Modalidade
-                </label>
-                <select
-                  id="filtro-consulta-modalidade"
-                  value={filterModality}
-                  onChange={(e) =>
-                    setFilterModality(e.target.value as "ALL" | "IN_PERSON" | "ONLINE")
-                  }
-                  className="field-select"
-                >
-                  <option value="ALL">Todas</option>
-                  <option value="IN_PERSON">Presencial</option>
-                  <option value="ONLINE">Telemedicina</option>
-                </select>
-              </div>
-            </div>
-
-            {hasActiveFilters && (
-              <div
-                style={{
-                  gridColumn: "1 / -1",
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "var(--space-2)",
-                }}
-              >
-                <span className="muted" role="status">
-                  Exibindo {filteredAppointments.length} de {ws.appointments.length} consulta(s).
+      <PanelTabs
+        ariaLabel="Seções operacionais da agenda"
+        tabs={tabs}
+        activeTab={activeTab}
+        onChange={switchTab}
+        layoutGroupId="staff-agenda-tabs"
+      >
+        {activeTab === "consultas" && (
+          <DataTable
+            caption="Consultas na janela operacional"
+            title={`Consultas na janela (${filteredAppointments.length})`}
+            subtitle="Clique em uma linha para abrir o painel lateral de detalhes do paciente."
+            data={filteredAppointments}
+            columns={appointmentColumns}
+            getRowId={(row) => row.id}
+            initialSorting={[{ id: "startsAt", desc: false }]}
+            defaultPageSize={25}
+            searchValue={appointmentSearch}
+            onSearchChange={setAppointmentSearch}
+            searchLabel="Buscar consulta por paciente ou serviço"
+            searchPlaceholder="Filtrar por paciente, serviço ou data..."
+            onRowClick={(appt) => {
+              setInspectPatientId(null);
+              setInspectApptId(appt.id);
+            }}
+            filterControls={
+              <>
+                <div className="field" style={{ minWidth: "175px" }}>
+                  <label htmlFor="filtro-consulta-status" className="field-label">
+                    Situação
+                  </label>
+                  <select
+                    id="filtro-consulta-status"
+                    value={filterStatus}
+                    onChange={(e) => setFilterStatus(e.target.value as StatusFilter)}
+                    className="field-select"
+                  >
+                    <option value="ALL">Todas ({ws.appointments.length})</option>
+                    <option value="CONFIRMED">Confirmadas ({counts.CONFIRMED})</option>
+                    <option value="COMPLETED">Concluídas ({counts.COMPLETED})</option>
+                    <option value="NO_SHOW">Não compareceu ({counts.NO_SHOW})</option>
+                    <option value="CANCELLED">Canceladas ({counts.CANCELLED})</option>
+                  </select>
+                </div>
+                <div className="field" style={{ minWidth: "155px" }}>
+                  <label htmlFor="filtro-consulta-modalidade" className="field-label">
+                    Modalidade
+                  </label>
+                  <select
+                    id="filtro-consulta-modalidade"
+                    value={filterModality}
+                    onChange={(e) =>
+                      setFilterModality(e.target.value as "ALL" | "IN_PERSON" | "ONLINE")
+                    }
+                    className="field-select"
+                  >
+                    <option value="ALL">Todas</option>
+                    <option value="IN_PERSON">Presencial</option>
+                    <option value="ONLINE">Telemedicina</option>
+                  </select>
+                </div>
+              </>
+            }
+            activeFilterSummary={
+              activePatientFilterObj ? (
+                <span className="filter-chip-active">
+                  Paciente: {activePatientFilterObj.name}
+                  <button
+                    type="button"
+                    className="button-ghost"
+                    style={{ border: 0, padding: "2px", cursor: "pointer", display: "inline-flex" }}
+                    onClick={() => setFilterPatientId("")}
+                    aria-label="Limpar filtro de paciente"
+                  >
+                    <X className="site-icon-sm" aria-hidden="true" focusable="false" />
+                  </button>
                 </span>
+              ) : undefined
+            }
+            renderMobileCard={(appt) => {
+              const statusMeta = getStaffAppointmentStatusMeta(appt.status);
+              const isConfirmed = appt.status === "CONFIRMED";
+              const canOutcome = canRecordAppointmentOutcome(appt.status, appt.startsAt, nowMs);
+              return (
+                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                  <div className="action-cluster" style={{ justifyContent: "space-between" }}>
+                    <span className={`status-badge ${statusMeta.badgeClass}`.trim()}>
+                      <span className="status-badge-dot" aria-hidden="true" />
+                      {statusMeta.label}
+                    </span>
+                    <span className="eyebrow">{modalityLabel(appt.modality)}</span>
+                  </div>
+                  <strong style={{ color: "var(--brand-deep)" }}>{appt.patientName}</strong>
+                  <span className="muted">
+                    {appt.serviceLabel} • {formatDateTimeSp(appt.startsAt, appt.timezone)}
+                  </span>
+                  {isConfirmed && (
+                    <div className="action-cluster">
+                      {canOutcome && (
+                        <>
+                          <button type="button" className="button button-sm" disabled={Boolean(busyKey)} onClick={() => setPendingConfirm({ kind: "COMPLETED", appointment: appt })}>Concluída</button>
+                          <button type="button" className="button button-secondary button-sm" disabled={Boolean(busyKey)} onClick={() => setPendingConfirm({ kind: "NO_SHOW", appointment: appt })}>Não compareceu</button>
+                        </>
+                      )}
+                      <button type="button" className="button button-secondary button-sm" disabled={Boolean(busyKey)} onClick={() => setRescheduleTarget(appt)}>Reagendar</button>
+                      <button type="button" className="button button-danger button-sm" disabled={Boolean(busyKey)} onClick={() => setPendingConfirm({ kind: "CANCEL", appointment: appt })}>Cancelar</button>
+                    </div>
+                  )}
+                </div>
+              );
+            }}
+            emptyTitle="Nenhuma consulta encontrada"
+            emptyDescription="Ajuste os filtros acima ou agende uma nova consulta."
+            emptyAction={
+              (filterStatus !== "ALL" ||
+                filterModality !== "ALL" ||
+                Boolean(filterPatientId) ||
+                Boolean(appointmentSearch)) ? (
                 <button
                   type="button"
                   className="button button-secondary"
-                  onClick={resetAppointmentFilters}
+                  onClick={() => {
+                    setFilterStatus("ALL");
+                    setFilterModality("ALL");
+                    setFilterPatientId("");
+                    setAppointmentSearch("");
+                  }}
                 >
                   Limpar filtros
                 </button>
-              </div>
-            )}
-          </div>
+              ) : undefined
+            }
+          />
         )}
 
-        {ws.appointments.length === 0 ? (
-          <p className="muted">Nenhuma consulta registrada nesta janela operacional.</p>
-        ) : filteredAppointments.length === 0 ? (
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-3)" }}>
-            <p className="muted" role="status">
-              Nenhuma consulta corresponde aos filtros selecionados.
-            </p>
-            {hasActiveFilters && (
+        {activeTab === "solicitacoes" && (
+          <DataTable
+            caption="Fila de solicitações enviadas pelo Portal do paciente"
+            title={`Aguardando confirmação (${filteredRequests.length})`}
+            subtitle="O horário só é reservado na agenda após aprovação pela equipe."
+            data={filteredRequests}
+            columns={requestColumns}
+            getRowId={(row) => row.id}
+            initialSorting={[{ id: "startsAt", desc: false }]}
+            searchValue={requestSearch}
+            onSearchChange={setRequestSearch}
+            searchLabel="Buscar solicitação por paciente ou serviço"
+            searchPlaceholder="Filtrar solicitações por paciente ou serviço..."
+            onRowClick={(req) => {
+              setInspectApptId(null);
+              setInspectPatientId(req.patientId);
+            }}
+            renderMobileCard={(req) => (
+              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                <div className="action-cluster" style={{ justifyContent: "space-between" }}>
+                  <span className="status-badge status-warning">
+                    <span className="status-badge-dot" aria-hidden="true" />
+                    Aguardando confirmação
+                  </span>
+                  <span className="eyebrow">{modalityLabel(req.modality)}</span>
+                </div>
+                <strong style={{ color: "var(--brand-deep)" }}>{req.patientName}</strong>
+                <span className="muted">
+                  {req.serviceLabel} • {formatDateTimeSp(req.startsAt, req.timezone)}
+                </span>
+                <div className="action-cluster">
+                  <button
+                    type="button"
+                    className="button button-sm"
+                    disabled={Boolean(busyKey)}
+                    aria-busy={busyKey === `req-approve-${req.id}`}
+                    onClick={() => void handleRequestDecision(req.id, req.version, "approve")}
+                  >
+                    Aprovar horário
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-danger button-sm"
+                    disabled={Boolean(busyKey)}
+                    onClick={() => setPendingConfirm({ kind: "REJECT_REQ", request: req })}
+                  >
+                    Recusar
+                  </button>
+                </div>
+              </div>
+            )}
+            emptyTitle="Nenhuma solicitação pendente no momento"
+            emptyDescription="Novos pedidos enviados pelos pacientes no Portal aparecerão aqui."
+          />
+        )}
+
+        {activeTab === "pacientes" && (
+          <DataTable
+            caption="Diretório de pacientes com acesso ao Portal"
+            title={`Pacientes cadastrados (${filteredPatients.length})`}
+            subtitle="Clique em um paciente para ver o histórico na janela ou agende diretamente."
+            data={filteredPatients}
+            columns={patientColumns}
+            getRowId={(row) => row.id}
+            initialSorting={[{ id: "name", desc: false }]}
+            searchValue={patientSearch}
+            onSearchChange={setPatientSearch}
+            searchLabel="Buscar paciente por nome ou e-mail"
+            searchPlaceholder="Buscar paciente por nome ou e-mail..."
+            onRowClick={(pat) => {
+              setInspectApptId(null);
+              setInspectPatientId(pat.id);
+            }}
+            renderMobileCard={(pat) => (
+              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                <strong style={{ color: "var(--brand-deep)" }}>{pat.name}</strong>
+                <span className="muted" style={{ overflowWrap: "anywhere" }}>
+                  {pat.email}
+                </span>
+                <span className="muted" style={{ fontSize: "var(--text-xs)" }}>
+                  {pat.nextAppointmentAt
+                    ? `Próxima: ${formatDateTimeSp(pat.nextAppointmentAt, ws.timezone)}`
+                    : "Sem consulta futura agendada"}
+                </span>
+                <div className="action-cluster">
+                  <button
+                    type="button"
+                    className="button button-sm"
+                    onClick={() => {
+                      clearFeedback();
+                      setNewApptPatientId(pat.id);
+                      setNewApptOpen(true);
+                    }}
+                  >
+                    + Agendar
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-secondary button-sm"
+                    onClick={() => {
+                      setFilterPatientId(pat.id);
+                      setFilterStatus("ALL");
+                      switchTab("consultas");
+                    }}
+                  >
+                    Ver consultas ({pat.totalInWindow})
+                  </button>
+                </div>
+              </div>
+            )}
+            emptyTitle="Nenhum paciente cadastrado"
+            emptyDescription="Cadastre o primeiro acesso mínimo de paciente para agendar consultas e liberar o Portal."
+            emptyAction={
               <button
                 type="button"
-                className="button button-secondary"
-                onClick={resetAppointmentFilters}
+                className="button"
+                onClick={() => {
+                  clearFeedback();
+                  setNewPatientOpen(true);
+                }}
               >
-                Limpar filtros
+                + Cadastrar paciente
               </button>
-            )}
-          </div>
-        ) : (
-          <div className="editorial-list">
-            {filteredAppointments.map((appt) => {
-              const reschedOptions = ws.slotsByService[appt.serviceCode] ?? [];
-              const isConfirmed = appt.status === "CONFIRMED";
-              const canRecordOutcome = canRecordAppointmentOutcome(
-                appt.status,
-                appt.startsAt,
-                nowMs
-              );
-              const statusMeta = getStaffAppointmentStatusMeta(appt.status);
-              const hasOpenInline =
-                reschedulingId === appt.id ||
-                confirmCancelId === appt.id ||
-                confirmOutcome?.id === appt.id;
-
-              return (
-                <article key={appt.id} className="editorial-row" style={{ flexDirection: "column", alignItems: "stretch" }}>
-                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
-                    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
-                      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-2)" }}>
-                        <span className={`status-badge ${statusMeta.badgeClass}`.trim()}>
-                          <span className="status-badge-dot" aria-hidden="true" />
-                          {statusMeta.label}
-                        </span>
-                        <span className="eyebrow">{modalityLabel(appt.modality)}</span>
-                      </div>
-                      <strong style={{ color: "var(--brand-deep)", fontSize: "var(--text-md)" }}>
-                        {appt.patientName} — {appt.serviceLabel}
-                      </strong>
-                      <span className="muted">
-                        {formatDateTimeSp(appt.startsAt, appt.timezone)} • {appt.durationMinutes} min • v{appt.version}
-                      </span>
-                    </div>
-
-                    {isConfirmed && !hasOpenInline && (
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
-                        {canRecordOutcome && (
-                          <>
-                            <button
-                              type="button"
-                              className="button"
-                              disabled={Boolean(busyKey)}
-                              onClick={() => {
-                                setReschedulingId(null);
-                                setConfirmCancelId(null);
-                                setConfirmOutcome({ id: appt.id, status: "COMPLETED" });
-                              }}
-                            >
-                              Concluída
-                            </button>
-                            <button
-                              type="button"
-                              className="button button-secondary"
-                              disabled={Boolean(busyKey)}
-                              onClick={() => {
-                                setReschedulingId(null);
-                                setConfirmCancelId(null);
-                                setConfirmOutcome({ id: appt.id, status: "NO_SHOW" });
-                              }}
-                            >
-                              Não compareceu
-                            </button>
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          className="button button-secondary"
-                          disabled={Boolean(busyKey) || reschedOptions.length === 0}
-                          title={
-                            reschedOptions.length === 0
-                              ? "Sem horários livres na janela atual para reagendamento"
-                              : undefined
-                          }
-                          onClick={() => {
-                            setConfirmOutcome(null);
-                            setConfirmCancelId(null);
-                            setReschedulingId(appt.id);
-                            setRescheduleSlotIso(reschedOptions[0]?.startsAt ?? "");
-                          }}
-                        >
-                          Reagendar
-                        </button>
-                        <button
-                          type="button"
-                          className="button button-danger"
-                          disabled={Boolean(busyKey)}
-                          onClick={() => {
-                            setConfirmOutcome(null);
-                            setReschedulingId(null);
-                            setConfirmCancelId(appt.id);
-                          }}
-                        >
-                          Cancelar
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {confirmOutcome?.id === appt.id && (
-                    <div
-                      className="soft-panel"
-                      role="region"
-                      aria-label="Confirmação de desfecho da consulta"
-                      style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "var(--space-3)" }}
-                    >
-                      <strong style={{ color: "var(--brand-deep)" }}>
-                        {confirmOutcome.status === "COMPLETED"
-                          ? "Confirmar conclusão desta consulta?"
-                          : "Registrar ausência do paciente nesta consulta?"}
-                      </strong>
-                      <p className="muted">
-                        {confirmOutcome.status === "COMPLETED"
-                          ? "O atendimento será encerrado como concluído no histórico da agenda e no Portal do paciente."
-                          : "A consulta será encerrada como não compareceu, preservando o registro histórico para auditoria."}
-                      </p>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
-                        <button
-                          type="button"
-                          className={
-                            confirmOutcome.status === "COMPLETED" ? "button" : "button button-danger"
-                          }
-                          disabled={Boolean(busyKey)}
-                          aria-busy={busyKey === `outcome-${appt.id}`}
-                          onClick={() =>
-                            handleRecordOutcome(appt.id, confirmOutcome.status, appt.version)
-                          }
-                        >
-                          {confirmOutcome.status === "COMPLETED"
-                            ? "Confirmar conclusão"
-                            : "Confirmar ausência"}
-                        </button>
-                        <button
-                          type="button"
-                          className="button button-secondary"
-                          disabled={Boolean(busyKey)}
-                          onClick={() => setConfirmOutcome(null)}
-                        >
-                          Voltar
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {reschedulingId === appt.id && (
-                    <div className="soft-panel" style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-                      <label htmlFor={`resched-select-${appt.id}`} className="field-label">
-                        Novo horário para reagendamento
-                      </label>
-                      <select
-                        id={`resched-select-${appt.id}`}
-                        value={rescheduleSlotIso}
-                        onChange={(e) => setRescheduleSlotIso(e.target.value)}
-                        className="field-select"
-                        disabled={Boolean(busyKey)}
-                      >
-                        {reschedOptions.map((slot) => (
-                          <option key={slot.startsAt} value={slot.startsAt}>
-                            {formatDateTimeSp(slot.startsAt, ws.timezone)}
-                          </option>
-                        ))}
-                      </select>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
-                        <button
-                          type="button"
-                          className="button"
-                          disabled={Boolean(busyKey) || !rescheduleSlotIso}
-                          aria-busy={busyKey === `resched-${appt.id}`}
-                          onClick={() => handleReschedule(appt.id, appt.version)}
-                        >
-                          Confirmar novo horário
-                        </button>
-                        <button
-                          type="button"
-                          className="button button-secondary"
-                          disabled={Boolean(busyKey)}
-                          onClick={() => setReschedulingId(null)}
-                        >
-                          Voltar
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {confirmCancelId === appt.id && (
-                    <div className="soft-panel" style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-                      <strong style={{ color: "var(--brand-deep)" }}>
-                        Confirmar cancelamento desta consulta?
-                      </strong>
-                      <p className="muted">
-                        O registro histórico permanece preservado para auditoria e o intervalo volta a ficar disponível.
-                      </p>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
-                        <button
-                          type="button"
-                          className="button button-danger"
-                          disabled={Boolean(busyKey)}
-                          aria-busy={busyKey === `cancel-${appt.id}`}
-                          onClick={() => handleCancelAppointment(appt.id)}
-                        >
-                          Confirmar cancelamento
-                        </button>
-                        <button
-                          type="button"
-                          className="button button-secondary"
-                          disabled={Boolean(busyKey)}
-                          onClick={() => setConfirmCancelId(null)}
-                        >
-                          Manter consulta
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </div>
+            }
+          />
         )}
-      </section>
 
-      {/* 4. Disponibilidade semanal e exceções */}
-      <div className="cards-grid cards-grid-2">
-        <section className="panel" aria-labelledby="titulo-regras-semanais" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-          <div>
-            <h2 id="titulo-regras-semanais" style={{ fontSize: "var(--text-lg)" }}>
-              Regras semanais ({ws.timezone})
-            </h2>
-            <p className="muted">Janelas recorrentes para cálculo automático dos horários.</p>
-          </div>
+        {activeTab === "disponibilidade" && canManageAvailability && (
+          <StaffAvailabilityTab
+            rules={ws.rules}
+            exceptions={ws.exceptions}
+            timezone={ws.timezone}
+            busyKey={busyKey}
+            onAddRule={handleAddRule}
+            onAddException={handleAddException}
+            onRemoveEntry={handleRemoveAvailability}
+            onValidationError={(msg) => setFeedbackError(msg)}
+          />
+        )}
+      </PanelTabs>
 
-          {ws.rules.length === 0 ? (
-            <p className="muted">Nenhuma regra semanal ativa cadastrada.</p>
-          ) : (
-            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-              {ws.rules.map((r) => (
-                <li
-                  key={r.id}
-                  className="soft-panel"
-                  style={{
-                    padding: "var(--space-3) var(--space-4)",
-                    display: "flex",
-                    flexWrap: "wrap",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "var(--space-2)",
-                  }}
-                >
-                  <span>
-                    <strong style={{ color: "var(--brand-deep)" }}>
-                      {WEEKDAY_LABELS_PT[r.dayOfWeek]}
-                    </strong>{" "}
-                    • {formatMinutesLabel(r.startMinute)} às {formatMinutesLabel(r.endMinute)}
-                  </span>
-                  {canManageAvailability && (
-                    <button
-                      type="button"
-                      className="button button-danger"
-                      disabled={Boolean(busyKey)}
-                      onClick={() => handleRemoveAvailability(r.id)}
-                    >
-                      Desativar
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
+      <AppointmentInspectDrawer
+        appointment={inspectedAppointment}
+        patient={inspectedPatient}
+        patientAppointments={patientAppointmentsForDrawer}
+        nowMs={nowMs}
+        busyKey={busyKey}
+        onClose={() => {
+          setInspectApptId(null);
+          setInspectPatientId(null);
+        }}
+        onOpenNewAppointmentForPatient={(pid) => {
+          clearFeedback();
+          setNewApptPatientId(pid);
+          setNewApptOpen(true);
+        }}
+        onRequestOutcome={(appt, status) => {
+          setInspectApptId(null);
+          setPendingConfirm({ kind: status, appointment: appt });
+        }}
+        onRequestReschedule={(appt) => {
+          setInspectApptId(null);
+          setRescheduleTarget(appt);
+        }}
+        onRequestCancel={(appt) => {
+          setInspectApptId(null);
+          setPendingConfirm({ kind: "CANCEL", appointment: appt });
+        }}
+        onSelectAppointment={(appt) => {
+          setInspectPatientId(null);
+          setInspectApptId(appt.id);
+        }}
+      />
 
-          {canManageAvailability && (
-            <form className="form-stack" onSubmit={handleAddRule} style={{ paddingTop: "var(--space-3)", borderTop: "1px solid var(--color-border)" }}>
-              <div className="field">
-                <label htmlFor="regra-dia" className="field-label">
-                  Dia da semana
-                </label>
-                <select
-                  id="regra-dia"
-                  value={ruleDayOfWeek}
-                  onChange={(e) => setRuleDayOfWeek(e.target.value)}
-                  className="field-select"
-                  disabled={Boolean(busyKey)}
-                >
-                  {WEEKDAY_LABELS_PT.map((label, idx) => (
-                    <option key={label} value={String(idx)}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+      <NewAppointmentDialog
+        open={newApptOpen}
+        onClose={() => setNewApptOpen(false)}
+        patients={ws.patients}
+        services={ws.services}
+        slotsByService={ws.slotsByService}
+        timezone={ws.timezone}
+        initialPatientId={newApptPatientId}
+        busy={busyKey === "create-appt"}
+        errorMsg={newApptError}
+        onSubmit={handleCreateAppointment}
+        onSwitchToNewPatient={() => {
+          setNewApptOpen(false);
+          setNewPatientOpen(true);
+        }}
+      />
 
-              <div className="form-grid form-grid-2">
-                <div className="field">
-                  <label htmlFor="regra-inicio" className="field-label">
-                    Início
-                  </label>
-                  <input
-                    id="regra-inicio"
-                    type="time"
-                    value={ruleStartTime}
-                    onChange={(e) => setRuleStartTime(e.target.value)}
-                    className="field-input"
-                    required
-                    disabled={Boolean(busyKey)}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="regra-fim" className="field-label">
-                    Término
-                  </label>
-                  <input
-                    id="regra-fim"
-                    type="time"
-                    value={ruleEndTime}
-                    onChange={(e) => setRuleEndTime(e.target.value)}
-                    className="field-input"
-                    required
-                    disabled={Boolean(busyKey)}
-                  />
-                </div>
-              </div>
+      <NewPatientDialog
+        open={newPatientOpen}
+        onClose={() => setNewPatientOpen(false)}
+        busy={Boolean(busyKey)}
+        onSuccess={(created) => {
+          setNewPatientOpen(false);
+          setNewApptPatientId(created.id);
+          setFeedbackSuccess(
+            `Paciente ${created.name} cadastrado com acesso ao Portal do paciente.`
+          );
+          router.refresh();
+        }}
+      />
 
-              <button
-                type="submit"
-                className="button button-secondary"
-                disabled={Boolean(busyKey)}
-                aria-busy={busyKey === "add-rule"}
-              >
-                + Adicionar regra semanal
-              </button>
-            </form>
-          )}
-        </section>
+      <RescheduleAppointmentDialog
+        appointment={rescheduleTarget}
+        slots={rescheduleTarget ? ws.slotsByService[rescheduleTarget.serviceCode] ?? [] : []}
+        timezone={ws.timezone}
+        busy={Boolean(rescheduleTarget && busyKey === `resched-${rescheduleTarget.id}`)}
+        onClose={() => setRescheduleTarget(null)}
+        onConfirm={handleReschedule}
+      />
 
-        <section className="panel" aria-labelledby="titulo-excecoes-agenda" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-          <div>
-            <h2 id="titulo-excecoes-agenda" style={{ fontSize: "var(--text-lg)" }}>
-              Bloqueios e aberturas extras
-            </h2>
-            <p className="muted">Ajustes pontuais em datas específicas.</p>
-          </div>
-
-          {ws.exceptions.length === 0 ? (
-            <p className="muted">Nenhum bloqueio ou abertura extra ativa.</p>
-          ) : (
-            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-              {ws.exceptions.map((ex) => (
-                <li
-                  key={ex.id}
-                  className="soft-panel"
-                  style={{
-                    padding: "var(--space-3) var(--space-4)",
-                    display: "flex",
-                    flexWrap: "wrap",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "var(--space-2)",
-                  }}
-                >
-                  <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                    <span className={`status-badge ${ex.kind === "BLOCK" ? "status-danger" : "status-info"}`} style={{ alignSelf: "flex-start" }}>
-                      <span className="status-badge-dot" aria-hidden="true" />
-                      {ex.kind === "BLOCK" ? "Bloqueio" : "Abertura extra"}
-                    </span>
-                    <span className="muted">
-                      {formatDateTimeSp(ex.startsAt, ws.timezone)} → {formatDateTimeSp(ex.endsAt, ws.timezone)}
-                    </span>
-                  </div>
-                  {canManageAvailability && (
-                    <button
-                      type="button"
-                      className="button button-danger"
-                      disabled={Boolean(busyKey)}
-                      onClick={() => handleRemoveAvailability(ex.id)}
-                    >
-                      Remover
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {canManageAvailability && (
-            <form className="form-stack" onSubmit={handleAddException} style={{ paddingTop: "var(--space-3)", borderTop: "1px solid var(--color-border)" }}>
-              <div className="form-grid form-grid-2">
-                <div className="field">
-                  <label htmlFor="excecao-tipo" className="field-label">
-                    Tipo de ajuste
-                  </label>
-                  <select
-                    id="excecao-tipo"
-                    value={exceptionKind}
-                    onChange={(e) => setExceptionKind(e.target.value as "BLOCK" | "EXTRA_OPENING")}
-                    className="field-select"
-                    disabled={Boolean(busyKey)}
-                  >
-                    <option value="BLOCK">Bloqueio de agenda</option>
-                    <option value="EXTRA_OPENING">Abertura extra</option>
-                  </select>
-                </div>
-
-                <div className="field">
-                  <label htmlFor="excecao-data" className="field-label">
-                    Data
-                  </label>
-                  <input
-                    id="excecao-data"
-                    type="date"
-                    value={exceptionDate}
-                    onChange={(e) => setExceptionDate(e.target.value)}
-                    className="field-input"
-                    required
-                    disabled={Boolean(busyKey)}
-                  />
-                </div>
-              </div>
-
-              <div className="form-grid form-grid-2">
-                <div className="field">
-                  <label htmlFor="excecao-inicio" className="field-label">
-                    Início
-                  </label>
-                  <input
-                    id="excecao-inicio"
-                    type="time"
-                    value={exceptionStartTime}
-                    onChange={(e) => setExceptionStartTime(e.target.value)}
-                    className="field-input"
-                    required
-                    disabled={Boolean(busyKey)}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="excecao-fim" className="field-label">
-                    Término
-                  </label>
-                  <input
-                    id="excecao-fim"
-                    type="time"
-                    value={exceptionEndTime}
-                    onChange={(e) => setExceptionEndTime(e.target.value)}
-                    className="field-input"
-                    required
-                    disabled={Boolean(busyKey)}
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                className="button button-secondary"
-                disabled={Boolean(busyKey)}
-                aria-busy={busyKey === "add-exception"}
-              >
-                + Registrar exceção
-              </button>
-            </form>
-          )}
-        </section>
-      </div>
-    </div>
+      <ConfirmStaffActionDialog
+        pending={pendingConfirm}
+        busy={Boolean(busyKey)}
+        onClose={() => setPendingConfirm(null)}
+        onConfirm={handleExecutePendingConfirm}
+      />
+    </>
   );
 }

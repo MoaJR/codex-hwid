@@ -334,11 +334,17 @@ test("security guards on scheduling & patient pages: server-only guards, strict 
     assert.match(src, /export const dynamic = "force-dynamic";/, `Missing force-dynamic in ${relRoute}`);
   }
 
-  // Staff workspace exposes inline patient provisioning validation & filter reset action
-  const staffWorkspace = fs.readFileSync(
-    path.join(ROOT, "src/components/scheduling/staff-agenda-workspace.tsx"),
-    "utf8"
-  );
+  // Staff workspace & dialogs expose inline patient provisioning validation & filter reset action
+  const staffWorkspace = [
+    fs.readFileSync(
+      path.join(ROOT, "src/components/scheduling/staff-agenda-workspace.tsx"),
+      "utf8"
+    ),
+    fs.readFileSync(
+      path.join(ROOT, "src/components/scheduling/staff-agenda-dialogs.tsx"),
+      "utf8"
+    ),
+  ].join("\n");
   assert.match(staffWorkspace, /id="novo-paciente-erro"/);
   assert.match(staffWorkspace, /Limpar filtros/);
 });

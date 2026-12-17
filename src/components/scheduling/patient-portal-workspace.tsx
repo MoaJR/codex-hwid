@@ -1,9 +1,17 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { ColumnDef } from "@tanstack/react-table";
 import { getPatientHistoryStatusMeta } from "@/modules/scheduling/outcomes.mjs";
-import type { PatientSchedulingViewDto } from "@/modules/scheduling/scheduling-store";
+import type {
+  PatientAppointmentDto,
+  PatientRequestDto,
+  PatientSchedulingViewDto,
+} from "@/modules/scheduling/scheduling-store";
+import { DataTable } from "@/components/dashboard/data-table";
+import { PanelDialog } from "@/components/dashboard/panel-dialog";
+import { SlotPicker } from "@/components/scheduling/slot-picker";
 
 function formatDateTimeSp(iso: string, timezone = "America/Sao_Paulo"): string {
   try {
@@ -38,11 +46,20 @@ const REQUEST_STATUS_INFO: Record<
 
 export function PatientPortalWorkspace({
   initialView,
+  initialAction,
 }: {
   initialView: PatientSchedulingViewDto;
+  initialAction?: string;
 }) {
   const router = useRouter();
   const view = initialView;
+  const bookingSectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (initialAction === "solicitar") {
+      bookingSectionRef.current?.scrollIntoView({ behavior: "auto", block: "start" });
+    }
+  }, [initialAction]);
 
   const [selectedServiceCode, setSelectedServiceCode] = useState(
     view.services[0]?.code ?? ""
@@ -192,6 +209,127 @@ export function PatientPortalWorkspace({
     }
   }
 
+  const [requestSearch, setRequestSearch] = useState("");
+  const [historySearch, setHistorySearch] = useState("");
+
+  const filteredRequests = useMemo(() => {
+    const q = requestSearch.trim().toLowerCase();
+    if (!q) return view.requests;
+    return view.requests.filter((r) =>
+      `${r.serviceLabel} ${formatDateTimeSp(r.startsAt, r.timezone)}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [view.requests, requestSearch]);
+
+  const filteredHistory = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    if (!q) return view.recentHistory;
+    return view.recentHistory.filter((a) =>
+      `${a.serviceLabel} ${formatDateTimeSp(a.startsAt, a.timezone)}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [view.recentHistory, historySearch]);
+
+  const withdrawTarget = useMemo(
+    () => view.requests.find((r) => r.id === confirmWithdrawId) ?? null,
+    [view.requests, confirmWithdrawId]
+  );
+
+  const requestColumns = useMemo<Array<ColumnDef<PatientRequestDto>>>(
+    () => [
+      {
+        accessorKey: "serviceLabel",
+        header: "Atendimento",
+        cell: ({ row }) => (
+          <div className="data-table-cell-main">
+            <span className="data-table-cell-title">{row.original.serviceLabel}</span>
+            <span className="data-table-cell-sub">{modalityLabel(row.original.modality)}</span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "startsAt",
+        header: "Horário solicitado",
+        cell: ({ row }) => (
+          <span>{formatDateTimeSp(row.original.startsAt, row.original.timezone)}</span>
+        ),
+      },
+      {
+        accessorKey: "status",
+        header: "Situação",
+        cell: ({ row }) => {
+          const info = REQUEST_STATUS_INFO[row.original.status] ?? {
+            label: row.original.status,
+            badgeClass: "",
+          };
+          return (
+            <span className={`status-badge ${info.badgeClass}`.trim()}>
+              <span className="status-badge-dot" aria-hidden="true" />
+              {info.label}
+            </span>
+          );
+        },
+      },
+      {
+        id: "actions",
+        header: "Ações",
+        enableSorting: false,
+        cell: ({ row }) =>
+          row.original.status === "PENDING" ? (
+            <button
+              type="button"
+              className="button button-secondary button-sm"
+              disabled={Boolean(busyKey)}
+              onClick={() => setConfirmWithdrawId(row.original.id)}
+            >
+              Retirar solicitação
+            </button>
+          ) : (
+            <span className="muted">—</span>
+          ),
+      },
+    ],
+    [busyKey]
+  );
+
+  const historyColumns = useMemo<Array<ColumnDef<PatientAppointmentDto>>>(
+    () => [
+      {
+        accessorKey: "serviceLabel",
+        header: "Atendimento",
+        cell: ({ row }) => (
+          <div className="data-table-cell-main">
+            <span className="data-table-cell-title">{row.original.serviceLabel}</span>
+            <span className="data-table-cell-sub">{modalityLabel(row.original.modality)}</span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "startsAt",
+        header: "Data e horário",
+        cell: ({ row }) => (
+          <span>{formatDateTimeSp(row.original.startsAt, row.original.timezone)}</span>
+        ),
+      },
+      {
+        accessorKey: "status",
+        header: "Situação",
+        cell: ({ row }) => {
+          const meta = getPatientHistoryStatusMeta(row.original.status);
+          return (
+            <span className={`status-badge ${meta.badgeClass}`.trim()}>
+              <span className="status-badge-dot" aria-hidden="true" />
+              {meta.label}
+            </span>
+          );
+        },
+      },
+    ],
+    []
+  );
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
       {errorMessage && (
@@ -288,14 +426,19 @@ export function PatientPortalWorkspace({
         )}
       </section>
 
-      {/* 2. Solicitar horário do catálogo */}
-      <section className="panel" aria-labelledby="titulo-solicitar-horario" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+      {/* 2. Solicitar horário do catálogo com SlotPicker Visual */}
+      <section
+        ref={bookingSectionRef}
+        className="panel"
+        aria-labelledby="titulo-solicitar-horario"
+        style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}
+      >
         <div>
           <h2 id="titulo-solicitar-horario" style={{ fontSize: "var(--text-lg)" }}>
             Solicitar novo horário
           </h2>
           <p className="muted">
-            Escolha a modalidade desejada e uma opção livre do catálogo.{" "}
+            Escolha a modalidade desejada, o dia e o horário livre do catálogo.{" "}
             <strong>A solicitação não reserva o horário automaticamente:</strong> a confirmação
             ocorre após análise e aprovação da equipe.
           </p>
@@ -310,68 +453,33 @@ export function PatientPortalWorkspace({
               Você já possui um pedido aguardando confirmação para{" "}
               <strong>{formatDateTimeSp(activePendingRequest.startsAt, activePendingRequest.timezone)}</strong>{" "}
               ({activePendingRequest.serviceLabel}). Caso prefira escolher outra data, retire a
-              solicitação abaixo antes de enviar um novo pedido.
+              solicitação na tabela abaixo antes de enviar um novo pedido.
             </p>
           </div>
         ) : view.services.length === 0 ? (
           <p className="muted">O catálogo de serviços não está disponível para solicitação no momento.</p>
         ) : (
           <form className="form-stack" onSubmit={handleSubmitRequest}>
-            <div className="field">
-              <label htmlFor="portal-servico" className="field-label">
-                Tipo de atendimento
-              </label>
-              <select
-                id="portal-servico"
-                value={selectedServiceCode}
-                onChange={(e) => {
-                  setSelectedServiceCode(e.target.value);
-                  setSelectedSlotIso("");
-                }}
-                className="field-select"
-                disabled={Boolean(busyKey)}
-              >
-                {view.services.map((s) => (
-                  <option key={s.code} value={s.code}>
-                    {s.label} ({s.durationMinutes} min)
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="field">
-              <label htmlFor="portal-horario" className="field-label">
-                Opções de data e horário disponíveis
-              </label>
-              {availableSlots.length === 0 ? (
-                <div className="context-notice" role="status">
-                  <p className="muted">
-                    Não há horários livres publicados para este tipo de atendimento nos próximos
-                    dias. Tente outra modalidade ou entre em contato com a recepção.
-                  </p>
-                </div>
-              ) : (
-                <select
-                  id="portal-horario"
-                  value={effectiveSlot}
-                  onChange={(e) => setSelectedSlotIso(e.target.value)}
-                  className="field-select"
-                  disabled={Boolean(busyKey)}
-                >
-                  {availableSlots.map((slot) => (
-                    <option key={slot.startsAt} value={slot.startsAt}>
-                      {formatDateTimeSp(slot.startsAt, view.timezone)}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
+            <SlotPicker
+              services={view.services}
+              selectedServiceCode={selectedServiceCode}
+              onSelectService={(code) => {
+                setSelectedServiceCode(code);
+                setSelectedSlotIso("");
+              }}
+              slots={availableSlots}
+              selectedSlotIso={effectiveSlot}
+              onSelectSlot={setSelectedSlotIso}
+              timezone={view.timezone}
+              disabled={Boolean(busyKey)}
+              emptyMessage="Não há horários livres publicados para este tipo de atendimento nos próximos dias. Tente outra modalidade ou entre em contato com a recepção."
+            />
 
             <div>
               <button
                 type="submit"
                 className="button"
-                disabled={Boolean(busyKey) || availableSlots.length === 0}
+                disabled={Boolean(busyKey) || availableSlots.length === 0 || !effectiveSlot}
                 aria-busy={busyKey === "create-req"}
               >
                 {busyKey === "create-req"
@@ -383,122 +491,132 @@ export function PatientPortalWorkspace({
         )}
       </section>
 
-      {/* 3. Acompanhamento de solicitações */}
-      <section className="panel" aria-labelledby="titulo-minhas-solicitacoes" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-        <h2 id="titulo-minhas-solicitacoes" style={{ fontSize: "var(--text-lg)" }}>
-          Minhas solicitações de horário
-        </h2>
+      {/* 3. Acompanhamento de solicitações em DataTable */}
+      <DataTable
+        caption="Minhas solicitações de horário enviadas ao consultório"
+        title="Minhas solicitações de horário"
+        subtitle="Acompanhe os pedidos enviados e a decisão da equipe."
+        data={filteredRequests}
+        columns={requestColumns}
+        getRowId={(row) => row.id}
+        initialSorting={[{ id: "startsAt", desc: true }]}
+        defaultPageSize={25}
+        searchValue={requestSearch}
+        onSearchChange={setRequestSearch}
+        searchLabel="Buscar nas minhas solicitações"
+        searchPlaceholder="Filtrar por tipo de atendimento ou data..."
+        renderMobileCard={(req) => {
+          const info = REQUEST_STATUS_INFO[req.status] ?? {
+            label: req.status,
+            badgeClass: "",
+          };
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+              <div className="action-cluster" style={{ justifyContent: "space-between" }}>
+                <span className={`status-badge ${info.badgeClass}`.trim()}>
+                  <span className="status-badge-dot" aria-hidden="true" />
+                  {info.label}
+                </span>
+                <span className="eyebrow">{modalityLabel(req.modality)}</span>
+              </div>
+              <strong style={{ color: "var(--brand-deep)" }}>{req.serviceLabel}</strong>
+              <span className="muted">
+                Horário solicitado: {formatDateTimeSp(req.startsAt, req.timezone)}
+              </span>
+              {req.status === "PENDING" && (
+                <div>
+                  <button
+                    type="button"
+                    className="button button-secondary button-sm"
+                    disabled={Boolean(busyKey)}
+                    onClick={() => setConfirmWithdrawId(req.id)}
+                  >
+                    Retirar solicitação
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        }}
+        emptyTitle="Nenhuma solicitação registrada"
+        emptyDescription="Você ainda não enviou solicitações de horário por este portal."
+      />
 
-        {view.requests.length === 0 ? (
-          <p className="muted">Você ainda não enviou solicitações de horário por este portal.</p>
-        ) : (
-          <div className="editorial-list">
-            {view.requests.map((req) => {
-              const info = REQUEST_STATUS_INFO[req.status] ?? {
-                label: req.status,
-                badgeClass: "",
-              };
-
-              return (
-                <article key={req.id} className="soft-panel" style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
-                    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
-                      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-2)" }}>
-                        <span className={`status-badge ${info.badgeClass}`.trim()}>
-                          <span className="status-badge-dot" aria-hidden="true" />
-                          {info.label}
-                        </span>
-                        <span className="eyebrow">{modalityLabel(req.modality)}</span>
-                      </div>
-                      <strong style={{ color: "var(--brand-deep)" }}>{req.serviceLabel}</strong>
-                      <span className="muted">
-                        Horário solicitado: {formatDateTimeSp(req.startsAt, req.timezone)}
-                      </span>
-                    </div>
-
-                    {req.status === "PENDING" && confirmWithdrawId !== req.id && (
-                      <button
-                        type="button"
-                        className="button button-secondary"
-                        disabled={Boolean(busyKey)}
-                        onClick={() => setConfirmWithdrawId(req.id)}
-                      >
-                        Retirar solicitação
-                      </button>
-                    )}
-                  </div>
-
-                  {confirmWithdrawId === req.id && (
-                    <div className="panel" style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-                      <strong style={{ color: "var(--brand-deep)" }}>
-                        Confirmar retirada desta solicitação pendente?
-                      </strong>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
-                        <button
-                          type="button"
-                          className="button button-danger"
-                          disabled={Boolean(busyKey)}
-                          aria-busy={busyKey === `withdraw-${req.id}`}
-                          onClick={() => handleWithdrawRequest(req.id, req.version)}
-                        >
-                          Confirmar retirada
-                        </button>
-                        <button
-                          type="button"
-                          className="button button-secondary"
-                          disabled={Boolean(busyKey)}
-                          onClick={() => setConfirmWithdrawId(null)}
-                        >
-                          Manter solicitação
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* 4. Histórico recente */}
+      {/* 4. Histórico recente em DataTable */}
       {view.recentHistory.length > 0 && (
-        <section className="panel" aria-labelledby="titulo-historico-atendimentos" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-          <h2 id="titulo-historico-atendimentos" style={{ fontSize: "var(--text-lg)" }}>
-            Histórico recente
-          </h2>
-          <div className="editorial-list">
-            {view.recentHistory.map((appt) => {
-              const historyMeta = getPatientHistoryStatusMeta(appt.status);
-              return (
-                <div
-                  key={appt.id}
-                  className="soft-panel"
-                  style={{
-                    padding: "var(--space-4)",
-                    display: "flex",
-                    flexWrap: "wrap",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "var(--space-2)",
-                  }}
-                >
-                  <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                    <strong style={{ color: "var(--brand-deep)" }}>{appt.serviceLabel}</strong>
-                    <span className="muted">
-                      {formatDateTimeSp(appt.startsAt, appt.timezone)} • {modalityLabel(appt.modality)}
-                    </span>
-                  </div>
+        <DataTable
+          caption="Histórico recente dos seus atendimentos"
+          title="Histórico recente"
+          subtitle="Registro dos seus atendimentos anteriores."
+          data={filteredHistory}
+          columns={historyColumns}
+          getRowId={(row) => row.id}
+          initialSorting={[{ id: "startsAt", desc: true }]}
+          defaultPageSize={25}
+          searchValue={historySearch}
+          onSearchChange={setHistorySearch}
+          searchLabel="Buscar no histórico de atendimentos"
+          searchPlaceholder="Filtrar histórico por atendimento ou data..."
+          renderMobileCard={(appt) => {
+            const historyMeta = getPatientHistoryStatusMeta(appt.status);
+            return (
+              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                <div className="action-cluster" style={{ justifyContent: "space-between" }}>
+                  <strong style={{ color: "var(--brand-deep)" }}>{appt.serviceLabel}</strong>
                   <span className={`status-badge ${historyMeta.badgeClass}`.trim()}>
                     <span className="status-badge-dot" aria-hidden="true" />
                     {historyMeta.label}
                   </span>
                 </div>
-              );
-            })}
-          </div>
-        </section>
+                <span className="muted">
+                  {formatDateTimeSp(appt.startsAt, appt.timezone)} • {modalityLabel(appt.modality)}
+                </span>
+              </div>
+            );
+          }}
+          emptyTitle="Sem histórico recente"
+        />
       )}
+
+      <PanelDialog
+        open={Boolean(withdrawTarget)}
+        onClose={() => setConfirmWithdrawId(null)}
+        eyebrow="Solicitação pendente"
+        title="Confirmar retirada desta solicitação?"
+        description="Ao retirar a pendência atual, você poderá escolher imediatamente outra data ou modalidade."
+        footer={
+          withdrawTarget ? (
+            <>
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={Boolean(busyKey)}
+                onClick={() => setConfirmWithdrawId(null)}
+              >
+                Manter solicitação
+              </button>
+              <button
+                type="button"
+                className="button button-danger"
+                disabled={Boolean(busyKey)}
+                aria-busy={busyKey === `withdraw-${withdrawTarget.id}`}
+                onClick={() => handleWithdrawRequest(withdrawTarget.id, withdrawTarget.version)}
+              >
+                Confirmar retirada
+              </button>
+            </>
+          ) : undefined
+        }
+      >
+        {withdrawTarget && (
+          <div className="soft-panel" style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "4px" }}>
+            <strong style={{ color: "var(--brand-deep)" }}>{withdrawTarget.serviceLabel}</strong>
+            <span className="muted">
+              {formatDateTimeSp(withdrawTarget.startsAt, withdrawTarget.timezone)}
+            </span>
+          </div>
+        )}
+      </PanelDialog>
     </div>
   );
 }

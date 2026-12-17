@@ -9,9 +9,16 @@ export const metadata: Metadata = {
   title: "Meus atendimentos",
 };
 
-export default async function PainelAcompanhamentoPage() {
+export default async function PainelAcompanhamentoPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ acao?: string }>;
+}) {
   const actor = await requirePatientPage();
-  const res = await getPatientPortalSchedulingView(actor);
+  const [res, params] = await Promise.all([
+    getPatientPortalSchedulingView(actor),
+    searchParams,
+  ]);
 
   if (!res.ok) {
     if (res.code === "FORBIDDEN") {
@@ -41,7 +48,10 @@ export default async function PainelAcompanhamentoPage() {
         description="Acompanhe seus próprios horários confirmados, solicite opções disponíveis do catálogo ou gerencie solicitações em análise."
       />
 
-      <PatientPortalWorkspace initialView={res.view} />
+      <PatientPortalWorkspace
+        initialView={res.view}
+        initialAction={params.acao}
+      />
     </>
   );
 }

@@ -2,6 +2,7 @@ import React from "react";
 import { redirect } from "next/navigation";
 import { requirePanelPage } from "@/server/auth/guards";
 import { AppShell } from "@/components/dashboard/app-shell";
+import { getNavigationBadges } from "@/modules/account/overview-summary";
 import {
   mobileNavigationForRoles,
   navigationForRoles,
@@ -22,8 +23,11 @@ export default async function PainelLayout({
     redirect("/login");
   }
 
-  const navigationGroups = navigationForRoles(actor.roles);
-  const mobileNav = mobileNavigationForRoles(actor.roles);
+  const [navigationGroups, mobileNav, navBadges] = await Promise.all([
+    Promise.resolve(navigationForRoles(actor.roles)),
+    Promise.resolve(mobileNavigationForRoles(actor.roles)),
+    getNavigationBadges(actor),
+  ]);
 
   return (
     <AppShell
@@ -33,6 +37,7 @@ export default async function PainelLayout({
       navigationGroups={navigationGroups}
       mobileItems={mobileNav.items}
       mobileHasMore={mobileNav.hasMore}
+      navBadges={navBadges}
     >
       {children}
     </AppShell>

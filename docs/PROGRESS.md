@@ -1,5 +1,27 @@
 # Progresso — atualizado em 17/12/2026
 
+## Reestruturação Completa dos Painéis Autenticados: Sistema de Gestão Interconectado, Tabelas Headless (`@tanstack/react-table`), Gestos e Animações (`framer-motion`) e Aceite Completo (45/45 Unit + 34/34 Playwright + 27/27 Scheduling E2E) — 17/12/2026
+- **Primitivas modernas de gestão e identidade preservada (`package.json`, `src/app/globals.css`, `src/components/dashboard/data-table.tsx`, `src/components/dashboard/panel-dialog.tsx`, `src/components/dashboard/panel-tabs.tsx`, `src/components/scheduling/slot-picker.tsx`):**
+  - Adicionados `@tanstack/react-table` (`^8.21.3`), `framer-motion` (`^15.0.3`) e `lucide-react` (`^1.94.0`), mantendo **zero cores hexadecimais avulsas** em `src/app/globals.css` e 100% das classes estáticas verificadas por `tests/design-tokens.test.mjs`.
+  - `DataTable`: tabela semântica em desktop (`>= 820px`, `<caption>`, `<th scope="col">`, ordenação por coluna com `aria-sort`, busca instantânea com limpeza rápida, filtros customizados e paginação 10/25/50) e conversão automática para cards responsivos em mobile (`< 820px`, zero overflow de `320px` a `1440px`).
+  - `PanelDialog`: suporta Modais centralizados e *SlideDrawers* laterais direitos com gesto tátil de arrastar para fechar (`drag="x"`), `Escape`, clique no backdrop, foco contido (`Tab`/`Shift+Tab`) e devolução de foco ao acionador.
+  - `PanelTabs`: abas acessíveis (`role="tablist"`, navegação por setas/`Home`/`End`), indicador compartilhado animado (`layoutId`) e suporte a swipe horizontal em dispositivos de toque.
+  - `SlotPicker`: seletor visual em 3 passos (1. Serviço/modalidade → 2. Dia com contagem de vagas → 3. Chips de horário em `America/Sao_Paulo` + barra de resumo), substituindo `<select>` longos tanto na equipe quanto no Portal do Paciente.
+- **Casca autenticada aprimorada e central de dados interconectada (`src/components/dashboard/app-shell.tsx`, `src/app/painel/layout.tsx`, `src/modules/account/overview-summary.ts`, `src/modules/scheduling/scheduling-store.ts`):**
+  - `AppShell` envolvida em `<MotionConfig reducedMotion="user">`, com barra superior contextual desktop (`.app-desktop-topbar`, breadcrumb e ações rápidas por papel), avatar de iniciais, contadores vivos na navegação (`getNavigationBadges`) e gesto de swipe para fechar na gaveta mobile (`#app-mobile-drawer`).
+  - `getAuthenticatedOverviewData` alimenta `/painel` em tempo real com isolamento estrito por permissão (`APPOINTMENT_WRITE`, `CONTENT_WRITE`, `SETTINGS_MANAGE`, `PATIENT_PORTAL`), interligando KPIs, próximas consultas, fila de solicitações e conteúdos recentes por deep-links (`?tab=...`, `?acao=...`, `?status=...`, `?inspect=...`).
+- **Todos os módulos de `/painel/*` reconstruídos e conectados:**
+  - `/painel/agenda` (`staff-agenda-workspace.tsx`, `staff-agenda-dialogs.tsx`, `staff-appointment-drawer.tsx`, `staff-availability-tab.tsx`): KPIs interativos + 4 abas sincronizadas com a URL (`Consultas`, `Solicitações`, `Pacientes` com diretório tabular completo e agendamento em 1 clique, e `Disponibilidade` para `DOCTOR`), inspeção rápida em *SlideDrawer* lateral e modais dedicados para `+ Nova consulta`, `+ Cadastrar paciente` e reagendamento.
+  - `/painel/conteudos`, `/novo` e `/[id]` (`editorial-table-workspace.tsx`, `article-editor-form.tsx`): `DataTable` editorial com abas de contagem real, busca e filtro por categoria; editor em 2 colunas com *drag-and-drop* de blocos (`Reorder.Group` + alça dedicada e botões acessíveis `↑ Subir` / `↓ Descer`) e sidebar *sticky* de workflow + checklist de prontidão.
+  - `/painel/administracao` (`secretary-access-panel.tsx`): KPIs clicáveis conectados ao filtro editorial + `DataTable` da equipe de secretaria com modal `+ Cadastrar secretaria`.
+  - `/painel/acompanhamento` (`patient-portal-workspace.tsx`) e `/painel/conta` (`account-security-forms.tsx`): Portal do Paciente com `SlotPicker` visual e `DataTable` buscáveis para solicitações e histórico (até 80 registros paginados); conta com avatar e checklist em tempo real dos requisitos de senha (12+ caracteres).
+- **Validação completa executada em 17/12/2026:**
+  - `npm test`: **45/45** testes aprovados.
+  - `npm run typecheck`: saída `0`.
+  - `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next`: compilado sem erros nem avisos.
+  - `npm run scheduling:check` (`ready`) e `npm run e2e:scheduling -- --confirm E2E`: **27/27** checks `true` (`failedChecks: []`).
+  - `E2E_REUSE_SERVER=1 E2E_CONFIRM=E2E npm run e2e:frontend`: **34/34** testes Playwright aprovados em `desktop-chromium` e `mobile-chromium`.
+
 ## Redesign Editorial Acolhedor, Iconografia Monoline/Duotone, Vetores Serenos e Aceite Completo Playwright (34/34) — 17/12/2026
 - **Pesquisa de referências em psiquiatria e excelência médica (McLean Hospital, Talkiatry, Alma, Sheppard Pratt, Holiste):**
   - Incorporados padrões de autoridade serena e acolhimento humano sem estética fria/hospitalar nem aparência genérica de SaaS: superfícies claras com profundidade sutil, retrato médico emoldurado por halo vetorial orgânico, iconografia monoline com toque duotone suave em chips tintados, jornada clínica numerada em 3 etapas (`01` → `02` → `03`) e checklists clínicos estruturados.

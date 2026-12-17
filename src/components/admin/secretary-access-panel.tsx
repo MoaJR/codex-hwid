@@ -1,8 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { ColumnDef } from "@tanstack/react-table";
+import { UserPlus } from "lucide-react";
 import type { SecretaryAccountDto } from "@/modules/account/provisioning";
+import { DataTable } from "@/components/dashboard/data-table";
+import { PanelDialog } from "@/components/dashboard/panel-dialog";
 
 function formatDatePtBr(iso: string): string {
   try {
@@ -24,12 +28,62 @@ export function SecretaryAccessPanel({
 }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [initialPassword, setInitialPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const filteredSecretaries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return initialSecretaries;
+    return initialSecretaries.filter(
+      (s) => s.name.toLowerCase().includes(q) || s.email.toLowerCase().includes(q)
+    );
+  }, [initialSecretaries, searchQuery]);
+
+  const columns = useMemo<Array<ColumnDef<SecretaryAccountDto>>>(
+    () => [
+      {
+        accessorKey: "name",
+        header: "Profissional",
+        cell: ({ row }) => (
+          <div className="data-table-cell-main">
+            <span className="data-table-cell-title">{row.original.name}</span>
+            <span className="data-table-cell-sub">Recepção e agenda única</span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "email",
+        header: "E-mail de login",
+        cell: ({ row }) => (
+          <span style={{ overflowWrap: "anywhere" }}>{row.original.email}</span>
+        ),
+      },
+      {
+        id: "scope",
+        header: "Escopo",
+        enableSorting: false,
+        cell: () => (
+          <span className="status-badge status-info">
+            <span className="status-badge-dot" aria-hidden="true" />
+            Secretaria ativa
+          </span>
+        ),
+      },
+      {
+        accessorKey: "createdAt",
+        header: "Cadastrada em",
+        cell: ({ row }) => (
+          <span className="muted">{formatDatePtBr(row.original.createdAt)}</span>
+        ),
+      },
+    ],
+    []
+  );
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -90,63 +144,73 @@ export function SecretaryAccessPanel({
   }
 
   return (
-    <section
-      className="panel"
-      aria-labelledby="titulo-equipe-secretaria"
-      style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}
-    >
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "var(--space-3)",
-        }}
-      >
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)", minWidth: 0 }}>
-          <h2 id="titulo-equipe-secretaria" style={{ fontSize: "var(--text-lg)" }}>
-            Acesso operacional da secretaria ({initialSecretaries.length})
-          </h2>
-          <p className="muted">
-            Contas com papel <strong>Secretaria</strong> operam exclusivamente a fila e as consultas
-            da agenda única, sem acesso ao CMS editorial ou a esta área administrativa.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          className={showForm ? "button button-secondary" : "button"}
-          onClick={() => {
-            setErrorMsg(null);
-            setSuccessMsg(null);
-            setShowForm((prev) => !prev);
-          }}
-          aria-expanded={showForm}
-        >
-          {showForm ? "Fechar formulário" : "+ Cadastrar secretaria"}
-        </button>
-      </div>
-
-      {errorMsg && (
-        <div id="sec-form-error" className="context-notice context-notice-danger" role="alert">
-          <p className="form-error">{errorMsg}</p>
-        </div>
-      )}
-
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
       {successMsg && (
         <div className="context-notice context-notice-success" role="status" aria-live="polite">
           <p style={{ fontWeight: 600 }}>{successMsg}</p>
         </div>
       )}
 
-      {showForm && (
-        <form
-          className="soft-panel form-stack"
-          style={{ padding: "var(--space-4)" }}
-          onSubmit={handleSubmit}
-          noValidate
-        >
+      <DataTable
+        caption="Contas operacionais de secretaria"
+        title={`Acesso operacional da secretaria (${initialSecretaries.length})`}
+        subtitle="Contas com papel Secretaria operam exclusivamente a fila e as consultas da agenda única, sem acesso ao CMS editorial ou a esta área administrativa."
+        headerActions={
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              setErrorMsg(null);
+              setSuccessMsg(null);
+              setShowForm(true);
+            }}
+          >
+            <UserPlus className="site-icon-sm" aria-hidden="true" focusable="false" />
+            <span>+ Cadastrar secretaria</span>
+          </button>
+        }
+        data={filteredSecretaries}
+        columns={columns}
+        getRowId={(row) => row.id}
+        searchValue={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchLabel="Buscar secretária por nome ou e-mail"
+        searchPlaceholder="Filtrar secretárias por nome ou e-mail..."
+        renderMobileCard={(sec) => (
+          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-2)" }}>
+              <strong style={{ color: "var(--brand-deep)" }}>{sec.name}</strong>
+              <span className="status-badge status-info">
+                <span className="status-badge-dot" aria-hidden="true" />
+                Secretaria ativa
+              </span>
+            </div>
+            <span className="muted" style={{ overflowWrap: "anywhere" }}>
+              {sec.email}
+            </span>
+            <span className="muted" style={{ fontSize: "var(--text-xs)" }}>
+              Desde {formatDatePtBr(sec.createdAt)}
+            </span>
+          </div>
+        )}
+        emptyTitle="Nenhuma conta de secretaria encontrada"
+        emptyDescription="Cadastre o acesso operacional da recepção para auxiliar na gestão da fila e das consultas."
+      />
+
+      <PanelDialog
+        open={showForm}
+        onClose={() => setShowForm(false)}
+        eyebrow="Equipe operacional"
+        title="Cadastrar acesso da secretaria"
+        description="A conta criada terá acesso restrito à agenda clínica e à própria segurança de conta."
+      >
+        <form className="form-stack" onSubmit={handleSubmit} noValidate>
+          {errorMsg && (
+            <div id="sec-form-error" className="context-notice context-notice-danger" role="alert">
+              <p className="form-error">{errorMsg}</p>
+            </div>
+          )}
+
           <div className="form-grid form-grid-2">
             <div className="field">
               <label htmlFor="sec-name" className="field-label">
@@ -209,46 +273,21 @@ export function SecretaryAccessPanel({
             />
           </div>
 
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
+          <div className="action-cluster" style={{ justifyContent: "flex-end" }}>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setShowForm(false)}
+              disabled={loading}
+            >
+              Cancelar
+            </button>
             <button type="submit" className="button" disabled={loading} aria-busy={loading}>
               {loading ? "Criando acesso..." : "Confirmar acesso da secretaria"}
             </button>
           </div>
         </form>
-      )}
-
-      {initialSecretaries.length === 0 ? (
-        <p className="muted">Nenhuma conta de secretaria cadastrada até o momento.</p>
-      ) : (
-        <div className="editorial-list">
-          {initialSecretaries.map((sec) => (
-            <div
-              key={sec.id}
-              className="soft-panel"
-              style={{
-                padding: "var(--space-4)",
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "var(--space-3)",
-              }}
-            >
-              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)", minWidth: 0, overflowWrap: "anywhere" }}>
-                <strong style={{ color: "var(--brand-deep)" }}>{sec.name}</strong>
-                <span className="muted">{sec.email}</span>
-              </div>
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-2)" }}>
-                <span className="status-badge status-info">
-                  <span className="status-badge-dot" aria-hidden="true" />
-                  Secretaria ativa
-                </span>
-                <span className="muted">Desde {formatDatePtBr(sec.createdAt)}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
+      </PanelDialog>
+    </div>
   );
 }

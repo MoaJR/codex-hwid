@@ -4,6 +4,8 @@ import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { AnimatePresence, MotionConfig, motion, type PanInfo } from "framer-motion";
+import { CalendarPlus, ChevronRight, ExternalLink, FilePlus2 } from "lucide-react";
 import { DOCTOR_CONFIG } from "@/config/doctor";
 import { PanelIcon } from "@/components/dashboard/icons";
 import {
@@ -13,6 +15,12 @@ import {
   type PanelProfile,
 } from "@/modules/account/panel-access.mjs";
 
+export interface AppShellNavBadges {
+  schedule?: number;
+  content?: number;
+  patient?: number;
+}
+
 export interface AppShellProps {
   userName: string;
   roles: string[];
@@ -20,7 +28,17 @@ export interface AppShellProps {
   navigationGroups: PanelNavigationGroup[];
   mobileItems: PanelModuleItem[];
   mobileHasMore: boolean;
+  navBadges?: AppShellNavBadges;
   children: React.ReactNode;
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "DV";
+  if (parts.length === 1) return (parts[0]?.slice(0, 2) ?? "DV").toUpperCase();
+  const first = parts[0]?.[0] ?? "D";
+  const last = parts[parts.length - 1]?.[0] ?? "V";
+  return `${first}${last}`.toUpperCase();
 }
 
 export function AppShell({
@@ -30,6 +48,7 @@ export function AppShell({
   navigationGroups,
   mobileItems,
   mobileHasMore,
+  navBadges,
   children,
 }: AppShellProps) {
   const pathname = usePathname() || "/painel";
@@ -181,6 +200,29 @@ export function AppShell({
     ? "app-sidebar-patient"
     : "app-sidebar-professional";
 
+  const initials = getInitials(userName);
+  const canQuickSchedule =
+    !isPatientPortal && (roles.includes("DOCTOR") || roles.includes("SECRETARY"));
+  const canQuickContent =
+    !isPatientPortal && (roles.includes("DOCTOR") || roles.includes("ADMIN"));
+
+  const badgeForModule = (moduleId: string): number | undefined => {
+    if (!navBadges) return undefined;
+    if (moduleId === "schedule") return navBadges.schedule;
+    if (moduleId === "content") return navBadges.content;
+    if (moduleId === "patient") return navBadges.patient;
+    return undefined;
+  };
+
+  const handleMobileDrawerDragEnd = (
+    _event: MouseEvent | TouchEvent | PointerEvent,
+    info: PanInfo
+  ) => {
+    if (info.offset.x < -80 || info.velocity.x < -420) {
+      closeDrawer();
+    }
+  };
+
   const primaryNavLabel = isPatientPortal
     ? "Navegação do portal do paciente"
     : "Navegação do painel profissional";
@@ -192,12 +234,13 @@ export function AppShell({
     : "Navegação rápida do painel";
 
   return (
-    <div
-      className="app-shell"
-      data-experience={profile.experience}
-      data-collapsed={collapsed ? "true" : "false"}
-      data-ready={hydratedReady ? "true" : "false"}
-    >
+    <MotionConfig reducedMotion="user">
+      <div
+        className="app-shell"
+        data-experience={profile.experience}
+        data-collapsed={collapsed ? "true" : "false"}
+        data-ready={hydratedReady ? "true" : "false"}
+      >
       <a href="#painel-conteudo-principal" className="skip-link">
         Pular para o conteúdo do painel
       </a>
@@ -251,16 +294,26 @@ export function AppShell({
               <ul className="app-nav-list">
                 {group.items.map((item) => {
                   const isCurrent = currentSection.activeId === item.id;
+                  const badgeCount = badgeForModule(item.id);
                   return (
                     <li key={item.id}>
                       <Link
                         href={item.href}
                         className="app-nav-link"
                         aria-current={isCurrent ? "page" : undefined}
-                        title={item.title}
+                        title={
+                          badgeCount
+                            ? `${item.title} (${badgeCount})`
+                            : item.title
+                        }
                       >
                         <PanelIcon name={item.icon} />
                         <span className="app-nav-label">{item.title}</span>
+                        {typeof badgeCount === "number" && badgeCount > 0 && (
+                          <span className="app-nav-badge" aria-hidden="true">
+                            {badgeCount}
+                          </span>
+                        )}
                       </Link>
                     </li>
                   );
@@ -271,9 +324,14 @@ export function AppShell({
         </nav>
 
         <div className="app-sidebar-footer">
-          <div className="app-user-badge">
-            <span className="app-user-name">{userName}</span>
-            <span className="app-user-role">{profile.badgeLabel}</span>
+          <div className="app-user-row">
+            <span className="app-user-avatar" aria-hidden="true">
+              {initials}
+            </span>
+            <div className="app-user-badge" style={{ padding: 0, minWidth: 0 }}>
+              <span className="app-user-name">{userName}</span>
+              <span className="app-user-role">{profile.badgeLabel}</span>
+            </div>
           </div>
 
           <button
@@ -324,99 +382,166 @@ export function AppShell({
         </button>
       </header>
 
-      {/* Mobile Accessible Drawer (≤ 900px) */}
-      {drawerOpen && (
-        <>
-          <div className="drawer-backdrop" onClick={closeDrawer} aria-hidden="true" />
-          <div
-            ref={drawerRef}
-            id="app-mobile-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-label={drawerNavLabel}
-            className={`app-drawer ${sidebarThemeClass}`}
-          >
-            <div className="app-sidebar-header">
-              <div className="app-brand-lockup">
-                <span className="app-brand-mark">
-                  <Image
-                    src={DOCTOR_CONFIG.brandAssets.iconLogo.src}
-                    alt=""
-                    aria-hidden="true"
-                    width={28}
-                    height={34}
-                    style={{ width: "24px", height: "auto" }}
-                  />
-                </span>
-                <span className="app-brand-text">
-                  <span className="app-brand-title">{profile.panelTitle}</span>
-                  <span className="app-brand-subtitle">{profile.brandSubtitle}</span>
-                </span>
-              </div>
-
-              <button
-                type="button"
-                className="app-collapse-btn"
-                onClick={closeDrawer}
-                aria-label="Fechar menu"
-              >
-                <PanelIcon name="close" />
-              </button>
-            </div>
-
-            <nav className="app-nav-scroll" aria-label={drawerNavLabel}>
-              {navigationGroups.map((group, groupIndex) => (
-                <div key={group.label} className="app-nav-group">
-                  <span className="app-nav-group-label">{group.label}</span>
-                  <ul className="app-nav-list">
-                    {group.items.map((item, itemIndex) => {
-                      const isCurrent = currentSection.activeId === item.id;
-                      const isFirst = groupIndex === 0 && itemIndex === 0;
-                      return (
-                        <li key={item.id}>
-                          <Link
-                            ref={isFirst ? firstDrawerLinkRef : undefined}
-                            href={item.href}
-                            className="app-nav-link"
-                            aria-current={isCurrent ? "page" : undefined}
-                          >
-                            <PanelIcon name={item.icon} />
-                            <span>{item.title}</span>
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
+      {/* Mobile Accessible Drawer with Swipe-Left Gesture (≤ 900px) */}
+      <AnimatePresence>
+        {drawerOpen && (
+          <>
+            <motion.div
+              key="mobile-drawer-backdrop"
+              className="drawer-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              onClick={closeDrawer}
+              aria-hidden="true"
+            />
+            <motion.div
+              key="mobile-drawer-panel"
+              ref={drawerRef}
+              id="app-mobile-drawer"
+              role="dialog"
+              aria-modal="true"
+              aria-label={drawerNavLabel}
+              className={`app-drawer ${sidebarThemeClass}`}
+              style={{ touchAction: "pan-y" }}
+              initial={{ x: "-100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "-100%" }}
+              transition={{ type: "tween", duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+              drag="x"
+              dragConstraints={{ left: -300, right: 0 }}
+              dragElastic={{ left: 0.18, right: 0 }}
+              onDragEnd={handleMobileDrawerDragEnd}
+            >
+              <div className="app-sidebar-header">
+                <div className="app-brand-lockup">
+                  <span className="app-brand-mark">
+                    <Image
+                      src={DOCTOR_CONFIG.brandAssets.iconLogo.src}
+                      alt=""
+                      aria-hidden="true"
+                      width={28}
+                      height={34}
+                      style={{ width: "24px", height: "auto" }}
+                    />
+                  </span>
+                  <span className="app-brand-text">
+                    <span className="app-brand-title">{profile.panelTitle}</span>
+                    <span className="app-brand-subtitle">{profile.brandSubtitle}</span>
+                  </span>
                 </div>
-              ))}
-            </nav>
 
-            <div className="app-sidebar-footer">
-              <div className="app-user-badge">
-                <span className="app-user-name">{userName}</span>
-                <span className="app-user-role">{profile.badgeLabel}</span>
+                <button
+                  type="button"
+                  className="app-collapse-btn"
+                  onClick={closeDrawer}
+                  aria-label="Fechar menu"
+                >
+                  <PanelIcon name="close" />
+                </button>
               </div>
 
-              <button
-                type="button"
-                className="app-signout-btn"
-                onClick={handleSignOut}
-                disabled={signingOut}
-                aria-busy={signingOut}
-              >
-                <PanelIcon name="logout" />
-                <span>{signingOut ? "Encerrando..." : "Sair da conta"}</span>
-              </button>
-            </div>
-          </div>
-        </>
-      )}
+              <nav className="app-nav-scroll" aria-label={drawerNavLabel}>
+                {navigationGroups.map((group, groupIndex) => (
+                  <div key={group.label} className="app-nav-group">
+                    <span className="app-nav-group-label">{group.label}</span>
+                    <ul className="app-nav-list">
+                      {group.items.map((item, itemIndex) => {
+                        const isCurrent = currentSection.activeId === item.id;
+                        const isFirst = groupIndex === 0 && itemIndex === 0;
+                        const badgeCount = badgeForModule(item.id);
+                        return (
+                          <li key={item.id}>
+                            <Link
+                              ref={isFirst ? firstDrawerLinkRef : undefined}
+                              href={item.href}
+                              className="app-nav-link"
+                              aria-current={isCurrent ? "page" : undefined}
+                            >
+                              <PanelIcon name={item.icon} />
+                              <span>{item.title}</span>
+                              {typeof badgeCount === "number" && badgeCount > 0 && (
+                                <span className="app-nav-badge" aria-hidden="true">
+                                  {badgeCount}
+                                </span>
+                              )}
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))}
+              </nav>
+
+              <div className="app-sidebar-footer">
+                <div className="app-user-row">
+                  <span className="app-user-avatar" aria-hidden="true">
+                    {initials}
+                  </span>
+                  <div className="app-user-badge" style={{ padding: 0, minWidth: 0 }}>
+                    <span className="app-user-name">{userName}</span>
+                    <span className="app-user-role">{profile.badgeLabel}</span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="app-signout-btn"
+                  onClick={handleSignOut}
+                  disabled={signingOut}
+                  aria-busy={signingOut}
+                >
+                  <PanelIcon name="logout" />
+                  <span>{signingOut ? "Encerrando..." : "Sair da conta"}</span>
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
 
       {/* Main Authenticated Content Area */}
       <div
         className="app-body"
         {...(drawerOpen ? ({ inert: true } as React.HTMLAttributes<HTMLDivElement>) : {})}
       >
+        <div className="app-desktop-topbar">
+          <div className="app-breadcrumb" aria-label="Localização atual">
+            <Link href="/painel" className="app-breadcrumb-link">
+              {profile.panelTitle}
+            </Link>
+            <ChevronRight className="site-icon-sm" aria-hidden="true" focusable="false" />
+            <span className="app-breadcrumb-current">{currentSection.title}</span>
+          </div>
+
+          <div className="app-topbar-actions">
+            {canQuickSchedule && (
+              <Link href="/painel/agenda?acao=nova-consulta" className="button button-sm">
+                <CalendarPlus className="site-icon-sm" aria-hidden="true" focusable="false" />
+                <span>Nova consulta</span>
+              </Link>
+            )}
+            {canQuickContent && (
+              <Link href="/painel/conteudos/novo" className="button button-secondary button-sm">
+                <FilePlus2 className="site-icon-sm" aria-hidden="true" focusable="false" />
+                <span>Novo rascunho</span>
+              </Link>
+            )}
+            {isPatientPortal && (
+              <Link href="/painel/acompanhamento?acao=solicitar" className="button button-sm">
+                <CalendarPlus className="site-icon-sm" aria-hidden="true" focusable="false" />
+                <span>Solicitar horário</span>
+              </Link>
+            )}
+            <Link href="/" className="button button-ghost button-sm">
+              <span>Site público</span>
+              <ExternalLink className="site-icon-sm" aria-hidden="true" focusable="false" />
+            </Link>
+          </div>
+        </div>
+
         <main id="painel-conteudo-principal" className="app-main" tabIndex={-1}>
           {children}
         </main>
@@ -461,6 +586,7 @@ export function AppShell({
           </ul>
         </nav>
       )}
-    </div>
+      </div>
+    </MotionConfig>
   );
 }

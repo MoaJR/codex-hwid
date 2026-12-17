@@ -213,14 +213,51 @@ export function AccountSecurityForms() {
             />
           </div>
 
-          <button
-            type="submit"
-            className="button"
-            disabled={passwordBusy}
-            aria-busy={passwordBusy}
-          >
-            {passwordBusy ? "Atualizando senha..." : "Salvar nova senha"}
-          </button>
+            <ul className="password-checklist" aria-label="Requisitos da nova senha">
+              <li
+                className={
+                  newPassword.length >= 12
+                    ? "password-check-item password-check-item-ok"
+                    : "password-check-item"
+                }
+              >
+                <span aria-hidden="true">{newPassword.length >= 12 ? "✓" : "•"}</span>
+                <span>Mínimo de 12 caracteres ({newPassword.length}/12)</span>
+              </li>
+              <li
+                className={
+                  newPassword.length > 0 && newPassword !== currentPassword
+                    ? "password-check-item password-check-item-ok"
+                    : "password-check-item"
+                }
+              >
+                <span aria-hidden="true">
+                  {newPassword.length > 0 && newPassword !== currentPassword ? "✓" : "•"}
+                </span>
+                <span>Diferente da senha atualmente em uso</span>
+              </li>
+              <li
+                className={
+                  confirmPassword.length >= 12 && confirmPassword === newPassword
+                    ? "password-check-item password-check-item-ok"
+                    : "password-check-item"
+                }
+              >
+                <span aria-hidden="true">
+                  {confirmPassword.length >= 12 && confirmPassword === newPassword ? "✓" : "•"}
+                </span>
+                <span>Confirmação idêntica à nova senha</span>
+              </li>
+            </ul>
+
+            <button
+              type="submit"
+              className="button"
+              disabled={passwordBusy}
+              aria-busy={passwordBusy}
+            >
+              {passwordBusy ? "Atualizando senha..." : "Salvar nova senha"}
+            </button>
         </form>
       </section>
 

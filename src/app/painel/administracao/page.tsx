@@ -52,47 +52,55 @@ export default async function PainelAdministracaoPage() {
       />
 
       <section aria-label="Indicadores do acervo editorial">
-        <div className="kpi-grid">
-          <div className="kpi-card">
-            <span className="muted">Publicados no blog</span>
-            <strong className="kpi-value">{summary.counts.published}</strong>
-            <span className="status-badge status-success" style={{ alignSelf: "flex-start" }}>
-              <span className="status-badge-dot" aria-hidden="true" />
-              Visíveis ao público
-            </span>
-          </div>
+        <div className="stat-grid stat-grid-4">
+          <Link href="/painel/conteudos?status=PUBLISHED" className="stat-card stat-card-interactive">
+            <span className="stat-card-label">Publicados no blog</span>
+            <strong className="stat-card-value">{summary.counts.published}</strong>
+            <div className="stat-card-footer">
+              <span className="status-badge status-success">
+                <span className="status-badge-dot" aria-hidden="true" />
+                Visíveis ao público
+              </span>
+            </div>
+          </Link>
 
-          <div className="kpi-card">
-            <span className="muted">Aguardando revisão</span>
-            <strong className="kpi-value">{summary.counts.inReview}</strong>
-            <span className="status-badge status-warning" style={{ alignSelf: "flex-start" }}>
-              <span className="status-badge-dot" aria-hidden="true" />
-              Em revisão
-            </span>
-          </div>
+          <Link href="/painel/conteudos?status=IN_REVIEW" className="stat-card stat-card-interactive">
+            <span className="stat-card-label">Aguardando revisão</span>
+            <strong className="stat-card-value">{summary.counts.inReview}</strong>
+            <div className="stat-card-footer">
+              <span className="status-badge status-warning">
+                <span className="status-badge-dot" aria-hidden="true" />
+                Em revisão
+              </span>
+            </div>
+          </Link>
 
-          <div className="kpi-card">
-            <span className="muted">Em elaboração</span>
-            <strong className="kpi-value">{summary.counts.draft}</strong>
-            <span className="status-badge" style={{ alignSelf: "flex-start" }}>
-              <span className="status-badge-dot" aria-hidden="true" />
-              Rascunhos
-            </span>
-          </div>
+          <Link href="/painel/conteudos?status=DRAFT" className="stat-card stat-card-interactive">
+            <span className="stat-card-label">Em elaboração</span>
+            <strong className="stat-card-value">{summary.counts.draft}</strong>
+            <div className="stat-card-footer">
+              <span className="status-badge">
+                <span className="status-badge-dot" aria-hidden="true" />
+                Rascunhos
+              </span>
+            </div>
+          </Link>
 
-          <div className="kpi-card">
-            <span className="muted">Arquivados / total</span>
-            <strong className="kpi-value">
+          <Link href="/painel/conteudos?status=ARCHIVED" className="stat-card stat-card-interactive">
+            <span className="stat-card-label">Arquivados / total</span>
+            <strong className="stat-card-value">
               {summary.counts.archived}{" "}
               <span style={{ fontSize: "var(--text-base)", fontWeight: 500, color: "var(--color-muted)" }}>
                 / {summary.counts.total}
               </span>
             </strong>
-            <span className="status-badge status-info" style={{ alignSelf: "flex-start" }}>
-              <span className="status-badge-dot" aria-hidden="true" />
-              Histórico preservado
-            </span>
-          </div>
+            <div className="stat-card-footer">
+              <span className="status-badge status-info">
+                <span className="status-badge-dot" aria-hidden="true" />
+                Histórico preservado
+              </span>
+            </div>
+          </Link>
         </div>
       </section>
 

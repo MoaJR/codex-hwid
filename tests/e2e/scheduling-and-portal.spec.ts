@@ -269,12 +269,13 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
     };
 
     try {
-      // 1) Dr. Douglas Vaz abre /painel/agenda e adiciona regra semanal
+      // 1) Dr. Douglas Vaz abre /painel/agenda, navega até a aba Disponibilidade e adiciona regra semanal
       await docPage.goto("/painel/agenda");
       await expect(
         docPage.getByRole("heading", { name: "Agenda clínica e solicitações" })
       ).toBeVisible();
 
+      await docPage.getByRole("tab", { name: /Disponibilidade/ }).click();
       await docPage.getByLabel("Dia da semana").selectOption(dayMap[spWeekdayStr] ?? "1");
       await docPage.getByRole("button", { name: "+ Adicionar regra semanal" }).click();
       await expect(
@@ -286,10 +287,13 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
       );
       expect(agendaOverflow).toBe(false);
 
-      // 2) Paciente abre /painel/acompanhamento e solicita horário
+      // 2) Paciente abre /painel/acompanhamento, vê o SlotPicker visual e solicita horário
       await patPage.goto("/painel/acompanhamento");
       await expect(
         patPage.getByRole("heading", { name: "Meus atendimentos e solicitações" })
+      ).toBeVisible();
+      await expect(
+        patPage.getByRole("group", { name: "Dias com horários livres" })
       ).toBeVisible();
 
       await patPage.getByRole("button", { name: "Enviar solicitação de horário" }).click();
@@ -300,11 +304,17 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
       );
       expect(portalOverflow).toBe(false);
 
-      // 3) Médico recarrega /painel/agenda, vê pendência na fila e aprova
-      await docPage.reload();
+      // 3) Médico abre a aba Solicitações em /painel/agenda, vê pendência na tabela e aprova
+      await docPage.goto("/painel/agenda?tab=solicitacoes");
       await docPage.getByRole("button", { name: "Aprovar horário" }).first().click();
       await expect(
         docPage.getByText("Solicitação aprovada e consulta confirmada na agenda.")
+      ).toBeVisible();
+
+      // Verifica também diretório de Pacientes conectado
+      await docPage.getByRole("tab", { name: /Pacientes/ }).click();
+      await expect(
+        docPage.getByRole("heading", { name: /Pacientes cadastrados/ })
       ).toBeVisible();
 
       // 4) Paciente recarrega /painel/acompanhamento, vê atendimento confirmado e cancela
@@ -315,8 +325,8 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
         patPage.getByText("Seu atendimento foi cancelado com sucesso.")
       ).toBeVisible();
     } finally {
-      // Limpar regras semanais criadas no teste para manter banco limpo
-      await docPage.goto("/painel/agenda");
+      // Limpar regras semanais criadas no teste na aba Disponibilidade para manter banco limpo
+      await docPage.goto("/painel/agenda?tab=disponibilidade");
       const deactivateBtns = docPage.getByRole("button", { name: "Desativar" });
       const count = await deactivateBtns.count();
       for (let i = 0; i < count; i += 1) {
@@ -368,23 +378,26 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
       await docPage.goto("/painel/agenda");
       await docPage.getByLabel("Situação").selectOption("CONFIRMED");
 
-      // 1) Mark first started appointment as COMPLETED with inline confirmation
-      const completedCard = docPage.locator("article.editorial-row").filter({
+      const visibleRowSelector = ".data-table-tr:visible, .data-table-mobile-card:visible";
+
+      // 1) Mark first started appointment as COMPLETED via DataTable + modal dialog confirmation
+      const completedCard = docPage.locator(visibleRowSelector).filter({
         hasText: completedLabel,
       });
       await expect(completedCard).toBeVisible();
       await completedCard.getByRole("button", { name: "Concluída" }).click();
-      const confirmCompletedRegion = completedCard.getByRole("region", {
-        name: "Confirmação de desfecho da consulta",
+      const confirmCompletedDialog = docPage.getByRole("dialog", {
+        name: "Confirmar conclusão da consulta?",
       });
-      await confirmCompletedRegion
+      await expect(confirmCompletedDialog).toBeVisible();
+      await confirmCompletedDialog
         .getByRole("button", { name: "Confirmar conclusão" })
         .click();
       await expect(docPage.getByText("Consulta marcada como concluída.")).toBeVisible();
 
-      // Verify filter "COMPLETED" shows the updated badge and no mutation buttons
+      // Verify filter "COMPLETED" shows the updated badge and zero cancel buttons, plus SlideDrawer inspection
       await docPage.getByLabel("Situação").selectOption("COMPLETED");
-      const filteredCompletedCard = docPage.locator("article.editorial-row").filter({
+      const filteredCompletedCard = docPage.locator(visibleRowSelector).filter({
         hasText: completedLabel,
       });
       await expect(filteredCompletedCard).toBeVisible();
@@ -393,23 +406,31 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
         filteredCompletedCard.getByRole("button", { name: "Cancelar" })
       ).toHaveCount(0);
 
+      // Clicking the row opens the right-side SlideDrawer with Escape close
+      await filteredCompletedCard.click();
+      const inspectDrawer = docPage.getByRole("dialog");
+      await expect(inspectDrawer).toBeVisible();
+      await docPage.keyboard.press("Escape");
+      await expect(inspectDrawer).toBeHidden();
+
       // 2) Mark second started appointment as NO_SHOW
       await docPage.getByLabel("Situação").selectOption("CONFIRMED");
-      const noShowCard = docPage.locator("article.editorial-row").filter({
+      const noShowCard = docPage.locator(visibleRowSelector).filter({
         hasText: noShowLabel,
       });
       await expect(noShowCard).toBeVisible();
       await noShowCard.getByRole("button", { name: "Não compareceu" }).click();
-      const confirmNoShowRegion = noShowCard.getByRole("region", {
-        name: "Confirmação de desfecho da consulta",
+      const confirmNoShowDialog = docPage.getByRole("dialog", {
+        name: "Registrar ausência do paciente?",
       });
-      await confirmNoShowRegion
+      await expect(confirmNoShowDialog).toBeVisible();
+      await confirmNoShowDialog
         .getByRole("button", { name: "Confirmar ausência" })
         .click();
       await expect(docPage.getByText("Ausência do paciente registrada.")).toBeVisible();
 
       await docPage.getByLabel("Situação").selectOption("NO_SHOW");
-      const filteredNoShowCard = docPage.locator("article.editorial-row").filter({
+      const filteredNoShowCard = docPage.locator(visibleRowSelector).filter({
         hasText: noShowLabel,
       });
       await expect(filteredNoShowCard).toBeVisible();
@@ -420,28 +441,35 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
       );
       expect(agendaOverflow).toBe(false);
 
-      // 3) Verify Patient Portal recentHistory reflects exact outcomes
+      // 3) Verify Patient Portal recentHistory DataTable (+ live search) reflects exact outcomes
       await patPage.goto("/painel/acompanhamento");
       const historySection = patPage.getByRole("region", {
         name: "Histórico recente",
       });
-      const patCompletedRow = historySection.locator(".soft-panel").filter({
-        hasText: formatPatientDateTimeSp(
-          apptCompleted.startsAtIso,
-          apptCompleted.timezone
-        ),
+      const historySearchbox = historySection.getByRole("searchbox");
+
+      const patCompletedText = formatPatientDateTimeSp(
+        apptCompleted.startsAtIso,
+        apptCompleted.timezone
+      );
+      await historySearchbox.fill(patCompletedText);
+      const patCompletedRow = historySection.locator(visibleRowSelector).filter({
+        hasText: patCompletedText,
       });
       await expect(patCompletedRow).toBeVisible();
       await expect(patCompletedRow.getByText("Concluído")).toBeVisible();
 
-      const patNoShowRow = historySection.locator(".soft-panel").filter({
-        hasText: formatPatientDateTimeSp(
-          apptNoShow.startsAtIso,
-          apptNoShow.timezone
-        ),
+      const patNoShowText = formatPatientDateTimeSp(
+        apptNoShow.startsAtIso,
+        apptNoShow.timezone
+      );
+      await historySearchbox.fill(patNoShowText);
+      const patNoShowRow = historySection.locator(visibleRowSelector).filter({
+        hasText: patNoShowText,
       });
       await expect(patNoShowRow).toBeVisible();
       await expect(patNoShowRow.getByText("Ausência registrada")).toBeVisible();
+      await historySearchbox.fill("");
 
       const portalOverflow = await patPage.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth

@@ -48,6 +48,15 @@ export interface StaffPatientOptionDto {
   id: string;
   name: string;
   email: string;
+  createdAt: string;
+  confirmedCount: number;
+  completedCount: number;
+  noShowCount: number;
+  cancelledCount: number;
+  totalInWindow: number;
+  nextAppointmentAt: string | null;
+  nextServiceLabel: string | null;
+  hasPendingRequest: boolean;
 }
 
 export interface StaffAppointmentDto {
@@ -69,6 +78,7 @@ export interface StaffAppointmentDto {
 
 export interface StaffPendingRequestDto {
   id: string;
+  patientId: string;
   patientName: string;
   serviceCode: string;
   serviceLabel: string;
@@ -325,6 +335,7 @@ export async function getStaffSchedulingWorkspace(
       prisma.patient.findMany({
         select: {
           id: true,
+          createdAt: true,
           user: {
             select: {
               name: true,
@@ -383,6 +394,7 @@ export async function getStaffSchedulingWorkspace(
         },
         select: {
           id: true,
+          patientId: true,
           serviceCode: true,
           serviceLabel: true,
           modality: true,
@@ -415,6 +427,53 @@ export async function getStaffSchedulingWorkspace(
     });
   }
 
+  const pendingPatientIds = new Set(pendingReqs.map((r) => r.patientId));
+  const nowMs = now.getTime();
+
+  const mappedAppointments = appointments.map(mapStaffAppointment);
+  const statsByPatient = new Map<
+    string,
+    {
+      confirmedCount: number;
+      completedCount: number;
+      noShowCount: number;
+      cancelledCount: number;
+      totalInWindow: number;
+      nextAppointmentAt: string | null;
+      nextServiceLabel: string | null;
+    }
+  >();
+
+  for (const appt of mappedAppointments) {
+    let entry = statsByPatient.get(appt.patientId);
+    if (!entry) {
+      entry = {
+        confirmedCount: 0,
+        completedCount: 0,
+        noShowCount: 0,
+        cancelledCount: 0,
+        totalInWindow: 0,
+        nextAppointmentAt: null,
+        nextServiceLabel: null,
+      };
+      statsByPatient.set(appt.patientId, entry);
+    }
+    entry.totalInWindow += 1;
+    if (appt.status === "CONFIRMED") {
+      entry.confirmedCount += 1;
+      if (Date.parse(appt.endsAt) >= nowMs && !entry.nextAppointmentAt) {
+        entry.nextAppointmentAt = appt.startsAt;
+        entry.nextServiceLabel = appt.serviceLabel;
+      }
+    } else if (appt.status === "COMPLETED") {
+      entry.completedCount += 1;
+    } else if (appt.status === "NO_SHOW") {
+      entry.noShowCount += 1;
+    } else if (appt.status === "CANCELLED") {
+      entry.cancelledCount += 1;
+    }
+  }
+
   return {
     ok: true,
     workspace: {
@@ -429,14 +488,27 @@ export async function getStaffSchedulingWorkspace(
         startsAt: ex.startsAt.toISOString(),
         endsAt: ex.endsAt.toISOString(),
       })),
-      patients: patients.map((p) => ({
-        id: p.id,
-        name: p.user.name,
-        email: p.user.email,
-      })),
-      appointments: appointments.map(mapStaffAppointment),
+      patients: patients.map((p) => {
+        const st = statsByPatient.get(p.id);
+        return {
+          id: p.id,
+          name: p.user.name,
+          email: p.user.email,
+          createdAt: p.createdAt.toISOString(),
+          confirmedCount: st?.confirmedCount ?? 0,
+          completedCount: st?.completedCount ?? 0,
+          noShowCount: st?.noShowCount ?? 0,
+          cancelledCount: st?.cancelledCount ?? 0,
+          totalInWindow: st?.totalInWindow ?? 0,
+          nextAppointmentAt: st?.nextAppointmentAt ?? null,
+          nextServiceLabel: st?.nextServiceLabel ?? null,
+          hasPendingRequest: pendingPatientIds.has(p.id),
+        };
+      }),
+      appointments: mappedAppointments,
       pendingRequests: pendingReqs.map((r) => ({
         id: r.id,
+        patientId: r.patientId,
         patientName: r.patient.user.name,
         serviceCode: r.serviceCode,
         serviceLabel: r.serviceLabel,
@@ -1258,6 +1330,7 @@ export async function listPendingRequestsForStaff(
     where: { doctorId: doctor.id, status: "PENDING" },
     select: {
       id: true,
+      patientId: true,
       serviceCode: true,
       serviceLabel: true,
       modality: true,
@@ -1279,6 +1352,7 @@ export async function listPendingRequestsForStaff(
     ok: true,
     items: rows.map((r) => ({
       id: r.id,
+      patientId: r.patientId,
       patientName: r.patient.user.name,
       serviceCode: r.serviceCode,
       serviceLabel: r.serviceLabel,
@@ -1768,7 +1842,7 @@ export async function getPatientPortalSchedulingView(
       services,
       slotsByService,
       upcomingAppointments,
-      recentHistory: recentHistory.slice(0, 20),
+      recentHistory: recentHistory.slice(0, 80),
       requests: ownRequests.map((r) => ({
         id: r.id,
         serviceLabel: r.serviceLabel,

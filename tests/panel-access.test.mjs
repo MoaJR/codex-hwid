@@ -81,3 +81,51 @@ test("sectionForPath matches exact /painel and nested subroutes accurately acros
   assert.equal(sectionForPath("/painel/acompanhamento", patientRoles).activeId, "patient");
   assert.equal(navigationForRoles([]).length, 0);
 });
+
+test("modern panel primitives and overview aggregator preserve RBAC, reduced-motion, WAI-ARIA tables/dialogs/tabs, and touch gestures", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const root = process.cwd();
+
+  const overviewSummary = fs.readFileSync(
+    path.join(root, "src/modules/account/overview-summary.ts"),
+    "utf8"
+  );
+  const appShell = fs.readFileSync(
+    path.join(root, "src/components/dashboard/app-shell.tsx"),
+    "utf8"
+  );
+  const dataTable = fs.readFileSync(
+    path.join(root, "src/components/dashboard/data-table.tsx"),
+    "utf8"
+  );
+  const panelDialog = fs.readFileSync(
+    path.join(root, "src/components/dashboard/panel-dialog.tsx"),
+    "utf8"
+  );
+  const panelTabs = fs.readFileSync(
+    path.join(root, "src/components/dashboard/panel-tabs.tsx"),
+    "utf8"
+  );
+
+  assert.match(overviewSummary, /import "server-only";/);
+  assert.match(overviewSummary, /PERMISSIONS\.APPOINTMENT_WRITE/);
+  assert.match(overviewSummary, /PERMISSIONS\.CONTENT_WRITE/);
+  assert.match(overviewSummary, /PERMISSIONS\.SETTINGS_MANAGE/);
+  assert.match(overviewSummary, /PERMISSIONS\.PATIENT_PORTAL/);
+
+  assert.match(appShell, /MotionConfig reducedMotion="user"/);
+  assert.match(appShell, /drag="x"/);
+
+  assert.match(dataTable, /useReactTable/);
+  assert.match(dataTable, /aria-sort=/);
+  assert.match(dataTable, /scope="col"/);
+
+  assert.match(panelDialog, /role="dialog"/);
+  assert.match(panelDialog, /aria-modal="true"/);
+  assert.match(panelDialog, /drag="x"/);
+
+  assert.match(panelTabs, /role="tablist"/);
+  assert.match(panelTabs, /role="tab"/);
+  assert.match(panelTabs, /role="tabpanel"/);
+});

@@ -1,0 +1,510 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import type { ComputedSlotOption } from "@/modules/scheduling/availability.mjs";
+import type {
+  ServiceCatalogDto,
+  StaffAppointmentDto,
+  StaffPatientOptionDto,
+  StaffPendingRequestDto,
+} from "@/modules/scheduling/scheduling-store";
+import { PanelDialog } from "@/components/dashboard/panel-dialog";
+import { SlotPicker } from "@/components/scheduling/slot-picker";
+
+function formatDateTimeSp(iso: string, timezone = "America/Sao_Paulo"): string {
+  try {
+    return new Intl.DateTimeFormat("pt-BR", {
+      weekday: "short",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: timezone,
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
+export function NewAppointmentDialog({
+  open,
+  onClose,
+  patients,
+  services,
+  slotsByService,
+  timezone,
+  initialPatientId,
+  busy,
+  errorMsg,
+  onSubmit,
+  onSwitchToNewPatient,
+}: {
+  open: boolean;
+  onClose: () => void;
+  patients: StaffPatientOptionDto[];
+  services: ServiceCatalogDto[];
+  slotsByService: Record<string, ComputedSlotOption[]>;
+  timezone: string;
+  initialPatientId?: string;
+  busy: boolean;
+  errorMsg: string | null;
+  onSubmit: (payload: { patientId: string; serviceCode: string; startsAt: string }) => Promise<void>;
+  onSwitchToNewPatient: () => void;
+}) {
+  const [patientId, setPatientId] = useState(initialPatientId || patients[0]?.id || "");
+  const [serviceCode, setServiceCode] = useState(services[0]?.code ?? "");
+  const [slotIso, setSlotIso] = useState("");
+
+  useEffect(() => {
+    if (open) {
+      if (initialPatientId && patients.some((p) => p.id === initialPatientId)) {
+        setPatientId(initialPatientId);
+      } else if (!patientId && patients[0]) {
+        setPatientId(patients[0].id);
+      }
+    }
+  }, [open, initialPatientId, patients, patientId]);
+
+  const slots = slotsByService[serviceCode] ?? [];
+  const effectivePatientId =
+    patientId && patients.some((p) => p.id === patientId) ? patientId : patients[0]?.id ?? "";
+  const effectiveSlot =
+    slotIso && slots.some((s) => s.startsAt === slotIso) ? slotIso : slots[0]?.startsAt ?? "";
+
+  async function handleFormSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !effectivePatientId || !serviceCode || !effectiveSlot) return;
+    await onSubmit({
+      patientId: effectivePatientId,
+      serviceCode,
+      startsAt: effectiveSlot,
+    });
+  }
+
+  return (
+    <PanelDialog
+      open={open}
+      onClose={onClose}
+      variant="modal-lg"
+      eyebrow="Agendamento interno"
+      title="Agendar nova consulta"
+      description={`Duração, modalidade e buffers são aplicados automaticamente pelo catálogo do servidor (${timezone}).`}
+    >
+      {patients.length === 0 ? (
+        <div className="soft-panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+          <strong style={{ color: "var(--brand-deep)" }}>
+            Nenhum paciente cadastrado até o momento
+          </strong>
+          <p className="muted">
+            Cadastre primeiro o acesso mínimo do paciente para liberar o agendamento.
+          </p>
+          <div>
+            <button type="button" className="button" onClick={onSwitchToNewPatient}>
+              + Cadastrar paciente agora
+            </button>
+          </div>
+        </div>
+      ) : (
+        <form className="form-stack" onSubmit={handleFormSubmit}>
+          {errorMsg && (
+            <div className="context-notice context-notice-danger" role="alert">
+              <p className="form-error">{errorMsg}</p>
+            </div>
+          )}
+
+          <div className="field">
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--space-2)" }}>
+              <label htmlFor="agenda-paciente" className="field-label">
+                Paciente
+              </label>
+              <button
+                type="button"
+                className="inline-action-link"
+                style={{ minHeight: "auto", fontSize: "var(--text-xs)" }}
+                onClick={onSwitchToNewPatient}
+              >
+                + Novo paciente
+              </button>
+            </div>
+            <select
+              id="agenda-paciente"
+              value={effectivePatientId}
+              onChange={(e) => setPatientId(e.target.value)}
+              className="field-select"
+              disabled={busy}
+            >
+              {patients.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.email})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <SlotPicker
+            services={services}
+            selectedServiceCode={serviceCode}
+            onSelectService={(code) => {
+              setServiceCode(code);
+              setSlotIso("");
+            }}
+            slots={slots}
+            selectedSlotIso={effectiveSlot}
+            onSelectSlot={setSlotIso}
+            timezone={timezone}
+            disabled={busy}
+            emptyMessage="Não há horários livres calculados para este serviço nos próximos 21 dias. Adicione uma regra semanal ou abertura extra na aba Disponibilidade."
+          />
+
+          <div className="action-cluster" style={{ justifyContent: "flex-end" }}>
+            <button type="button" className="button button-secondary" onClick={onClose} disabled={busy}>
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="button"
+              disabled={busy || slots.length === 0 || !effectiveSlot}
+              aria-busy={busy}
+            >
+              {busy ? "Confirmando consulta..." : "Confirmar agendamento"}
+            </button>
+          </div>
+        </form>
+      )}
+    </PanelDialog>
+  );
+}
+
+export function NewPatientDialog({
+  open,
+  onClose,
+  busy,
+  onSuccess,
+}: {
+  open: boolean;
+  onClose: () => void;
+  busy: boolean;
+  onSuccess: (patient: { id: string; name: string }) => void;
+}) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const isBusy = busy || submitting;
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isBusy) return;
+    setErrorMsg(null);
+
+    const cleanName = name.trim();
+    const cleanEmail = email.trim();
+
+    if (cleanName.length < 2) {
+      setErrorMsg("Informe o nome completo do paciente.");
+      return;
+    }
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMsg("Informe um e-mail válido para o acesso do paciente.");
+      return;
+    }
+    if (password.length < 12) {
+      setErrorMsg("A senha inicial do paciente deve ter pelo menos 12 caracteres.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await fetch("/api/medico/patients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: cleanName,
+          email: cleanEmail,
+          initialPassword: password,
+        }),
+      });
+
+      const data = (await response.json().catch(() => null)) as
+        | { ok?: boolean; message?: string; patient?: { id: string; name: string } }
+        | null;
+
+      if (!response.ok || !data?.ok || !data.patient) {
+        setErrorMsg(data?.message ?? "Não foi possível cadastrar o acesso do paciente.");
+        return;
+      }
+
+      setName("");
+      setEmail("");
+      setPassword("");
+      setErrorMsg(null);
+      onSuccess(data.patient);
+    } catch {
+      setErrorMsg("Falha de conexão ao cadastrar paciente.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <PanelDialog
+      open={open}
+      onClose={onClose}
+      eyebrow="Diretório de pacientes"
+      title="Cadastrar novo paciente"
+      description="Registra exclusivamente nome, e-mail e senha inicial (mínimo de 12 caracteres) para agendamento e Portal do paciente, sem dados clínicos."
+    >
+      <form className="form-stack" onSubmit={handleSubmit} noValidate>
+        {errorMsg && (
+          <div id="novo-paciente-erro" className="context-notice context-notice-danger" role="alert">
+            <p className="form-error">{errorMsg}</p>
+          </div>
+        )}
+
+        <div className="form-grid form-grid-2">
+          <div className="field">
+            <label htmlFor="novo-paciente-nome" className="field-label">
+              Nome do paciente
+            </label>
+            <input
+              id="novo-paciente-nome"
+              type="text"
+              required
+              maxLength={120}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
+              aria-invalid={Boolean(errorMsg) && name.trim().length < 2 ? "true" : undefined}
+              aria-describedby={errorMsg ? "novo-paciente-erro" : undefined}
+              className="field-input"
+              disabled={isBusy}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="novo-paciente-email" className="field-label">
+              E-mail de acesso ao portal
+            </label>
+            <input
+              id="novo-paciente-email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              required
+              maxLength={180}
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
+              aria-invalid={
+                Boolean(errorMsg) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+                  ? "true"
+                  : undefined
+              }
+              aria-describedby={errorMsg ? "novo-paciente-erro" : undefined}
+              className="field-input"
+              disabled={isBusy}
+            />
+          </div>
+        </div>
+
+        <div className="field">
+          <label htmlFor="novo-paciente-senha" className="field-label">
+            Senha inicial provisória (mínimo de 12 caracteres)
+          </label>
+          <input
+            id="novo-paciente-senha"
+            type="password"
+            required
+            minLength={12}
+            maxLength={128}
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              if (errorMsg) setErrorMsg(null);
+            }}
+            aria-invalid={Boolean(errorMsg) && password.length < 12 ? "true" : undefined}
+            aria-describedby={errorMsg ? "novo-paciente-erro" : undefined}
+            className="field-input"
+            disabled={isBusy}
+          />
+        </div>
+
+        <div className="action-cluster" style={{ justifyContent: "flex-end" }}>
+          <button type="button" className="button button-secondary" onClick={onClose} disabled={isBusy}>
+            Cancelar
+          </button>
+          <button type="submit" className="button" disabled={isBusy} aria-busy={isBusy}>
+            {isBusy ? "Cadastrando paciente..." : "Salvar acesso do paciente"}
+          </button>
+        </div>
+      </form>
+    </PanelDialog>
+  );
+}
+
+export function RescheduleAppointmentDialog({
+  appointment,
+  slots,
+  timezone,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  appointment: StaffAppointmentDto | null;
+  slots: ComputedSlotOption[];
+  timezone: string;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: (appointmentId: string, version: number, nextStartsAt: string) => Promise<void>;
+}) {
+  const [selectedSlot, setSelectedSlot] = useState("");
+  const effectiveSlot =
+    selectedSlot && slots.some((s) => s.startsAt === selectedSlot)
+      ? selectedSlot
+      : slots[0]?.startsAt ?? "";
+
+  return (
+    <PanelDialog
+      open={Boolean(appointment)}
+      onClose={onClose}
+      variant="modal-lg"
+      eyebrow="Reagendamento"
+      title={appointment ? `Reagendar ${appointment.patientName}` : "Reagendar consulta"}
+      description={
+        appointment
+          ? `Atual: ${formatDateTimeSp(appointment.startsAt, appointment.timezone)} • ${appointment.serviceLabel}`
+          : undefined
+      }
+      footer={
+        appointment ? (
+          <>
+            <button type="button" className="button button-secondary" onClick={onClose} disabled={busy}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="button"
+              disabled={busy || slots.length === 0 || !effectiveSlot}
+              aria-busy={busy}
+              onClick={() => void onConfirm(appointment.id, appointment.version, effectiveSlot)}
+            >
+              {busy ? "Reagendando..." : "Confirmar novo horário"}
+            </button>
+          </>
+        ) : undefined
+      }
+    >
+      <SlotPicker
+        selectedServiceCode={appointment?.serviceCode ?? ""}
+        slots={slots}
+        selectedSlotIso={effectiveSlot}
+        onSelectSlot={setSelectedSlot}
+        timezone={timezone}
+        disabled={busy}
+        emptyMessage="Não há outros horários livres calculados para este serviço nos próximos 21 dias."
+      />
+    </PanelDialog>
+  );
+}
+
+export type PendingStaffConfirm =
+  | { kind: "COMPLETED"; appointment: StaffAppointmentDto }
+  | { kind: "NO_SHOW"; appointment: StaffAppointmentDto }
+  | { kind: "CANCEL"; appointment: StaffAppointmentDto }
+  | { kind: "REJECT_REQ"; request: StaffPendingRequestDto };
+
+export function ConfirmStaffActionDialog({
+  pending,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  pending: PendingStaffConfirm | null;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  if (!pending) return null;
+
+  const isDanger = pending.kind === "CANCEL" || pending.kind === "REJECT_REQ";
+  const title =
+    pending.kind === "COMPLETED"
+      ? "Confirmar conclusão da consulta?"
+      : pending.kind === "NO_SHOW"
+        ? "Registrar ausência do paciente?"
+        : pending.kind === "CANCEL"
+          ? "Cancelar esta consulta confirmada?"
+          : "Recusar solicitação de horário?";
+
+  const description =
+    pending.kind === "COMPLETED"
+      ? "O atendimento será finalizado como concluído com registro auditado."
+      : pending.kind === "NO_SHOW"
+        ? "A ausência será registrada de forma permanente no histórico operacional."
+        : pending.kind === "CANCEL"
+          ? "A consulta será marcada como cancelada e o horário voltará a ficar livre na agenda."
+          : "O paciente verá que o horário não pôde ser confirmado e poderá enviar nova opção.";
+
+  const confirmLabel =
+    pending.kind === "COMPLETED"
+      ? "Confirmar conclusão"
+      : pending.kind === "NO_SHOW"
+        ? "Confirmar ausência"
+        : pending.kind === "CANCEL"
+          ? "Confirmar cancelamento"
+          : "Confirmar recusa";
+
+  const subjectName =
+    pending.kind === "REJECT_REQ"
+      ? pending.request.patientName
+      : pending.appointment.patientName;
+  const serviceLabel =
+    pending.kind === "REJECT_REQ"
+      ? pending.request.serviceLabel
+      : pending.appointment.serviceLabel;
+  const startsAt =
+    pending.kind === "REJECT_REQ"
+      ? formatDateTimeSp(pending.request.startsAt, pending.request.timezone)
+      : formatDateTimeSp(pending.appointment.startsAt, pending.appointment.timezone);
+
+  return (
+    <PanelDialog
+      open={Boolean(pending)}
+      onClose={onClose}
+      eyebrow="Confirmação operacional"
+      title={title}
+      description={description}
+      footer={
+        <>
+          <button type="button" className="button button-secondary" onClick={onClose} disabled={busy}>
+            Voltar
+          </button>
+          <button
+            type="button"
+            className={isDanger ? "button button-danger" : "button"}
+            disabled={busy}
+            aria-busy={busy}
+            onClick={() => void onConfirm()}
+          >
+            {busy ? "Processando..." : confirmLabel}
+          </button>
+        </>
+      }
+    >
+      <div className="soft-panel" style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "4px" }}>
+        <strong style={{ color: "var(--brand-deep)" }}>
+          {subjectName} — {serviceLabel}
+        </strong>
+        <span className="muted">{startsAt}</span>
+      </div>
+    </PanelDialog>
+  );
+}

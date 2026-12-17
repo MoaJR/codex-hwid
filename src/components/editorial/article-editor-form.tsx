@@ -3,6 +3,8 @@
 import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Reorder, useDragControls } from "framer-motion";
+import { GripVertical } from "lucide-react";
 import { ArticleStatusBadge } from "@/components/editorial/status-badge";
 import {
   ARTICLE_STATUS_LABELS,
@@ -63,6 +65,121 @@ const TRANSITION_METADATA: Record<
     danger: true,
   },
 };
+
+function DraggableBlockItem({
+  block,
+  index,
+  total,
+  isEditableDraft,
+  saving,
+  onUpdate,
+  onMove,
+  onRemove,
+}: {
+  block: EditableBlock;
+  index: number;
+  total: number;
+  isEditableDraft: boolean;
+  saving: boolean;
+  onUpdate: (patch: Partial<EditableBlock>) => void;
+  onMove: (direction: -1 | 1) => void;
+  onRemove: () => void;
+}) {
+  const dragControls = useDragControls();
+
+  return (
+    <Reorder.Item
+      value={block}
+      dragListener={false}
+      dragControls={dragControls}
+      style={{ listStyle: "none" }}
+      className="block-editor-card"
+    >
+      <div className="block-editor-toolbar">
+        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap", minWidth: 0, width: "100%" }}>
+          {isEditableDraft && total > 1 && (
+            <button
+              type="button"
+              className="block-drag-handle"
+              onPointerDown={(e) => dragControls.start(e)}
+              aria-label={`Arrastar bloco ${index + 1} para reordenar`}
+              title="Arraste para reordenar"
+            >
+              <GripVertical className="site-icon-sm" aria-hidden="true" focusable="false" />
+            </button>
+          )}
+          <strong style={{ fontSize: "var(--text-sm)", color: "var(--brand-deep)" }}>
+            Bloco {index + 1}
+          </strong>
+          <label htmlFor={`bloco-tipo-${index}`} className="sr-only">
+            Tipo do bloco {index + 1}
+          </label>
+          <select
+            id={`bloco-tipo-${index}`}
+            value={block.kind}
+            onChange={(e) => onUpdate({ kind: e.target.value as StaticBlockKind })}
+            className="field-select block-editor-select"
+            disabled={!isEditableDraft || saving}
+          >
+            {(Object.keys(BLOCK_KIND_LABELS) as StaticBlockKind[]).map((k) => (
+              <option key={k} value={k}>
+                {BLOCK_KIND_LABELS[k]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {isEditableDraft && (
+          <div className="block-editor-actions">
+            <button
+              type="button"
+              className="button button-secondary button-sm"
+              onClick={() => onMove(-1)}
+              disabled={saving || index === 0}
+              aria-label={`Subir bloco ${index + 1}`}
+            >
+              ↑ Subir
+            </button>
+            <button
+              type="button"
+              className="button button-secondary button-sm"
+              onClick={() => onMove(1)}
+              disabled={saving || index === total - 1}
+              aria-label={`Descer bloco ${index + 1}`}
+            >
+              ↓ Descer
+            </button>
+            <button
+              type="button"
+              className="button button-danger button-sm"
+              onClick={onRemove}
+              disabled={saving || total <= 1}
+              aria-label={`Remover bloco ${index + 1}`}
+            >
+              Remover
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="field">
+        <label htmlFor={`bloco-texto-${index}`} className="field-label">
+          Texto do bloco {index + 1}
+        </label>
+        <textarea
+          id={`bloco-texto-${index}`}
+          rows={block.kind === "HEADING" ? 2 : 4}
+          maxLength={4000}
+          required
+          value={block.text}
+          onChange={(e) => onUpdate({ text: e.target.value })}
+          className="field-textarea"
+          disabled={!isEditableDraft || saving}
+        />
+      </div>
+    </Reorder.Item>
+  );
+}
 
 export function ArticleEditorForm({
   mode,
@@ -349,104 +466,13 @@ export function ArticleEditorForm({
   }
 
   const allowedTransitions = computeAllowedTransitions();
+  const titleReady = title.trim().length >= 4 && title.trim().length <= 160;
+  const slugReady = isValidArticleSlug(slug.trim().toLowerCase());
+  const summaryReady = summary.trim().length >= 12 && summary.trim().length <= 420;
+  const blocksReady = blocks.length > 0 && blocks.every((b) => b.text.trim().length > 0);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
-      {mode === "edit" && (
-        <section
-          className="panel"
-          aria-label="Estado e fluxo editorial"
-          style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}
-        >
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-3)" }}>
-              <ArticleStatusBadge status={status} />
-              <span className="muted">Versão {version}</span>
-              {status === "PUBLISHED" && (
-                <Link href={`/blog/${slug}`} className="inline-action-link">
-                  Ver artigo publicado no blog →
-                </Link>
-              )}
-            </div>
-
-            {allowedTransitions.length > 0 && !pendingTransition && (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
-                {allowedTransitions.map((act) => {
-                  const meta = TRANSITION_METADATA[act];
-                  return (
-                    <button
-                      key={act}
-                      type="button"
-                      className={
-                        act === "PUBLISH"
-                          ? "button"
-                          : meta.danger
-                            ? "button button-danger"
-                            : "button button-secondary"
-                      }
-                      onClick={() => {
-                        setErrorMessage(null);
-                        setSuccessMessage(null);
-                        setPendingTransition(act);
-                      }}
-                    >
-                      {meta.buttonLabel}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {pendingTransition && (
-            <div className="soft-panel" role="region" aria-label="Confirmação de transição editorial" style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-              <strong style={{ color: "var(--brand-deep)" }}>
-                {TRANSITION_METADATA[pendingTransition].confirmTitle}
-              </strong>
-              <p className="muted">{TRANSITION_METADATA[pendingTransition].confirmText}</p>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
-                <button
-                  type="button"
-                  className={
-                    TRANSITION_METADATA[pendingTransition].danger
-                      ? "button button-danger"
-                      : "button"
-                  }
-                  onClick={handleConfirmTransition}
-                  disabled={transitionBusy}
-                  aria-busy={transitionBusy}
-                >
-                  {transitionBusy
-                    ? "Aplicando..."
-                    : TRANSITION_METADATA[pendingTransition].buttonLabel}
-                </button>
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  onClick={() => setPendingTransition(null)}
-                  disabled={transitionBusy}
-                >
-                  Cancelar
-                </button>
-              </div>
-            </div>
-          )}
-
-          {!isEditableDraft && (
-            <div className="context-notice" role="note">
-              <strong style={{ color: "var(--brand-deep)" }}>
-                Conteúdo protegido contra edição direta
-              </strong>
-              <p className="muted">
-                Este artigo está como <strong>{ARTICLE_STATUS_LABELS[status]}</strong>. Para alterar
-                título, resumo ou blocos de texto, retorne-o primeiro ao estado de{" "}
-                <strong>Rascunho</strong>.
-              </p>
-            </div>
-          )}
-        </section>
-      )}
-
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
       <div
         ref={feedbackAnchorRef}
         hidden={!errorMessage && !successMessage}
@@ -464,6 +490,21 @@ export function ArticleEditorForm({
           </div>
         )}
       </div>
+
+      <div className="workspace-split">
+        <div className="workspace-main">
+          {!isEditableDraft && (
+            <div className="context-notice" role="note">
+              <strong style={{ color: "var(--brand-deep)" }}>
+                Conteúdo protegido contra edição direta
+              </strong>
+              <p className="muted">
+                Este artigo está como <strong>{ARTICLE_STATUS_LABELS[status]}</strong>. Para alterar
+                título, resumo ou blocos de texto, retorne-o primeiro ao estado de{" "}
+                <strong>Rascunho</strong> no painel lateral.
+              </p>
+            </div>
+          )}
 
       <form className="panel form-stack" onSubmit={handleSaveDraft} noValidate>
         <h2 style={{ fontSize: "var(--text-lg)" }}>Metadados do artigo</h2>
@@ -593,96 +634,58 @@ export function ArticleEditorForm({
             </div>
 
             {isEditableDraft && (
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => addBlock("PARAGRAPH")}
-                disabled={saving || blocks.length >= 40}
-              >
-                + Adicionar bloco
-              </button>
+              <div className="action-cluster">
+                <button
+                  type="button"
+                  className="button button-secondary button-sm"
+                  onClick={() => addBlock("PARAGRAPH")}
+                  disabled={saving || blocks.length >= 40}
+                >
+                  + Parágrafo
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary button-sm"
+                  onClick={() => addBlock("HEADING")}
+                  disabled={saving || blocks.length >= 40}
+                >
+                  + Subtítulo
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary button-sm"
+                  onClick={() => addBlock("CALLOUT")}
+                  disabled={saving || blocks.length >= 40}
+                >
+                  + Destaque
+                </button>
+              </div>
             )}
           </div>
 
-          <div className="block-editor-list">
+          <Reorder.Group
+            axis="y"
+            values={blocks}
+            onReorder={(next) => {
+              if (isEditableDraft && !saving) setBlocks(next);
+            }}
+            className="block-editor-list"
+            style={{ margin: 0, padding: 0 }}
+          >
             {blocks.map((block, index) => (
-              <div key={block.clientId} className="block-editor-card">
-                <div className="block-editor-toolbar">
-                  <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap", minWidth: 0, width: "100%" }}>
-                    <strong style={{ fontSize: "var(--text-sm)", color: "var(--brand-deep)" }}>
-                      Bloco {index + 1}
-                    </strong>
-                    <label htmlFor={`bloco-tipo-${index}`} className="sr-only">
-                      Tipo do bloco {index + 1}
-                    </label>
-                    <select
-                      id={`bloco-tipo-${index}`}
-                      value={block.kind}
-                      onChange={(e) =>
-                        updateBlock(index, { kind: e.target.value as StaticBlockKind })
-                      }
-                      className="field-select block-editor-select"
-                      disabled={!isEditableDraft || saving}
-                    >
-                      {(Object.keys(BLOCK_KIND_LABELS) as StaticBlockKind[]).map((k) => (
-                        <option key={k} value={k}>
-                          {BLOCK_KIND_LABELS[k]}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {isEditableDraft && (
-                    <div className="block-editor-actions">
-                      <button
-                        type="button"
-                        className="button button-secondary"
-                        onClick={() => moveBlock(index, -1)}
-                        disabled={saving || index === 0}
-                        aria-label={`Subir bloco ${index + 1}`}
-                      >
-                        ↑ Subir
-                      </button>
-                      <button
-                        type="button"
-                        className="button button-secondary"
-                        onClick={() => moveBlock(index, 1)}
-                        disabled={saving || index === blocks.length - 1}
-                        aria-label={`Descer bloco ${index + 1}`}
-                      >
-                        ↓ Descer
-                      </button>
-                      <button
-                        type="button"
-                        className="button button-danger"
-                        onClick={() => removeBlock(index)}
-                        disabled={saving || blocks.length <= 1}
-                        aria-label={`Remover bloco ${index + 1}`}
-                      >
-                        Remover
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="field">
-                  <label htmlFor={`bloco-texto-${index}`} className="field-label">
-                    Texto do bloco {index + 1}
-                  </label>
-                  <textarea
-                    id={`bloco-texto-${index}`}
-                    rows={block.kind === "HEADING" ? 2 : 4}
-                    maxLength={4000}
-                    required
-                    value={block.text}
-                    onChange={(e) => updateBlock(index, { text: e.target.value })}
-                    className="field-textarea"
-                    disabled={!isEditableDraft || saving}
-                  />
-                </div>
-              </div>
+              <DraggableBlockItem
+                key={block.clientId}
+                block={block}
+                index={index}
+                total={blocks.length}
+                isEditableDraft={isEditableDraft}
+                saving={saving}
+                onUpdate={(patch) => updateBlock(index, patch)}
+                onMove={(dir) => moveBlock(index, dir)}
+                onRemove={() => removeBlock(index)}
+              />
             ))}
-          </div>
+          </Reorder.Group>
         </div>
 
         {isEditableDraft && (
@@ -705,6 +708,114 @@ export function ArticleEditorForm({
           </div>
         )}
       </form>
+      </div>
+
+      <aside className="workspace-aside workspace-aside-sticky">
+        {mode === "edit" && (
+          <section
+            className="panel"
+            aria-label="Estado e fluxo editorial"
+            style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}
+          >
+            <h2 style={{ fontSize: "var(--text-lg)" }}>Fluxo editorial</h2>
+            <div className="action-cluster">
+              <ArticleStatusBadge status={status} />
+              <span className="muted">Versão {version}</span>
+            </div>
+
+            {status === "PUBLISHED" && (
+              <Link href={`/blog/${slug}`} className="inline-action-link">
+                Ver artigo publicado no blog →
+              </Link>
+            )}
+
+            {allowedTransitions.length > 0 && !pendingTransition && (
+              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                {allowedTransitions.map((act) => {
+                  const meta = TRANSITION_METADATA[act];
+                  return (
+                    <button
+                      key={act}
+                      type="button"
+                      className={
+                        act === "PUBLISH"
+                          ? "button"
+                          : meta.danger
+                            ? "button button-danger"
+                            : "button button-secondary"
+                      }
+                      onClick={() => {
+                        setErrorMessage(null);
+                        setSuccessMessage(null);
+                        setPendingTransition(act);
+                      }}
+                    >
+                      {meta.buttonLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {pendingTransition && (
+              <div className="soft-panel" role="region" aria-label="Confirmação de transição editorial" style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+                <strong style={{ color: "var(--brand-deep)" }}>
+                  {TRANSITION_METADATA[pendingTransition].confirmTitle}
+                </strong>
+                <p className="muted">{TRANSITION_METADATA[pendingTransition].confirmText}</p>
+                <div className="action-cluster">
+                  <button
+                    type="button"
+                    className={
+                      TRANSITION_METADATA[pendingTransition].danger
+                        ? "button button-danger"
+                        : "button"
+                    }
+                    onClick={handleConfirmTransition}
+                    disabled={transitionBusy}
+                    aria-busy={transitionBusy}
+                  >
+                    {transitionBusy
+                      ? "Aplicando..."
+                      : TRANSITION_METADATA[pendingTransition].buttonLabel}
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() => setPendingTransition(null)}
+                    disabled={transitionBusy}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
+        <section className="panel" aria-label="Checklist de prontidão editorial" style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+          <h2 style={{ fontSize: "var(--text-lg)" }}>Prontidão do artigo</h2>
+          <ul className="password-checklist">
+            <li className={titleReady ? "password-check-item password-check-item-ok" : "password-check-item"}>
+              <span aria-hidden="true">{titleReady ? "✓" : "•"}</span>
+              <span>Título (4 a 160 caracteres)</span>
+            </li>
+            <li className={slugReady ? "password-check-item password-check-item-ok" : "password-check-item"}>
+              <span aria-hidden="true">{slugReady ? "✓" : "•"}</span>
+              <span>Slug válido sem espaços</span>
+            </li>
+            <li className={summaryReady ? "password-check-item password-check-item-ok" : "password-check-item"}>
+              <span aria-hidden="true">{summaryReady ? "✓" : "•"}</span>
+              <span>Resumo introdutório (12+ caracteres)</span>
+            </li>
+            <li className={blocksReady ? "password-check-item password-check-item-ok" : "password-check-item"}>
+              <span aria-hidden="true">{blocksReady ? "✓" : "•"}</span>
+              <span>{blocks.length} bloco(s) preenchido(s)</span>
+            </li>
+          </ul>
+        </section>
+      </aside>
+      </div>
     </div>
   );
 }
