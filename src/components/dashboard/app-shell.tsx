@@ -48,6 +48,7 @@ export function AppShell({
   const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
   const firstDrawerLinkRef = useRef<HTMLAnchorElement | null>(null);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
 
   // Restore collapse preference after hydration to prevent SSR attribute mismatch or flash
   useEffect(() => {
@@ -76,18 +77,64 @@ export function AppShell({
     document.body.style.overflow = "hidden";
     firstDrawerLinkRef.current?.focus();
 
+    const getFocusableElements = (): HTMLElement[] => {
+      const container = drawerRef.current;
+      if (!container) return [];
+      return Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => el.offsetParent !== null);
+    };
+
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
         setDrawerOpen(false);
         (lastTriggerRef.current ?? drawerTriggerRef.current)?.focus();
+        return;
+      }
+
+      if (event.key === "Tab") {
+        const focusables = getFocusableElements();
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (!first || !last) return;
+
+        const active = document.activeElement as HTMLElement | null;
+        if (event.shiftKey) {
+          if (!active || active === first || !drawerRef.current?.contains(active)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (!active || active === last || !drawerRef.current?.contains(active)) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    const mediaQuery =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(min-width: 901px)")
+        : null;
+
+    if (mediaQuery?.matches) {
+      setDrawerOpen(false);
+    }
+
+    const onMediaChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        setDrawerOpen(false);
       }
     };
 
     window.addEventListener("keydown", onKeyDown);
+    mediaQuery?.addEventListener("change", onMediaChange);
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", onKeyDown);
+      mediaQuery?.removeEventListener("change", onMediaChange);
     };
   }, [drawerOpen]);
 
@@ -151,7 +198,11 @@ export function AppShell({
       data-collapsed={collapsed ? "true" : "false"}
       data-ready={hydratedReady ? "true" : "false"}
     >
-      <a href="#painel-conteudo-principal" className="skip-link">
+      <a
+        href="#painel-conteudo-principal"
+        className="skip-link"
+        {...(drawerOpen ? ({ inert: true } as React.AnchorHTMLAttributes<HTMLAnchorElement>) : {})}
+      >
         Pular para o conteúdo do painel
       </a>
 
@@ -245,7 +296,10 @@ export function AppShell({
       </aside>
 
       {/* Mobile Topbar (≤ 900px) */}
-      <header className="app-topbar">
+      <header
+        className="app-topbar"
+        {...(drawerOpen ? ({ inert: true } as React.HTMLAttributes<HTMLElement>) : {})}
+      >
         <div className="app-topbar-brand">
           <span className="app-brand-mark" style={{ backgroundColor: "var(--color-surface-tinted)" }}>
             <Image
@@ -278,6 +332,7 @@ export function AppShell({
         <>
           <div className="drawer-backdrop" onClick={closeDrawer} aria-hidden="true" />
           <div
+            ref={drawerRef}
             id="app-mobile-drawer"
             role="dialog"
             aria-modal="true"

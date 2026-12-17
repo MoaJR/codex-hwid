@@ -5,6 +5,8 @@ import { SiteShell } from "@/components/site/site-shell";
 import { getPublicArticleBySlug, listPublicArticles } from "@/modules/content/repository";
 import type { StaticBlockKind } from "@/content/articles";
 
+export const dynamic = "force-dynamic";
+
 function formatDatePtBr(iso: string): string {
   try {
     return new Intl.DateTimeFormat("pt-BR", {

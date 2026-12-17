@@ -13,6 +13,8 @@ import {
 } from "@/modules/content/editorial-store";
 import { UpdateArticleDraftSchema } from "@/modules/content/schemas";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> }

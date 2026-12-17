@@ -4,6 +4,8 @@ import { getPrisma } from "@/server/db/client";
 import { consumeApiRateLimit } from "@/server/http/request-guards";
 import { getStaffSchedulingWorkspace } from "@/modules/scheduling/scheduling-store";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: Request) {
   const actor = await getVerifiedActor(request.headers);
   if (!actor) {

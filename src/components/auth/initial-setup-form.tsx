@@ -22,12 +22,25 @@ export function InitialSetupForm({
     if (loading) return;
     setErrorMsg(null);
 
+    if (name.trim().length < 2) {
+      setErrorMsg("Informe o nome profissional do titular (mínimo de 2 caracteres).");
+      return;
+    }
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMsg("Informe um e-mail institucional válido.");
+      return;
+    }
     if (password.length < 12) {
       setErrorMsg("Por segurança, escolha uma senha com pelo menos 12 caracteres.");
       return;
     }
     if (password !== confirmPassword) {
       setErrorMsg("A confirmação não coincide com a senha informada.");
+      return;
+    }
+    if (setupCode.trim().length < 16) {
+      setErrorMsg("Informe a chave de autorização do ambiente (mínimo de 16 caracteres).");
       return;
     }
 
@@ -38,7 +51,7 @@ export function InitialSetupForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),
-          email: email.trim(),
+          email: cleanEmail,
           password,
           confirmPassword,
           setupCode: setupCode.trim(),
@@ -70,9 +83,11 @@ export function InitialSetupForm({
   if (completed) {
     return (
       <div className="form-stack" role="status" aria-live="polite">
-        <div className="alert-banner alert-banner-success">
-          Conta titular única (Médico e Administrador) ativada com sucesso e catálogo inicial de 4
-          serviços clínicos preparado. Esta página foi bloqueada permanentemente.
+        <div className="context-notice context-notice-success">
+          <p style={{ fontWeight: 600 }}>
+            Conta titular única (Médico e Administrador) ativada com sucesso e catálogo inicial de 4
+            serviços clínicos preparado. Esta página foi bloqueada permanentemente.
+          </p>
         </div>
         <Link href="/login" className="button" style={{ width: "100%", textAlign: "center" }}>
           Ir para o login e acessar o Painel profissional
@@ -84,8 +99,8 @@ export function InitialSetupForm({
   return (
     <form className="form-stack" onSubmit={handleSubmit} noValidate>
       {errorMsg && (
-        <div className="alert-banner alert-banner-error" role="alert">
-          {errorMsg}
+        <div id="setup-form-error" className="context-notice context-notice-danger" role="alert">
+          <p className="form-error">{errorMsg}</p>
         </div>
       )}
 
@@ -117,9 +132,12 @@ export function InitialSetupForm({
           type="text"
           required
           maxLength={120}
+          autoComplete="name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           className="field-input"
+          aria-invalid={errorMsg ? "true" : undefined}
+          aria-describedby={errorMsg ? "setup-form-error" : undefined}
           disabled={loading}
         />
       </div>
@@ -131,12 +149,15 @@ export function InitialSetupForm({
         <input
           id="setup-email"
           type="email"
+          inputMode="email"
           required
           maxLength={180}
           autoComplete="username"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           className="field-input"
+          aria-invalid={errorMsg ? "true" : undefined}
+          aria-describedby={errorMsg ? "setup-form-error" : undefined}
           disabled={loading}
         />
       </div>
@@ -156,6 +177,8 @@ export function InitialSetupForm({
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           className="field-input"
+          aria-invalid={errorMsg ? "true" : undefined}
+          aria-describedby={errorMsg ? "setup-form-error" : undefined}
           disabled={loading}
         />
       </div>
@@ -175,6 +198,8 @@ export function InitialSetupForm({
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
           className="field-input"
+          aria-invalid={errorMsg ? "true" : undefined}
+          aria-describedby={errorMsg ? "setup-form-error" : undefined}
           disabled={loading}
         />
       </div>
@@ -195,6 +220,8 @@ export function InitialSetupForm({
           value={setupCode}
           onChange={(e) => setSetupCode(e.target.value)}
           className="field-input"
+          aria-invalid={errorMsg ? "true" : undefined}
+          aria-describedby={errorMsg ? "setup-form-error" : undefined}
           disabled={loading}
         />
       </div>

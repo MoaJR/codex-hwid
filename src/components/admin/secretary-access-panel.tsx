@@ -37,6 +37,15 @@ export function SecretaryAccessPanel({
     setErrorMsg(null);
     setSuccessMsg(null);
 
+    if (name.trim().length < 2) {
+      setErrorMsg("Informe o nome da secretária (mínimo de 2 caracteres).");
+      return;
+    }
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMsg("Informe um e-mail de login válido.");
+      return;
+    }
     if (initialPassword.length < 12) {
       setErrorMsg("A senha inicial da secretaria deve ter pelo menos 12 caracteres.");
       return;
@@ -49,7 +58,7 @@ export function SecretaryAccessPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),
-          email: email.trim(),
+          email: cleanEmail,
           initialPassword,
         }),
       });
@@ -118,14 +127,14 @@ export function SecretaryAccessPanel({
       </div>
 
       {errorMsg && (
-        <div className="alert-banner alert-banner-error" role="alert">
-          {errorMsg}
+        <div id="sec-form-error" className="context-notice context-notice-danger" role="alert">
+          <p className="form-error">{errorMsg}</p>
         </div>
       )}
 
       {successMsg && (
-        <div className="alert-banner alert-banner-success" role="status" aria-live="polite">
-          {successMsg}
+        <div className="context-notice context-notice-success" role="status" aria-live="polite">
+          <p style={{ fontWeight: 600 }}>{successMsg}</p>
         </div>
       )}
 
@@ -146,10 +155,13 @@ export function SecretaryAccessPanel({
                 type="text"
                 required
                 maxLength={120}
+                autoComplete="name"
                 placeholder="Ex.: Ana Paula"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="field-input"
+                aria-invalid={errorMsg ? "true" : undefined}
+                aria-describedby={errorMsg ? "sec-form-error" : undefined}
                 disabled={loading}
               />
             </div>
@@ -161,12 +173,16 @@ export function SecretaryAccessPanel({
               <input
                 id="sec-email"
                 type="email"
+                inputMode="email"
                 required
                 maxLength={180}
-                placeholder="secretaria@drdouglasvaz.com.br"
+                autoComplete="email"
+                placeholder="secretaria@consultorio.exemplo"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="field-input"
+                aria-invalid={errorMsg ? "true" : undefined}
+                aria-describedby={errorMsg ? "sec-form-error" : undefined}
                 disabled={loading}
               />
             </div>
@@ -187,6 +203,8 @@ export function SecretaryAccessPanel({
               value={initialPassword}
               onChange={(e) => setInitialPassword(e.target.value)}
               className="field-input"
+              aria-invalid={errorMsg ? "true" : undefined}
+              aria-describedby={errorMsg ? "sec-form-error" : undefined}
               disabled={loading}
             />
           </div>

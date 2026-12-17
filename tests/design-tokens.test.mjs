@@ -101,3 +101,47 @@ test("brand and semantic text/background pairs satisfy WCAG 2.2 AA contrast", ()
   // UI graphical indicator contrast >= 3.0:1
   assert.ok(contrastRatio("#049DBF", "#023859") >= 3.0);
 });
+
+test("all static CSS className tokens in src/ are defined in globals.css without undefined alert-banner", () => {
+  const definedClasses = new Set(
+    (globalsCss.match(/\.[A-Za-z_-][A-Za-z0-9_-]*/g) ?? []).map((cls) => cls.slice(1))
+  );
+
+  function collectSourceFiles(dir) {
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    const files = [];
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        files.push(...collectSourceFiles(fullPath));
+      } else if (/\.(tsx?|jsx?)$/.test(entry.name)) {
+        files.push(fullPath);
+      }
+    }
+    return files;
+  }
+
+  const missing = [];
+  for (const filePath of collectSourceFiles(path.join(ROOT, "src"))) {
+    const source = fs.readFileSync(filePath, "utf8");
+    assert.doesNotMatch(
+      source,
+      /\balert-banner(?:-error|-success)?\b/,
+      `Undefined CSS class alert-banner found in ${path.relative(ROOT, filePath)}`
+    );
+
+    for (const match of source.matchAll(/\bclassName="([^"]+)"/g)) {
+      for (const token of match[1].trim().split(/\s+/)) {
+        if (token && !definedClasses.has(token)) {
+          missing.push(`${path.relative(ROOT, filePath)}:${token}`);
+        }
+      }
+    }
+  }
+
+  assert.deepEqual(
+    missing,
+    [],
+    `Found static className values missing from globals.css: ${missing.join(", ")}`
+  );
+});

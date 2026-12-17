@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   formatMinutesLabel,
@@ -69,6 +69,13 @@ export function StaffAgendaWorkspace({
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const feedbackRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (feedbackError) {
+      feedbackRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [feedbackError]);
 
   // Create appointment form state
   const [selectedPatientId, setSelectedPatientId] = useState(ws.patients[0]?.id ?? "");
@@ -455,6 +462,19 @@ export function StaffAgendaWorkspace({
     if (busyKey) return;
     clearFeedback();
 
+    const trimmedName = newPatientName.trim();
+    const trimmedEmail = newPatientEmail.trim();
+
+    if (trimmedName.length < 2) {
+      setFeedbackError("Informe o nome completo do paciente (mínimo de 2 caracteres).");
+      return;
+    }
+
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setFeedbackError("Informe um e-mail válido para o acesso ao portal.");
+      return;
+    }
+
     if (newPatientPassword.length < 12) {
       setFeedbackError("A senha inicial do paciente deve ter pelo menos 12 caracteres.");
       return;
@@ -466,8 +486,8 @@ export function StaffAgendaWorkspace({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: newPatientName.trim(),
-          email: newPatientEmail.trim(),
+          name: trimmedName,
+          email: trimmedEmail,
           initialPassword: newPatientPassword,
         }),
       });
@@ -524,7 +544,11 @@ export function StaffAgendaWorkspace({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
       {feedbackError && (
-        <div className="context-notice context-notice-danger" role="alert">
+        <div
+          ref={feedbackRef}
+          className="context-notice context-notice-danger"
+          role="alert"
+        >
           <p className="form-error">{feedbackError}</p>
         </div>
       )}
@@ -656,7 +680,7 @@ export function StaffAgendaWorkspace({
 
           <button
             type="button"
-            className={showPatientForm ? "button button-secondary" : "button button-secondary"}
+            className="button button-secondary"
             onClick={() => {
               clearFeedback();
               setShowPatientForm((prev) => !prev);
@@ -693,6 +717,7 @@ export function StaffAgendaWorkspace({
                   type="text"
                   required
                   maxLength={120}
+                  autoComplete="name"
                   value={newPatientName}
                   onChange={(e) => setNewPatientName(e.target.value)}
                   className="field-input"
@@ -709,6 +734,8 @@ export function StaffAgendaWorkspace({
                   type="email"
                   required
                   maxLength={180}
+                  autoComplete="email"
+                  inputMode="email"
                   value={newPatientEmail}
                   onChange={(e) => setNewPatientEmail(e.target.value)}
                   className="field-input"
@@ -921,9 +948,30 @@ export function StaffAgendaWorkspace({
         {ws.appointments.length === 0 ? (
           <p className="muted">Nenhuma consulta registrada nesta janela operacional.</p>
         ) : filteredAppointments.length === 0 ? (
-          <p className="muted" role="status">
-            Nenhuma consulta corresponde aos filtros selecionados.
-          </p>
+          <div
+            className="context-notice"
+            role="status"
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "var(--space-3)",
+            }}
+          >
+            <p className="muted">Nenhuma consulta corresponde aos filtros selecionados.</p>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => {
+                setFilterStatus("ALL");
+                setFilterModality("ALL");
+                setFilterQuery("");
+              }}
+            >
+              Limpar filtros
+            </button>
+          </div>
         ) : (
           <div className="editorial-list">
             {filteredAppointments.map((appt) => {
