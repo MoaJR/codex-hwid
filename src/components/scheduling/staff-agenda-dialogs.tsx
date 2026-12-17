@@ -71,19 +71,20 @@ export function NewAppointmentDialog({
   const [slotIso, setSlotIso] = useState(initialSlotIso || "");
 
   useEffect(() => {
-    if (open) {
-      if (initialPatientId && patients.some((p) => p.id === initialPatientId)) {
-        setPatientId(initialPatientId);
-      } else if (!patientId && patients[0]) {
-        setPatientId(patients[0].id);
-      }
-      if (initialServiceCode && services.some((s) => s.code === initialServiceCode)) {
-        setServiceCode(initialServiceCode);
-      }
-      if (initialSlotIso) {
-        setSlotIso(initialSlotIso);
-      }
+    if (!open) {
+      return;
     }
+    setPatientId(
+      initialPatientId && patients.some((p) => p.id === initialPatientId)
+        ? initialPatientId
+        : patients[0]?.id || ""
+    );
+    setServiceCode(
+      initialServiceCode && services.some((s) => s.code === initialServiceCode)
+        ? initialServiceCode
+        : services[0]?.code || ""
+    );
+    setSlotIso(initialSlotIso || "");
   }, [
     open,
     initialPatientId,
@@ -91,7 +92,6 @@ export function NewAppointmentDialog({
     initialSlotIso,
     patients,
     services,
-    patientId,
   ]);
 
   const slots = slotsByService[serviceCode] ?? [];
@@ -238,6 +238,19 @@ export function NewPatientDialog({
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setErrorMsg(null);
+      setSubmitting(false);
+    } else {
+      setName("");
+      setEmail("");
+      setPassword("");
+      setSubmitting(false);
+      setErrorMsg(null);
+    }
+  }, [open]);
 
   const isBusy = busy || submitting;
 
@@ -412,6 +425,11 @@ export function RescheduleAppointmentDialog({
   onConfirm: (appointmentId: string, version: number, nextStartsAt: string) => Promise<void>;
 }) {
   const [selectedSlot, setSelectedSlot] = useState("");
+
+  useEffect(() => {
+    setSelectedSlot("");
+  }, [appointment?.id]);
+
   const effectiveSlot =
     selectedSlot && slots.some((s) => s.startsAt === selectedSlot)
       ? selectedSlot

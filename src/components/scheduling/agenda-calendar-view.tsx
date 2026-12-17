@@ -279,6 +279,11 @@ function CalendarBackgroundBand({
             <button
               type="button"
               className="agenda-band-block-remove"
+              aria-label={
+                band.kind === "BLOCK"
+                  ? "Liberar bloqueio de horário"
+                  : "Remover turno extra de horário"
+              }
               disabled={busy}
               onClick={(ev) => {
                 ev.stopPropagation();
@@ -865,7 +870,14 @@ export function AgendaCalendarView({
         timeLabel: preview.timeLabel,
       });
     } else if (payload.kind === "EXCEPTION" && onUpdateException) {
-      onUpdateException(payload.exception.id, preview.startsAtIso, preview.endsAtIso);
+      const unchanged =
+        new Date(preview.startsAtIso).getTime() ===
+          new Date(payload.exception.startsAt).getTime() &&
+        new Date(preview.endsAtIso).getTime() ===
+          new Date(payload.exception.endsAt).getTime();
+      if (!unchanged) {
+        onUpdateException(payload.exception.id, preview.startsAtIso, preview.endsAtIso);
+      }
     }
   }
 
@@ -1387,11 +1399,20 @@ export function AgendaCalendarView({
                               if (!resizingEx || resizingEx.pointerId !== pid) return;
                               const done = resizingEx;
                               setResizingEx(null);
-                              onUpdateException?.(
-                                done.exceptionId,
-                                done.preview.startsAtIso,
-                                done.preview.endsAtIso
+                              const unchanged = Boolean(
+                                rawEx &&
+                                  new Date(done.preview.startsAtIso).getTime() ===
+                                    new Date(rawEx.startsAt).getTime() &&
+                                  new Date(done.preview.endsAtIso).getTime() ===
+                                    new Date(rawEx.endsAt).getTime()
                               );
+                              if (!unchanged) {
+                                onUpdateException?.(
+                                  done.exceptionId,
+                                  done.preview.startsAtIso,
+                                  done.preview.endsAtIso
+                                );
+                              }
                             }}
                             onCancelResize={() => setResizingEx(null)}
                             onRemoveException={onRemoveException}
