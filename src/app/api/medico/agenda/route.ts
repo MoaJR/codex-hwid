@@ -3,6 +3,7 @@ import { getVerifiedActor } from "@/server/auth/session";
 import { getPrisma } from "@/server/db/client";
 import { consumeApiRateLimit } from "@/server/http/request-guards";
 import { getStaffSchedulingWorkspace } from "@/modules/scheduling/scheduling-store";
+import { AgendaWindowQuerySchema } from "@/modules/scheduling/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,18 @@ export async function GET(request: Request) {
     return NextResponse.json(
       { error: "UNAUTHENTICATED", message: "Sessão expirada ou ausente." },
       { status: 401 }
+    );
+  }
+
+  const url = new URL(request.url);
+  const rawFrom = url.searchParams.get("from") ?? undefined;
+  const rawTo = url.searchParams.get("to") ?? undefined;
+  const parsedWindow = AgendaWindowQuerySchema.safeParse({ from: rawFrom, to: rawTo });
+  if (!parsedWindow.success) {
+    const firstMsg = parsedWindow.error.issues[0]?.message ?? "Janela de datas inválida.";
+    return NextResponse.json(
+      { error: "VALIDATION_ERROR", message: firstMsg },
+      { status: 400 }
     );
   }
 
@@ -31,7 +44,10 @@ export async function GET(request: Request) {
       );
     }
 
-    const res = await getStaffSchedulingWorkspace(actor);
+    const res = await getStaffSchedulingWorkspace(actor, {
+      fromDateKey: parsedWindow.data.from,
+      toDateKey: parsedWindow.data.to,
+    });
     if (!res.ok) {
       if (res.code === "FORBIDDEN") {
         return NextResponse.json(

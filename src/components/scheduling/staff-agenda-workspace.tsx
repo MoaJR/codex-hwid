@@ -17,6 +17,7 @@ import {
   canRecordAppointmentOutcome,
   getStaffAppointmentStatusMeta,
 } from "@/modules/scheduling/outcomes.mjs";
+import { localDateTimeToUtc } from "@/modules/scheduling/availability.mjs";
 import type {
   StaffAppointmentDto,
   StaffPatientOptionDto,
@@ -27,9 +28,14 @@ import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { DataTable } from "@/components/dashboard/data-table";
 import { PanelTabs, type PanelTabOption } from "@/components/dashboard/panel-tabs";
 import {
+  AgendaCalendarView,
+  type EmptySlotSelection,
+} from "@/components/scheduling/agenda-calendar-view";
+import {
   ConfirmStaffActionDialog,
   NewAppointmentDialog,
   NewPatientDialog,
+  RequestQuickInspectDialog,
   RescheduleAppointmentDialog,
   type PendingStaffConfirm,
 } from "@/components/scheduling/staff-agenda-dialogs";
@@ -98,7 +104,14 @@ export function StaffAgendaWorkspace({
   initialQuery?: StaffAgendaInitialQuery;
 }) {
   const router = useRouter();
-  const ws = initialWorkspace;
+  const [remoteWorkspace, setRemoteWorkspace] = useState<StaffSchedulingWorkspaceDto | null>(null);
+  const [loadingWindow, setLoadingWindow] = useState(false);
+
+  useEffect(() => {
+    setRemoteWorkspace(null);
+  }, [initialWorkspace]);
+
+  const ws = remoteWorkspace ?? initialWorkspace;
 
   const [nowMs, setNowMs] = useState<number>(() => Date.parse(ws.serverNow));
   useEffect(() => {
@@ -129,6 +142,10 @@ export function StaffAgendaWorkspace({
   const [newApptPatientId, setNewApptPatientId] = useState<string | undefined>(
     initialQuery?.patientId
   );
+  const [newApptServiceCode, setNewApptServiceCode] = useState<string | undefined>(undefined);
+  const [newApptSlotIso, setNewApptSlotIso] = useState<string | undefined>(undefined);
+  const [clickedSlotLabel, setClickedSlotLabel] = useState<string | null>(null);
+  const [clickedSlotStartsAt, setClickedSlotStartsAt] = useState<string | null>(null);
   const [newApptError, setNewApptError] = useState<string | null>(null);
   const [newPatientOpen, setNewPatientOpen] = useState(initialQuery?.acao === "novo-paciente");
 
@@ -136,6 +153,7 @@ export function StaffAgendaWorkspace({
     initialQuery?.inspect ?? null
   );
   const [inspectPatientId, setInspectPatientId] = useState<string | null>(null);
+  const [quickInspectReq, setQuickInspectReq] = useState<StaffPendingRequestDto | null>(null);
   const [rescheduleTarget, setRescheduleTarget] = useState<StaffAppointmentDto | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingStaffConfirm | null>(null);
 
@@ -301,6 +319,17 @@ export function StaffAgendaWorkspace({
       return;
     }
 
+    if (pendingConfirm.kind === "DRAG_RESCHEDULE") {
+      const target = pendingConfirm;
+      setPendingConfirm(null);
+      await handleReschedule(
+        target.appointment.id,
+        target.appointment.version,
+        target.nextStartsAt
+      );
+      return;
+    }
+
     clearFeedback();
     if (pendingConfirm.kind === "CANCEL") {
       setBusyKey(`cancel-${pendingConfirm.appointment.id}`);
@@ -457,6 +486,102 @@ export function StaffAgendaWorkspace({
       }
     },
     [busyKey, router]
+  );
+
+  const handleVisibleRangeChange = useCallback(
+    async (startDateKey: string, endDateKey: string) => {
+      const rangeStartMs = localDateTimeToUtc(startDateKey, 0, ws.timezone).getTime();
+      const rangeEndMs = localDateTimeToUtc(endDateKey, 1439, ws.timezone).getTime();
+      const loadedFromMs = Date.parse(ws.windowFromIso);
+      const loadedUntilMs = Date.parse(ws.windowUntilIso);
+
+      if (
+        !Number.isNaN(loadedFromMs) &&
+        !Number.isNaN(loadedUntilMs) &&
+        rangeStartMs >= loadedFromMs &&
+        rangeEndMs <= loadedUntilMs
+      ) {
+        return;
+      }
+
+      setLoadingWindow(true);
+      try {
+        const res = await fetch(
+          `/api/medico/agenda?from=${encodeURIComponent(startDateKey)}&to=${encodeURIComponent(endDateKey)}`,
+          { cache: "no-store" }
+        );
+        const data = (await res.json().catch(() => null)) as
+          | { ok?: boolean; workspace?: StaffSchedulingWorkspaceDto }
+          | null;
+        if (res.ok && data?.ok && data.workspace) {
+          setRemoteWorkspace(data.workspace);
+        }
+      } catch {
+        // Keep current loaded window on transient network failure
+      } finally {
+        setLoadingWindow(false);
+      }
+    },
+    [ws.timezone, ws.windowFromIso, ws.windowUntilIso]
+  );
+
+  const handleSelectEmptySlot = useCallback(
+    (slot: EmptySlotSelection) => {
+      clearFeedback();
+      let matchedServiceCode: string | undefined;
+      let matchedSlotIso: string | undefined;
+
+      for (const svc of ws.services) {
+        const svcSlots = ws.slotsByService[svc.code] ?? [];
+        const exact = svcSlots.find((s) => s.startsAt === slot.startsAtIso);
+        if (exact) {
+          matchedServiceCode = svc.code;
+          matchedSlotIso = exact.startsAt;
+          break;
+        }
+      }
+
+      if (!matchedSlotIso) {
+        const clickMs = Date.parse(slot.startsAtIso);
+        let bestDiff = Number.POSITIVE_INFINITY;
+        for (const svc of ws.services) {
+          const sameDaySlots = (ws.slotsByService[svc.code] ?? []).filter(
+            (s) => s.dateKey === slot.dateKey
+          );
+          for (const candidate of sameDaySlots) {
+            const diff = Math.abs(Date.parse(candidate.startsAt) - clickMs);
+            if (diff < bestDiff) {
+              bestDiff = diff;
+              matchedServiceCode = svc.code;
+              matchedSlotIso = candidate.startsAt;
+            }
+          }
+        }
+      }
+
+      setNewApptPatientId(filterPatientId || undefined);
+      setNewApptServiceCode(matchedServiceCode);
+      setNewApptSlotIso(matchedSlotIso);
+      setClickedSlotLabel(`${slot.dateKey.split("-").reverse().join("/")} às ${slot.timeLabel}`);
+      setClickedSlotStartsAt(slot.startsAtIso);
+      setNewApptOpen(true);
+    },
+    [ws.services, ws.slotsByService, filterPatientId]
+  );
+
+  const handleQuickBlockSlot = useCallback(
+    async (startsAtIso: string) => {
+      const startMs = Date.parse(startsAtIso);
+      if (Number.isNaN(startMs)) return;
+      const endsAtIso = new Date(startMs + 60 * 60_000).toISOString();
+      setNewApptOpen(false);
+      await handleAddException({
+        kind: "BLOCK",
+        startsAt: startsAtIso,
+        endsAt: endsAtIso,
+      });
+    },
+    []
   );
 
   const counts = useMemo(() => {
@@ -833,6 +958,10 @@ export function StaffAgendaWorkspace({
               onClick={() => {
                 clearFeedback();
                 setNewApptPatientId(filterPatientId || undefined);
+                setNewApptServiceCode(undefined);
+                setNewApptSlotIso(undefined);
+                setClickedSlotLabel(null);
+                setClickedSlotStartsAt(null);
                 setNewApptOpen(true);
               }}
             >
@@ -964,7 +1093,44 @@ export function StaffAgendaWorkspace({
         layoutGroupId="staff-agenda-tabs"
       >
         {activeTab === "consultas" && (
-          <DataTable
+          <>
+            <AgendaCalendarView
+              appointments={filteredAppointments}
+              pendingRequests={
+                filterStatus === "ALL"
+                  ? ws.pendingRequests.filter((r) => {
+                      if (filterModality !== "ALL" && r.modality !== filterModality) return false;
+                      if (filterPatientId && r.patientId !== filterPatientId) return false;
+                      return true;
+                    })
+                  : []
+              }
+              rules={ws.rules}
+              exceptions={ws.exceptions}
+              timezone={ws.timezone}
+              nowMs={nowMs}
+              loadingWindow={loadingWindow}
+              canManageAvailability={canManageAvailability}
+              busy={Boolean(busyKey)}
+              onVisibleRangeChange={handleVisibleRangeChange}
+              onInspectAppointment={(appt) => {
+                setInspectPatientId(null);
+                setInspectApptId(appt.id);
+              }}
+              onInspectRequest={(req) => setQuickInspectReq(req)}
+              onSelectEmptySlot={handleSelectEmptySlot}
+              onDropReschedule={(appt, nextStartsAtIso, targetLabel) =>
+                setPendingConfirm({
+                  kind: "DRAG_RESCHEDULE",
+                  appointment: appt,
+                  nextStartsAt: nextStartsAtIso,
+                  targetLabel,
+                })
+              }
+              onRemoveException={(exId) => void handleRemoveAvailability(exId)}
+            />
+
+            <DataTable
             caption="Consultas na janela operacional"
             title={`Consultas na janela (${filteredAppointments.length})`}
             subtitle="Clique em uma linha para abrir o painel lateral de detalhes do paciente."
@@ -1089,6 +1255,7 @@ export function StaffAgendaWorkspace({
               ) : undefined
             }
           />
+          </>
         )}
 
         {activeTab === "solicitacoes" && (
@@ -1267,18 +1434,40 @@ export function StaffAgendaWorkspace({
 
       <NewAppointmentDialog
         open={newApptOpen}
-        onClose={() => setNewApptOpen(false)}
+        onClose={() => {
+          setNewApptOpen(false);
+          setClickedSlotLabel(null);
+          setClickedSlotStartsAt(null);
+        }}
         patients={ws.patients}
         services={ws.services}
         slotsByService={ws.slotsByService}
         timezone={ws.timezone}
         initialPatientId={newApptPatientId}
+        initialServiceCode={newApptServiceCode}
+        initialSlotIso={newApptSlotIso}
+        clickedSlotLabel={clickedSlotLabel}
+        clickedSlotStartsAt={clickedSlotStartsAt}
+        canQuickBlock={canManageAvailability}
+        onQuickBlockSlot={(iso) => void handleQuickBlockSlot(iso)}
         busy={busyKey === "create-appt"}
         errorMsg={newApptError}
         onSubmit={handleCreateAppointment}
         onSwitchToNewPatient={() => {
           setNewApptOpen(false);
           setNewPatientOpen(true);
+        }}
+      />
+
+      <RequestQuickInspectDialog
+        request={quickInspectReq}
+        busy={Boolean(busyKey)}
+        onClose={() => setQuickInspectReq(null)}
+        onApprove={(req) => void handleRequestDecision(req.id, req.version, "approve")}
+        onReject={(req) => setPendingConfirm({ kind: "REJECT_REQ", request: req })}
+        onOpenPatientProfile={(pid) => {
+          setInspectApptId(null);
+          setInspectPatientId(pid);
         }}
       />
 

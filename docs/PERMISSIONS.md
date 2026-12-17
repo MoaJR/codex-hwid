@@ -34,4 +34,4 @@ Esta matriz conceitual não cria novas permissões: nomes exatos de capabilities
 - Toda alteração de grants exige revisão de segurança, testes e documentação.
 
 ## Verificação
-Atualizar os testes para confirmar que a conta titular vê uma única navegação profissional sem itens duplicados, acessa as funções explicitamente concedidas e que o portal do paciente permanece isolado. Manter testes negativos para acesso cruzado entre pacientes e para funções não concedidas à equipe.
+Atualizar os testes para confirmar que a conta titular vê uma única navegação profissional sem itens duplicados, acessa as funções explicitamente concedidas e que o portal do paciente permanece isolado. Manter testes negativos para acesso cruzado entre pacientes e para funções não concedidas à equipe. Para a matriz RBAC planejada das próximas fases clínicas (Fases 6A–6F, onde `ROLES.DOCTOR` permanece obrigatório para prontuários, receitas e teleconsulta, sem herança de `ADMIN` nem acesso clínico para `SECRETARY`), consulte `docs/ROADMAP_CLINICAL.md`.

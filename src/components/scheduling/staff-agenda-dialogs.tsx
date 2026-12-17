@@ -35,6 +35,12 @@ export function NewAppointmentDialog({
   slotsByService,
   timezone,
   initialPatientId,
+  initialServiceCode,
+  initialSlotIso,
+  clickedSlotLabel,
+  clickedSlotStartsAt,
+  canQuickBlock = false,
+  onQuickBlockSlot,
   busy,
   errorMsg,
   onSubmit,
@@ -47,14 +53,22 @@ export function NewAppointmentDialog({
   slotsByService: Record<string, ComputedSlotOption[]>;
   timezone: string;
   initialPatientId?: string;
+  initialServiceCode?: string;
+  initialSlotIso?: string;
+  clickedSlotLabel?: string | null;
+  clickedSlotStartsAt?: string | null;
+  canQuickBlock?: boolean;
+  onQuickBlockSlot?: (startsAtIso: string) => void;
   busy: boolean;
   errorMsg: string | null;
   onSubmit: (payload: { patientId: string; serviceCode: string; startsAt: string }) => Promise<void>;
   onSwitchToNewPatient: () => void;
 }) {
   const [patientId, setPatientId] = useState(initialPatientId || patients[0]?.id || "");
-  const [serviceCode, setServiceCode] = useState(services[0]?.code ?? "");
-  const [slotIso, setSlotIso] = useState("");
+  const [serviceCode, setServiceCode] = useState(
+    initialServiceCode || services[0]?.code || ""
+  );
+  const [slotIso, setSlotIso] = useState(initialSlotIso || "");
 
   useEffect(() => {
     if (open) {
@@ -63,8 +77,22 @@ export function NewAppointmentDialog({
       } else if (!patientId && patients[0]) {
         setPatientId(patients[0].id);
       }
+      if (initialServiceCode && services.some((s) => s.code === initialServiceCode)) {
+        setServiceCode(initialServiceCode);
+      }
+      if (initialSlotIso) {
+        setSlotIso(initialSlotIso);
+      }
     }
-  }, [open, initialPatientId, patients, patientId]);
+  }, [
+    open,
+    initialPatientId,
+    initialServiceCode,
+    initialSlotIso,
+    patients,
+    services,
+    patientId,
+  ]);
 
   const slots = slotsByService[serviceCode] ?? [];
   const effectivePatientId =
@@ -110,6 +138,24 @@ export function NewAppointmentDialog({
           {errorMsg && (
             <div className="context-notice context-notice-danger" role="alert">
               <p className="form-error">{errorMsg}</p>
+            </div>
+          )}
+
+          {clickedSlotLabel && (
+            <div className="slot-summary-bar">
+              <span style={{ fontSize: "var(--text-sm)", color: "var(--brand-deep)" }}>
+                Grade selecionada: <strong>{clickedSlotLabel}</strong>
+              </span>
+              {canQuickBlock && clickedSlotStartsAt && onQuickBlockSlot && (
+                <button
+                  type="button"
+                  className="button button-secondary button-sm"
+                  disabled={busy}
+                  onClick={() => onQuickBlockSlot(clickedSlotStartsAt)}
+                >
+                  Bloquear 1h neste horário
+                </button>
+              )}
             </div>
           )}
 
@@ -419,7 +465,13 @@ export type PendingStaffConfirm =
   | { kind: "COMPLETED"; appointment: StaffAppointmentDto }
   | { kind: "NO_SHOW"; appointment: StaffAppointmentDto }
   | { kind: "CANCEL"; appointment: StaffAppointmentDto }
-  | { kind: "REJECT_REQ"; request: StaffPendingRequestDto };
+  | { kind: "REJECT_REQ"; request: StaffPendingRequestDto }
+  | {
+      kind: "DRAG_RESCHEDULE";
+      appointment: StaffAppointmentDto;
+      nextStartsAt: string;
+      targetLabel: string;
+    };
 
 export function ConfirmStaffActionDialog({
   pending,
@@ -442,7 +494,9 @@ export function ConfirmStaffActionDialog({
         ? "Registrar ausência do paciente?"
         : pending.kind === "CANCEL"
           ? "Cancelar esta consulta confirmada?"
-          : "Recusar solicitação de horário?";
+          : pending.kind === "DRAG_RESCHEDULE"
+            ? "Confirmar reagendamento pelo calendário?"
+            : "Recusar solicitação de horário?";
 
   const description =
     pending.kind === "COMPLETED"
@@ -451,7 +505,9 @@ export function ConfirmStaffActionDialog({
         ? "A ausência será registrada de forma permanente no histórico operacional."
         : pending.kind === "CANCEL"
           ? "A consulta será marcada como cancelada e o horário voltará a ficar livre na agenda."
-          : "O paciente verá que o horário não pôde ser confirmado e poderá enviar nova opção.";
+          : pending.kind === "DRAG_RESCHEDULE"
+            ? `Mover para ${pending.targetLabel} (revalidado pelo servidor com controle de conflito e versão).`
+            : "O paciente verá que o horário não pôde ser confirmado e poderá enviar nova opção.";
 
   const confirmLabel =
     pending.kind === "COMPLETED"
@@ -460,7 +516,9 @@ export function ConfirmStaffActionDialog({
         ? "Confirmar ausência"
         : pending.kind === "CANCEL"
           ? "Confirmar cancelamento"
-          : "Confirmar recusa";
+          : pending.kind === "DRAG_RESCHEDULE"
+            ? "Confirmar novo horário"
+            : "Confirmar recusa";
 
   const subjectName =
     pending.kind === "REJECT_REQ"
@@ -473,7 +531,9 @@ export function ConfirmStaffActionDialog({
   const startsAt =
     pending.kind === "REJECT_REQ"
       ? formatDateTimeSp(pending.request.startsAt, pending.request.timezone)
-      : formatDateTimeSp(pending.appointment.startsAt, pending.appointment.timezone);
+      : pending.kind === "DRAG_RESCHEDULE"
+        ? `De ${formatDateTimeSp(pending.appointment.startsAt, pending.appointment.timezone)} → ${pending.targetLabel}`
+        : formatDateTimeSp(pending.appointment.startsAt, pending.appointment.timezone);
 
   return (
     <PanelDialog
@@ -505,6 +565,99 @@ export function ConfirmStaffActionDialog({
         </strong>
         <span className="muted">{startsAt}</span>
       </div>
+    </PanelDialog>
+  );
+}
+
+export function RequestQuickInspectDialog({
+  request,
+  busy,
+  onClose,
+  onApprove,
+  onReject,
+  onOpenPatientProfile,
+}: {
+  request: StaffPendingRequestDto | null;
+  busy: boolean;
+  onClose: () => void;
+  onApprove: (req: StaffPendingRequestDto) => void;
+  onReject: (req: StaffPendingRequestDto) => void;
+  onOpenPatientProfile: (patientId: string) => void;
+}) {
+  return (
+    <PanelDialog
+      open={Boolean(request)}
+      onClose={onClose}
+      eyebrow="Solicitação do Portal do paciente"
+      title={request ? request.patientName : "Solicitação pendente"}
+      description="Analise e aprove ou recuse o horário solicitado diretamente pela grade."
+      footer={
+        request ? (
+          <>
+            <button
+              type="button"
+              className="button button-ghost button-sm"
+              disabled={busy}
+              onClick={() => {
+                const pid = request.patientId;
+                onClose();
+                onOpenPatientProfile(pid);
+              }}
+            >
+              Ver ficha do paciente
+            </button>
+            <button
+              type="button"
+              className="button button-danger button-sm"
+              disabled={busy}
+              onClick={() => {
+                const target = request;
+                onClose();
+                onReject(target);
+              }}
+            >
+              Recusar
+            </button>
+            <button
+              type="button"
+              className="button button-sm"
+              disabled={busy}
+              onClick={() => {
+                const target = request;
+                onClose();
+                onApprove(target);
+              }}
+            >
+              Aprovar horário
+            </button>
+          </>
+        ) : undefined
+      }
+    >
+      {request && (
+        <div className="detail-kv-grid">
+          <div className="detail-kv-item">
+            <span className="muted">Serviço solicitado</span>
+            <strong style={{ color: "var(--brand-deep)" }}>{request.serviceLabel}</strong>
+          </div>
+          <div className="detail-kv-item">
+            <span className="muted">Modalidade</span>
+            <strong style={{ color: "var(--brand-deep)" }}>
+              {request.modality === "ONLINE" ? "Telemedicina (online)" : "Presencial"}
+            </strong>
+          </div>
+          <div className="detail-kv-item">
+            <span className="muted">Horário desejado</span>
+            <strong style={{ color: "var(--brand-deep)" }}>
+              {formatDateTimeSp(request.startsAt, request.timezone)}
+            </strong>
+          </div>
+          <div className="detail-kv-item">
+            <span className="muted">Duração</span>
+            <strong style={{ color: "var(--brand-deep)" }}>{request.durationMinutes} min</strong>
+          </div>
+        </div>
+      )}
     </PanelDialog>
   );
 }

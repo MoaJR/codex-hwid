@@ -32,14 +32,14 @@
 | /painel/conteudos | Lista editorial; sessão DOCTOR/ADMIN |
 | /painel/conteudos/novo | Criação de rascunho protegido |
 | /painel/conteudos/[id] | Editor, versão e workflow protegido |
-| /painel/agenda | Agenda interna protegida para médico/secretaria, com fila de solicitações, cadastro mínimo de pacientes, filtros por situação (`CONFIRMED`, `COMPLETED`, `NO_SHOW`, `CANCELLED`) e registro auditado de desfecho pós-início |
+| /painel/agenda | Agenda clínica gráfica e interativa protegida para médico/secretaria (`Semana`, `Dia`, `Mês` + `DataTable` sincronizada), com faixas visuais de expediente/bloqueio, linha do tempo atual, clique em slot livre para agendar/bloquear, *drag-and-drop* com confirmação segura, fila de solicitações, cadastro mínimo de pacientes e registro auditado de desfecho pós-início |
 | /api/admin/staff | GET/POST protegido (`settings.manage`) para listar e provisionar contas operacionais `SECRETARY` (senha >= 12 caracteres, sem consultar pacientes/agenda) |
 | /api/admin/settings | GET/PATCH protegido (`settings.manage`) para ler e atualizar `ClinicSettings` com origem canônica, controle otimista de versão (`409`), rate limit, auditoria `CLINIC_SETTINGS_UPDATED` e revalidação pública |
 | /api/admin/articles | GET/POST editorial protegido |
 | /api/admin/articles/[id] | GET/PATCH editorial protegido |
 | /api/admin/articles/[id]/transition | Transições auditadas do workflow |
 | /api/medico/patients | POST protegido (`appointment.write`, restrito a `DOCTOR` e `SECRETARY`) para cadastrar acesso mínimo de `PATIENT` sem dados clínicos |
-| /api/medico/agenda | GET protegido da janela operacional |
+| /api/medico/agenda | GET protegido da janela operacional (padrão `-14d .. +45d` ou `?from=YYYY-MM-DD&to=YYYY-MM-DD` validado até 93 dias) |
 | /api/medico/appointments | POST protegido, transacional e idempotente |
 | /api/medico/appointments/[id] | PATCH protegido de reagendamento com versão |
 | /api/medico/appointments/[id]/cancel | POST protegido de cancelamento (recusa 409 se já finalizada) |
@@ -57,7 +57,7 @@
 
 Rotas anteriores (`/admin`, `/conta`, `/paciente`, `/medico/agenda`, `/medico/conteudos[/novo|/:id]`) respondem redirecionamento permanente (308) para o equivalente em `/painel/*`, definido em `next.config.mjs`; o redirecionamento não concede acesso, pois cada página nova mantém o guard server-side. As APIs `/api/medico/*`, `/api/paciente/*` e `/api/admin/*` não mudaram.
 
-O protótipo `/demonstracao.html` foi removido e deve retornar 404. Prontuário, prescrições, mensagens clínicas e demais módulos clínicos continuam ausentes. A área do paciente projeta somente rótulo do serviço, modalidade, estado e horário das próprias consultas. Slugs de tratamento desconhecidos retornam 404.
+O protótipo `/demonstracao.html` foi removido e deve retornar 404. Prontuário, prescrições, mensagens clínicas e demais módulos clínicos continuam ausentes neste marco e possuem arquitetura, *Gates* LGPD/CFM e sequenciamento documentados em `docs/ROADMAP_CLINICAL.md` (Fases 6A–6F). A área do paciente projeta somente rótulo do serviço, modalidade, estado e horário das próprias consultas. Slugs de tratamento desconhecidos retornam 404.
 
 ---
 

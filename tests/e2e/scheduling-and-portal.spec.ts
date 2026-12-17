@@ -480,4 +480,96 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
       await patCtx.close();
     }
   });
+
+  test("agenda gráfica interativa: alternância Semana/Dia/Mês, bloqueio rápido 1h direto da grade e zero overflow (320px–1280px)", async ({
+    browser,
+    viewport,
+  }) => {
+    if (!accounts?.titular) {
+      throw new Error("Conta fictícia titular ausente.");
+    }
+
+    const docState = await ensureRoleStorageState(browser, "titular", accounts.titular);
+    const docCtx = await browser.newContext({
+      storageState: docState,
+      viewport: viewport ?? { width: 1280, height: 800 },
+    });
+    const docPage = await docCtx.newPage();
+
+    try {
+      await docPage.goto("/painel/agenda");
+      const calendarSection = docPage.getByRole("region", {
+        name: "Grade gráfica da agenda clínica",
+      });
+      await expect(calendarSection).toBeVisible();
+
+      const viewGroup = calendarSection.getByRole("group", {
+        name: "Modo de visualização do calendário",
+      });
+
+      // Switch to Semana -> Dia -> Mês -> Dia and verify zero horizontal overflow
+      await viewGroup.getByRole("button", { name: "Semana" }).click();
+      await expect(viewGroup.getByRole("button", { name: "Semana" })).toHaveAttribute(
+        "aria-pressed",
+        "true"
+      );
+
+      await viewGroup.getByRole("button", { name: "Mês" }).click();
+      await expect(viewGroup.getByRole("button", { name: "Mês" })).toHaveAttribute(
+        "aria-pressed",
+        "true"
+      );
+      await expect(calendarSection.getByRole("group", { name: "Dias do mês" })).toBeVisible();
+
+      await viewGroup.getByRole("button", { name: "Dia" }).click();
+      await expect(viewGroup.getByRole("button", { name: "Dia" })).toHaveAttribute(
+        "aria-pressed",
+        "true"
+      );
+      await expect(
+        calendarSection.getByRole("group", { name: "Seleção rápida de dia da semana" })
+      ).toBeVisible();
+
+      // Advance 1 day into future so quick-block stays future-active, then click quick-add (+) on day header
+      await calendarSection.getByRole("button", { name: "Próximo período" }).click();
+      await calendarSection.locator(".agenda-day-quick-add").first().click();
+
+      const newApptDialog = docPage.getByRole("dialog", { name: "Agendar nova consulta" });
+      await expect(newApptDialog).toBeVisible();
+      await expect(newApptDialog.getByText(/Grade selecionada:/)).toBeVisible();
+
+      // Doctor uses 1-click quick block directly from the clicked slot dialog
+      await newApptDialog.getByRole("button", { name: "Bloquear 1h neste horário" }).click();
+      await expect(
+        docPage.getByText("Bloqueio de agenda registrado com sucesso.")
+      ).toBeVisible();
+
+      // Verify block band renders directly inside the graphical TimeGrid and can be released inline
+      const blockBand = calendarSection.locator(".agenda-band-block").first();
+      await expect(blockBand).toBeVisible();
+      await blockBand.getByRole("button", { name: "Liberar" }).click();
+      await expect(docPage.getByText("Disponibilidade atualizada com sucesso.")).toBeVisible();
+
+      // Validate bounded API window query validation (rejects > 93 days with 400, accepts valid range with 200)
+      const invalidWindowRes = await docCtx.request.get(
+        "/api/medico/agenda?from=2026-01-01&to=2026-08-01"
+      );
+      expect(invalidWindowRes.status()).toBe(400);
+
+      const validWindowRes = await docCtx.request.get(
+        "/api/medico/agenda?from=2026-12-01&to=2026-12-31"
+      );
+      expect(validWindowRes.status()).toBe(200);
+
+      for (const width of [320, 768, 1280]) {
+        await docPage.setViewportSize({ width, height: 820 });
+        const overflow = await docPage.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1
+        );
+        expect(overflow, `zero overflow at ${width}px on graphical agenda`).toBe(false);
+      }
+    } finally {
+      await docCtx.close();
+    }
+  });
 });

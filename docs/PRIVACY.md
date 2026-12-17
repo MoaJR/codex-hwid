@@ -10,7 +10,7 @@ Atualizado em 17/12/2026. Fatos conferidos no schema reconstruído limpo de 20 t
 - Autenticado: `/painel`, `/painel/acompanhamento`, `/painel/agenda`, `/painel/conteudos*`, `/painel/administracao`, `/painel/administracao/configuracoes` e `/painel/conta` (com redirects permanentes `308` das rotas antigas).
 - Fase 5A: agenda operacional interna para médico e secretaria, com pacientes provisionados em terminal confiável.
 - Fase 5B: o paciente autenticado solicita horário real do catálogo, retira a própria pendência e cancela o próprio atendimento; a confirmação depende da aprovação da equipe.
-- Fora de escopo neste marco: cadastro público, reagendamento pelo paciente, prontuário, prescrições, mensagens clínicas, documentos, uploads, pagamentos e lembretes.
+- Fora de escopo neste marco: cadastro público, reagendamento pelo paciente, prontuário, prescrições, mensagens clínicas, documentos, uploads, pagamentos e lembretes (consulte `docs/ROADMAP_CLINICAL.md` para a análise completa das Fases 6A–6F e os *Gates* obrigatórios G1–G4 antes da abertura de dados sensíveis de saúde).
 
 Não existe formulário público que receba dado pessoal. A única entrada de dado pessoal é o login de uma conta previamente provisionada.
 

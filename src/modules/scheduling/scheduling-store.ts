@@ -6,9 +6,11 @@ import { recordAuditEvent } from "@/server/audit/log";
 import type { VerifiedActor } from "@/server/auth/session";
 import { canAccess, PERMISSIONS, ROLES } from "@/modules/access/policy.mjs";
 import {
+  addCalendarDays,
   computeAvailableSlots,
   intervalsOverlap,
   isSlotAvailableForBooking,
+  localDateTimeToUtc,
   type ComputedSlotOption,
 } from "@/modules/scheduling/availability.mjs";
 import {
@@ -95,6 +97,8 @@ export interface StaffPendingRequestDto {
 
 export interface StaffSchedulingWorkspaceDto {
   serverNow: string;
+  windowFromIso: string;
+  windowUntilIso: string;
   doctorDisplayName: string;
   timezone: string;
   services: ServiceCatalogDto[];
@@ -278,7 +282,8 @@ function mapStaffAppointment(row: {
 }
 
 export async function getStaffSchedulingWorkspace(
-  actor: VerifiedActor
+  actor: VerifiedActor,
+  windowOpts?: { fromDateKey?: string; toDateKey?: string }
 ): Promise<
   | { ok: true; workspace: StaffSchedulingWorkspaceDto }
   | { ok: false; code: "FORBIDDEN" | "CLINIC_DOCTOR_UNAVAILABLE" }
@@ -291,8 +296,20 @@ export async function getStaffSchedulingWorkspace(
   const now = new Date();
   await expireOverduePendingRequests(prisma, doctor.id, now);
 
-  const windowFrom = new Date(now.getTime() - 7 * 24 * 60 * 60_000);
-  const windowUntil = new Date(now.getTime() + 31 * 24 * 60 * 60_000);
+  const hasCustomWindow = Boolean(windowOpts?.fromDateKey && windowOpts?.toDateKey);
+  const windowFrom =
+    hasCustomWindow && windowOpts?.fromDateKey
+      ? localDateTimeToUtc(windowOpts.fromDateKey, 0, doctor.timezone)
+      : new Date(now.getTime() - 14 * 24 * 60 * 60_000);
+  const windowUntil =
+    hasCustomWindow && windowOpts?.toDateKey
+      ? localDateTimeToUtc(addCalendarDays(windowOpts.toDateKey, 1), 0, doctor.timezone)
+      : new Date(now.getTime() + 45 * 24 * 60 * 60_000);
+
+  const slotHorizonUntil = new Date(
+    Math.max(windowUntil.getTime(), now.getTime() + 28 * 24 * 60 * 60_000)
+  );
+  const exceptionHorizonFrom = new Date(Math.min(now.getTime(), windowFrom.getTime()));
 
   const [services, rules, exceptions, patients, appointments, activeAppointments, pendingReqs] =
     await Promise.all([
@@ -322,7 +339,11 @@ export async function getStaffSchedulingWorkspace(
         orderBy: [{ dayOfWeek: "asc" }, { startMinute: "asc" }],
       }),
       prisma.availabilityException.findMany({
-        where: { doctorId: doctor.id, endsAt: { gte: now } },
+        where: {
+          doctorId: doctor.id,
+          endsAt: { gte: exceptionHorizonFrom },
+          startsAt: { lte: slotHorizonUntil },
+        },
         select: {
           id: true,
           kind: true,
@@ -330,7 +351,7 @@ export async function getStaffSchedulingWorkspace(
           endsAt: true,
         },
         orderBy: { startsAt: "asc" },
-        take: 100,
+        take: 150,
       }),
       prisma.patient.findMany({
         select: {
@@ -371,14 +392,14 @@ export async function getStaffSchedulingWorkspace(
           patient: { select: { user: { select: { name: true } } } },
         },
         orderBy: { startsAt: "asc" },
-        take: 250,
+        take: 300,
       }),
       prisma.appointment.findMany({
         where: {
           doctorId: doctor.id,
           status: { not: "CANCELLED" },
           blockedUntil: { gt: now },
-          blockedFrom: { lt: windowUntil },
+          blockedFrom: { lt: slotHorizonUntil },
         },
         select: {
           id: true,
@@ -417,13 +438,13 @@ export async function getStaffSchedulingWorkspace(
   for (const svc of services) {
     slotsByService[svc.code] = computeAvailableSlots({
       nowUtc: now,
-      days: 21,
+      days: 28,
       timezone: doctor.timezone,
       service: svc,
       rules,
       exceptions,
       activeAppointments,
-      maxSlots: 120,
+      maxSlots: 160,
     });
   }
 
@@ -478,6 +499,8 @@ export async function getStaffSchedulingWorkspace(
     ok: true,
     workspace: {
       serverNow: now.toISOString(),
+      windowFromIso: windowFrom.toISOString(),
+      windowUntilIso: windowUntil.toISOString(),
       doctorDisplayName: doctor.displayName,
       timezone: doctor.timezone,
       services,

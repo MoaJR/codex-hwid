@@ -86,3 +86,48 @@ export const AppointmentOutcomeSchema = z
     version: z.number().int().min(1),
   })
   .strict();
+
+const DateKeyPattern = /^\d{4}-\d{2}-\d{2}$/;
+
+export const AgendaWindowQuerySchema = z
+  .object({
+    from: z
+      .string()
+      .regex(DateKeyPattern, "O parâmetro 'from' deve estar no formato YYYY-MM-DD.")
+      .optional(),
+    to: z
+      .string()
+      .regex(DateKeyPattern, "O parâmetro 'to' deve estar no formato YYYY-MM-DD.")
+      .optional(),
+  })
+  .strict()
+  .superRefine((val, ctx) => {
+    if ((val.from && !val.to) || (!val.from && val.to)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["to"],
+        message: "Informe os parâmetros 'from' e 'to' conjuntamente.",
+      });
+      return;
+    }
+    if (val.from && val.to) {
+      const fromMs = Date.parse(`${val.from}T00:00:00Z`);
+      const toMs = Date.parse(`${val.to}T00:00:00Z`);
+      if (Number.isNaN(fromMs) || Number.isNaN(toMs) || toMs < fromMs) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["to"],
+          message: "Intervalo de datas inválido.",
+        });
+        return;
+      }
+      const spanDays = Math.round((toMs - fromMs) / (24 * 60 * 60_000)) + 1;
+      if (spanDays > 93) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["to"],
+          message: "A janela consultada não pode exceder 93 dias.",
+        });
+      }
+    }
+  });

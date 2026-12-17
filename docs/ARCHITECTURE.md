@@ -13,4 +13,4 @@ O produto é instância única. O médico e o administrador são o mesmo titular
 
 O portal do paciente mantém shell própria e escopo de dados próprio. Compartilhar tokens, componentes básicos e primitives é desejável; compartilhar menus ou guards sem respeitar o contexto de acesso não é.
 
-Consulte `docs/PRODUCT_BASELINE.md`, `docs/UX_NAVIGATION.md` e `docs/VISUAL_IDENTITY.md` para as regras atuais de produto e interface.
+Consulte `docs/PRODUCT_BASELINE.md`, `docs/UX_NAVIGATION.md` e `docs/VISUAL_IDENTITY.md` para as regras atuais de produto e interface. O motor puro de geometria da agenda gráfica (`Semana`, `Dia`, `Mês`, raias sem sobreposição e encaixe de ponteiro em `America/Sao_Paulo`) vive em `src/modules/scheduling/calendar-layout.mjs`, e o planejamento arquitetural dos próximos serviços clínicos e operacionais (Prontuário Eletrônico Psiquiátrico, Receituário Digital ICP-Brasil, Cofre de Documentos, Telemedicina, Lembretes e Escalas/Recibos) está documentado em `docs/ROADMAP_CLINICAL.md`.
