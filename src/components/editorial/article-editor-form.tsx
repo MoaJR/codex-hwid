@@ -569,8 +569,7 @@ export function ArticleEditorForm({
                       onChange={(e) =>
                         updateBlock(index, { kind: e.target.value as StaticBlockKind })
                       }
-                      className="field-select"
-                      style={{ width: "auto", minWidth: "200px" }}
+                      className="field-select block-editor-select"
                       disabled={!isEditableDraft || saving}
                     >
                       {(Object.keys(BLOCK_KIND_LABELS) as StaticBlockKind[]).map((k) => (

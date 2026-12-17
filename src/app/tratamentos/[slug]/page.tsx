@@ -52,7 +52,8 @@ export default async function TratamentoDetailPage({
       </section>
 
       <section className="section">
-        <div className="container prose-stack" style={{ marginInline: 0 }}>
+        <div className="container">
+          <div className="prose-stack">
           <div className="panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
             <h2>Quando considerar uma avaliação médica</h2>
             <ul>
@@ -83,6 +84,7 @@ export default async function TratamentoDetailPage({
             <Link href="/blog" className="button button-secondary">
               Ler artigos relacionados
             </Link>
+          </div>
           </div>
         </div>
       </section>

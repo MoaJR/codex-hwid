@@ -24,6 +24,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "/";
   const [drawerOpen, setDrawerOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
   const firstDrawerLinkRef = useRef<HTMLAnchorElement | null>(null);
 
   useEffect(() => {
@@ -37,18 +38,56 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
     document.body.style.overflow = "hidden";
     firstDrawerLinkRef.current?.focus();
 
+    const getFocusableElements = (): HTMLElement[] => {
+      if (!drawerRef.current) return [];
+      const selector =
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+      return Array.from(drawerRef.current.querySelectorAll<HTMLElement>(selector)).filter(
+        (el) => !el.hasAttribute("disabled") && el.getAttribute("aria-hidden") !== "true"
+      );
+    };
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
         setDrawerOpen(false);
         triggerRef.current?.focus();
+        return;
+      }
+
+      if (event.key === "Tab") {
+        const focusables = getFocusableElements();
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (!first || !last) return;
+
+        const active = document.activeElement as HTMLElement | null;
+        if (event.shiftKey) {
+          if (!active || active === first || !drawerRef.current?.contains(active)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (!active || active === last || !drawerRef.current?.contains(active)) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    const desktopMedia = window.matchMedia("(min-width: 980px)");
+    const handleMediaChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        setDrawerOpen(false);
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
+    desktopMedia.addEventListener("change", handleMediaChange);
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
+      desktopMedia.removeEventListener("change", handleMediaChange);
     };
   }, [drawerOpen]);
 
@@ -63,7 +102,10 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
         Pular para o conteúdo principal
       </a>
 
-      <header className="site-header">
+      <header
+        className="site-header"
+        {...(drawerOpen ? ({ inert: true } as React.HTMLAttributes<HTMLElement>) : {})}
+      >
         <div className="container site-header-inner">
           <Link href="/" className="site-brand-link" aria-label="Dr. Douglas Vaz — Página inicial">
             <Image
@@ -152,6 +194,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
         <>
           <div className="drawer-backdrop" onClick={closeDrawer} aria-hidden="true" />
           <div
+            ref={drawerRef}
             id="menu-institucional-mobile"
             role="dialog"
             aria-modal="true"
