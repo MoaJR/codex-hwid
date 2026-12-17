@@ -289,3 +289,23 @@ Esta decisão atualiza a apresentação e a organização de navegação; não a
 3. `tests/site-states-and-discovery.test.mjs` valida a política pura nos três cenários (desenvolvimento, preview, produção), garante que a CSP de produção não tem `'unsafe-eval'` nem `ws:` e que o config não duplica o cabeçalho. O novo caso Playwright em `tests/e2e/public-and-identity.spec.ts` confere os cabeçalhos na resposta de `/` e a ausência de HSTS no servidor local.
 
 **Consequências.** A superfície de segurança HTTP ganha HSTS em produção sem alterar CSP, isolamento de origem ou permissões, e a política passa a ser verificável por teste unitário. Nenhuma dependência nova; nenhum gate clínico foi fechado.
+
+---
+
+## 2026-12-17 — Autorização expressa da Onda 1 e decisões dos Gates G1–G4 (D7, D8, G3, G4; D1 no painel)
+
+**Contexto.** O dossiê `docs/GATES_G1_G4.md` manteve os Gates G1–G4 abertos com as cinco decisões em branco, e `tests/clinical-gates.test.mjs` bloqueava qualquer escopo clínico enquanto algum gate constasse como **Aberto**. O responsável manifestou-se por escrito no chat de 17/12/2026, autorizando expressamente o desenvolvimento das fases G1–G4 e decidindo cada item, com a orientação de que dados que dependam de confirmação do titular ficam em `/painel/administracao/configuracoes` para preenchimento posterior.
+
+**Escolhas registradas (todas em 17/12/2026; evidência: decisão escrita do responsável no chat de 17/12/2026).**
+1. **D7 aprovada como redigida** — manter por 5 anos após a decisão as `AppointmentRequest` recusadas, retiradas e expiradas, alinhadas à trilha de auditoria; a aprovada segue vinculada à consulta (20 anos); nenhuma linha é apagada por `npm run retention:apply`. `scripts/apply-retention.mjs` passa a declarar `status: "approved"`, `retentionYears: 5`, `automaticPurge: false`.
+2. **G2 / D8 aprovada como redigida** — aditivo LGPD de dados sensíveis (Art. 11, II, “f”), rascunho v0.1 do dossiê §2.1, transcrito em `docs/PRIVACY.md` §5. **A seção pública de `/privacidade` só é publicada quando a Fase 6 estiver em operação**; até então a página continua declarando ausência de prontuário.
+3. **G3** — assinatura ICP-Brasil por **PDF/A próprio + certificado em nuvem (Vidaas/BirdID)** e storage privado **Vercel Blob** (mesmo operador aprovado em D4). Credenciais e certificados ficam exclusivamente em segredo de ambiente; a contratação antecede a ativação do adapter em produção.
+4. **G4** — **opção A, reautenticação recente (*fresh session*)**, aplicada a abrir prontuário completo, exportar histórico e assinar documento. Sem dependência nova e sem reintroduzir TOTP.
+5. **D1** — permanece dependente de dado real: o titular preenche CRM/RQE, biografia, canais e **e-mail oficial LGPD** em `/painel/administracao/configuracoes` (checklist 3/3), sem envio de dados por chat. O Gate G1 fica **liberado para desenvolvimento**; o uso com dados reais de paciente continua condicionado ao checklist 3/3 e à publicação do canal em `/privacidade`.
+
+**Regra de avanço vigente.** Desenvolvimento da Onda 1 autorizado em **branch/PR**, com dados fictícios e PostgreSQL local. **Produção com dados reais de saúde continua bloqueada** até: D1 preenchida, credenciais de operador (G3) contratadas em segredo de ambiente e deploy autorizado pelo responsável. `scripts/build.mjs` aplica `prisma migrate deploy` em `VERCEL_ENV=production`, então migrations clínicas só chegam à produção quando a branch for mesclada em `main` com autorização.
+
+**Guarda ajustada.** `tests/clinical-gates.test.mjs` mantém o bloqueio de escopo clínico se qualquer gate voltar a constar como **Aberto**, exige o formulário do dossiê preenchido e obriga `/privacidade` a continuar declarando ausência de prontuário enquanto a Fase 6A não existir no código; `tests/privacy-and-retention.test.mjs` passa a exigir D7 e D8 aprovadas em 17/12/2026.
+
+**Consequências.** Os Gates G1–G4 deixam de bloquear o desenvolvimento; a Onda 1 (6C fundação + 6A PEP + 6B documentos) começa na branch `feat/fase6-onda1`. Nenhuma migration, model ou rota clínica foi criada nesta entrada — apenas o registro das decisões e os ajustes de guarda.
+

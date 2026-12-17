@@ -27,8 +27,8 @@ export const RETENTION_POLICY = Object.freeze({
   }),
   appointmentRequests: Object.freeze({
     decisionId: "D7",
-    status: "pending_approval",
-    proposedRetentionYears: 5,
+    status: "approved",
+    retentionYears: 5,
     automaticPurge: false,
   }),
 });
