@@ -24,45 +24,44 @@ Não apague o histórico útil deste arquivo: substitua apenas o registro da ses
 
 ---
 
-## Registro da sessão atual — 17/12/2026 (Home Pública pelo Repositório Editorial + HSTS de Produção em Módulo Puro; nenhum gate fechado)
+## Registro da sessão atual — 17/12/2026 (Gates G1–G4 registrados + Fundação 6C + Domínio 6A na branch `feat/fase6-onda1`; sem deploy)
 
-1. **Por que esta sessão:** a **Próxima tarefa** (fechamento dos Gates G1–G4) continua dependendo de decisões escritas do titular (D7, D1, G2, G3 e G4) que não podem ser inferidas. Seguindo a instrução de entrada nº 5, foi feita avaliação breve do estado e corrigidas duas lacunas reais fora do escopo clínico: (a) `src/app/page.tsx` lia os artigos direto de `SEED_ARTICLES`, divergindo do CMS usado por `/blog`, `/blog/[slug]`, `/sitemap.xml` e `/api/articles`; (b) nenhuma rota enviava `Strict-Transport-Security`. Nenhuma migration, model, permissão, rota, API ou tela de saúde foi criada; `tests/clinical-gates.test.mjs` permanece ativo e todos os gates seguem **Abertos**.
+1. **Por que esta sessão:** o responsável autorizou expressamente o desenvolvimento das fases G1–G4 e respondeu ao dossiê indicando que dados dependentes de confirmação do titular ficam em `/painel/administracao/configuracoes` para preenchimento posterior. O agente explicitou que autorização ≠ fechamento dos gates e pediu confirmação do pacote de decisões; o responsável confirmou (evidência: mensagens no chat de 17/12/2026) o pacote recomendado **em branch/PR, sem deploy até nova autorização**.
 
-2. **Entregue:**
-   - **Home pela fonte única (`src/app/page.tsx`):** a seção “Leituras educativas” agora usa `listPublicArticles()` (repositório público, em `Promise.all` com `getPublicInstitutionalSettings()`) e mantém `.slice(0, 3)` e `force-dynamic`. `SEED_ARTICLES` e `filterPublicArticles` deixaram de ser importados pela página; allowlist, filtro de publicação e fallback para seeds seguem no repositório. Publicar, editar ou despublicar no painel passa a refletir na home e deixa de existir card apontando para slug ausente no banco.
-   - **Estado vazio explícito:** sem artigo publicado, a grade dá lugar a um `div.panel` com `role="status"` e o texto “Nenhum conteúdo publicado no momento”, reutilizando classes e tokens existentes (nenhum CSS novo).
-   - **Cabeçalhos em módulo puro (`src/modules/site/security-headers.mjs`, novo):** `buildContentSecurityPolicy`, `buildSecurityHeaders`, `HSTS_MAX_AGE_SECONDS` e `HSTS_HEADER_VALUE` reproduzem exatamente os seis cabeçalhos atuais (CSP com `unsafe-eval`/WebSocket só em desenvolvimento, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Permissions-Policy`) e só acrescentam `Strict-Transport-Security: max-age=63072000` com `isProductionDeployment` verdadeiro — sem `includeSubDomains` e sem `preload`.
-   - **`next.config.mjs`:** importa `buildSecurityHeaders({ isDev, isProductionDeployment: process.env.VERCEL_ENV === "production" })`. Nenhum outro ajuste; HSTS fica ausente em `localhost`/preview e presente só no deploy de produção da Vercel.
-   - **Guardas:** `tests/site-states-and-discovery.test.mjs` ganhou 3 casos (home usa `listPublicArticles` sem seeds diretos/Prisma, limite de 3 e estado vazio; política pura de cabeçalhos nos três cenários com HSTS só em produção e CSP de produção sem `unsafe-eval`/`ws:`; `next.config.mjs` importa o módulo, gateia por `VERCEL_ENV` e não duplica o cabeçalho). `tests/e2e/public-and-identity.spec.ts` ganhou 1 caso (desktop e mobile) que compara os cards da home com os três primeiros itens de `/api/articles`, valida `200` em cada `/blog/<slug>` e confere os cabeçalhos de `/` com HSTS ausente no servidor local.
-   - **Documentação:** `docs/DECISIONS.md` (duas entradas de 17/12/2026), `docs/SECURITY.md`, `docs/ROUTES.md`, `docs/ARCHITECTURE.md`, `docs/DESIGN_SYSTEM.md`, `docs/PROGRESS.md`, `docs/CLINE_NEXT.md`.
+2. **Decisões registradas e guarda liberada (`d7b7cee`):**
+   - **D7** aprovada como redigida (5 anos, `automaticPurge: false`; `scripts/apply-retention.mjs` → `status: "approved"`, `retentionYears: 5`).
+   - **G2/D8** aprovada (aditivo Art. 11, II, “f” transcrito em `docs/PRIVACY.md` §5/§8; **não publicado** em `/privacidade`).
+   - **G3** = PDF/A próprio + certificado em nuvem (Vidaas/BirdID) + storage privado Vercel Blob.
+   - **G4** = A (reautenticação recente / *fresh session*, janela de 15 min).
+   - **G1** liberado para desenvolvimento; **D1** pendente do titular no painel (checklist 3/3, único bloqueio para dados reais em produção).
+   - `docs/ROADMAP_CLINICAL.md` §2.1 → gates **Fechado**; `docs/GATES_G1_G4.md` §6 preenchido; `tests/clinical-gates.test.mjs` exige status coerente, formulário preenchido e `/privacidade` só anuncia dados de saúde quando a Fase 6A existir no código; `tests/privacy-and-retention.test.mjs` exige D7/D8 aprovadas.
 
-3. **Regra que não pode ser perdida:** a home pública não pode voltar a importar `SEED_ARTICLES`/`filterPublicArticles` diretamente — a fonte de conteúdo público é `listPublicArticles()` (com fallback interno para seeds). O HSTS vive só em `src/modules/site/security-headers.mjs`, gateado por `VERCEL_ENV === "production"`, e não deve ganhar `includeSubDomains`/`preload` sem decisão explícita do titular. Continua valendo a regra anterior: `loading.tsx` não pode existir acima nem dentro de `/painel/conteudos/[id]`.
+3. **Onda 1 entregue na branch `feat/fase6-onda1` (3 commits, sem merge em `main`):**
+   - **6C fundação (`2e73269`):** `crypto.mjs` (AES-256-GCM, AAD, keyVersion, sha256, chave só do ambiente), `document-files.mjs` (magic bytes PDF/JPEG/PNG, 10 MiB, chave opaca), `storage-config.mjs` + `src/providers/storage/private-storage.ts` (Vercel Blob privado; `local` só em dev; produção sem credencial → `null`), `PrivateDocument` + migration `20261217190000_add_private_document`, `documents-store.ts`, `POST/GET /api/paciente/documents` e `GET /api/paciente/documents/[id]/download`; política `patient.document` (próprio paciente) e `clinical.read`/`clinical.write` (só `DOCTOR`); `@vercel/blob@^2.9.0`.
+   - **6A domínio (`7d3311d`):** `ClinicalEncounterStatus`, `Session.clinicalStepUpAt`, `PatientClinicalSummary`, `ClinicalEncounter`, `ClinicalEncounterAddendum` + migration `20261217200000_add_clinical_encounters`; `encounter-content.mjs`, `step-up.mjs`, `encounters-store.ts` (versão otimista, criptografia com AAD, `contentSha256` reverificado, `FINALIZED` imutável, adendos, auditoria sem texto clínico), `POST /api/clinical/step-up`.
+   - **Testes:** `tests/clinical-foundation.test.mjs`, `tests/clinical-encounters.test.mjs`, `tests/role-matrix.test.mjs` (+1).
+   - **Banco local:** migrations aplicadas, `db:inspect:schema` `ready` com **24/24 tabelas**.
 
-4. **Validação executada:** `npm test` **80/80**; `npm run typecheck` exit 0; `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next` exit 0 (reverter `tsconfig.json` com `git checkout -- tsconfig.json` após o build); `E2E_REUSE_SERVER=1 E2E_CONFIRM=E2E npx playwright test` **46/46** em `desktop-chromium` e `mobile-chromium` (4.0 min, exit 0), após reiniciar `node scripts/dev.mjs` na porta 3000.
+4. **Regra que não pode ser perdida:** nada desta branch vai para produção sem autorização explícita do responsável (`scripts/build.mjs` roda `prisma migrate deploy` em `VERCEL_ENV=production`). `/privacidade` continua declarando “Sem prontuário eletrônico neste marco” até a Fase 6A ter UI/API em operação; só então a seção pública aprovada em D8 entra. Continua valendo: `loading.tsx` não pode existir acima nem dentro de `/painel/conteudos/[id]`; HSTS só em `security-headers.mjs` gateado por `VERCEL_ENV`.
 
-5. **Nenhum gate foi fechado** e nenhuma aprovação, data ou evidência foi registrada em nome do titular.
+5. **Validação executada nesta sessão (branch):** `npm test` **94/94**; `npm run typecheck` exit 0; `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next` exit 0 (`tsconfig.json` revertido); `npm run db:validate`, `npm run db:migrate:deploy`, `npm run db:inspect:schema` ok. **Não executado:** Playwright desta branch (depende de reiniciar o servidor local com as novas envs de criptografia/storage se for testar upload/prontuário), merge, push em `main` e deploy.
+
+6. **Estado de Git:** `main` = `origin/main` (`6c009d9`); branch `feat/fase6-onda1` com 3 commits à frente (`d7b7cee`, `2e73269`, `7d3311d`). Push da branch (preview) aguarda decisão do responsável.
 
 ---
 
 
-## Próxima tarefa — Fechamento dos Gates G1–G4 com o titular (Etapa Preliminar; sem código clínico)
+## Próxima tarefa — Continuar a Onda 1 na branch feat/fase6-onda1 (sem deploy até autorização)
 
-Obter do Dr. Douglas Vaz as cinco decisões abaixo e registrá-las conforme o **formulário de decisão** de `docs/GATES_G1_G4.md` §6. **Nada pode ser preenchido por inferência do agente.**
+**Contexto:** Gates G1–G4 liberados em 17/12/2026; main = origin/main (6c009d9) e a branch feat/fase6-onda1 tem 3 commits (decisões, 6C fundação, 6A domínio). Nada foi mesclado nem publicado. Deploy depende de autorização do responsável.
 
-1. **D7 (Gate G1)** — aprovar ou não a retenção de 5 anos para `AppointmentRequest` recusadas, retiradas e expiradas (texto proposto em `docs/GATES_G1_G4.md` §1.2).
-2. **D1 (Gate G1)** — informar CRM, RQE, canais institucionais e o **e-mail oficial do titular/LGPD** e preencher `/painel/administracao/configuracoes` (checklist precisa fechar 3/3; `/privacidade` passa a exibir o canal).
-3. **G2** — aprovar (ou revisar) o aditivo LGPD de dados sensíveis do Art. 11, II, “f” redigido em `docs/GATES_G1_G4.md` §2, com registro proposto como **D8** em `docs/PRIVACY.md` §5/§8 e seção pública correspondente em `/privacidade` (publicar apenas com a Fase 6 em operação).
-4. **G3** — escolher a modalidade de assinatura ICP-Brasil (**Memed embarcada** vs. **PDF/A próprio + certificado em nuvem Vidaas/BirdID**) e o provedor de **storage privado** da Fase 6C (`docs/GATES_G1_G4.md` §3).
-5. **G4** — escolher o reforço de autenticação clínica: **A** reautenticação recente (*fresh session*, sem dependência nova), **B** step-up TOTP (plugin presente no `better-auth` 1.7.30, mas exige migration aditiva de `User.twoFactorEnabled` + `twoFactor`) ou **C** passkey (exige pacote adicional) (`docs/GATES_G1_G4.md` §4).
+1. **6A — API HTTP e UI do prontuário (/painel/prontuarios, só DOCTOR):**
+   - Rotas /api/clinical/encounters (POST criar, GET listar por patientId validado), /api/clinical/encounters/[id] (GET abrir com step-up, PATCH salvar rascunho, POST finalizar) e /api/clinical/encounters/[id]/addendums (POST), todas com validateCanonicalOrigin, getVerifiedActor, clinical.read/clinical.write, rate limit, Zod .strict(), allowlist e erros estáveis (STEP_UP_REQUIRED → UI pede reautenticação via POST /api/clinical/step-up).
+   - Módulo prontuarios em PANEL_MODULES (roles: [DOCTOR], implemented: true) + loading.tsx em route group escopado (nunca acima de conteudos/[id]), atalho “Abrir prontuário” no AppointmentInspectDrawer, estados vazio/erro/loading, acessibilidade e mobile.
+   - **Ao ativar o módulo:** /privacidade publica a seção aprovada em D8 (Art. 11, II, “f”, “tutela da saúde”) e retira “Sem prontuário eletrônico neste marco”; o tests/clinical-gates.test.mjs já cobre a transição.
+   - Testes: unit/contrato + Playwright desktop/mobile com identidades fictícias; atualizar contagens de módulos em tests/panel-access.test.mjs; atualizar docs/UX_NAVIGATION.md, ROUTES.md, PERMISSIONS.md, DATABASE.md.
+2. **6C — UI do paciente (/painel/documentos):** módulo no portal consumindo POST/GET /api/paciente/documents e o download; estados e testes. Para testes locais, definir CLINICAL_ENCRYPTION_KEY (base64 de 32 bytes) e PRIVATE_STORAGE_PROVIDER=local somente em .env.local — nunca commitar valores.
+3. **6B — documentos assinados (PDF/A + Vidaas/BirdID)** somente após credencial contratada; adapter em src/providers/signature/, falha fechado sem credencial; proibido “assinatura caseira”.
+4. **Antes de qualquer deploy:** confirmação do responsável; D1 preenchida pelo titular no painel (checklist 3/3); CLINICAL_ENCRYPTION_KEY e BLOB_READ_WRITE_TOKEN somente em segredos da Vercel (produção/preview); Playwright completo + e2e:scheduling/e2e:account; PR para main.
 
-**Como registrar cada decisão (mesma alteração, verificada por testes):**
-- `docs/DECISIONS.md`: entrada nova com data, contexto, escolha e consequências.
-- `docs/PRIVACY.md`: linha de aprovação em §8 (D7; D8 para o aditivo de saúde) e status na tabela de §5.
-- `docs/ROADMAP_CLINICAL.md` §2.1: linha do gate correspondente passa de **Aberto** para **Fechado** com a evidência.
-- **D7**: atualizar `status` de `appointmentRequests` em `scripts/apply-retention.mjs` (hoje `pending_approval`).
-- **Guardas que precisam ser ajustadas junto**: `tests/privacy-and-retention.test.mjs` (exige D7 marcada como sem aprovação enquanto não houver aprovação) e `tests/clinical-gates.test.mjs` (formulário do dossiê em branco; escopo clínico bloqueado apenas enquanto algum gate estiver **Aberto**).
-
-**Somente após G1–G3 fechados e autorização explícita**, iniciar a **Onda 1** (`docs/ROADMAP_CLINICAL.md` §5): fundação de criptografia de envelope `AES-256-GCM` + storage privado (6C base) e **Prontuário Eletrônico Psiquiátrico — Fase 6A** (`/painel/prontuarios` exclusivo para `ROLES.DOCTOR`, `clinical.*` negado a `SECRETARY` e a `ADMIN` isolado, `contentSha256`, imutabilidade com adendos, `AuditEvent` sem PII, testes negativos e Playwright; `implemented: true` apenas após cobertura completa).
-
-**Estado de referência para retomar:** `main` sincronizada com `origin/main` após o push desta sessão, `npm test` **80/80**, `typecheck` exit 0, `build:next` exit 0, `e2e:frontend` **46/46** e `e2e:scheduling` **27/27** (17/12/2026). Gates G1–G4 **Abertos**; 20 models, 10 enums, 12 permissions e 6 módulos `implemented: true`, todos operacionais.
-
+**Estado de referência:** branch feat/fase6-onda1 (3 commits à frente de main), npm test **94/94**, typecheck 0, build limpo, db:inspect:schema ready com 24/24 tabelas em PostgreSQL local. Push da branch (preview) e merge/deploy aguardam autorização do responsável.
