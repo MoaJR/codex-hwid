@@ -109,13 +109,18 @@ export function StaffAgendaWorkspace({
   const [remoteWorkspace, setRemoteWorkspace] = useState<StaffSchedulingWorkspaceDto | null>(null);
   const [loadingWindow, setLoadingWindow] = useState(false);
   const activeRemoteRangeRef = useRef<{ startDateKey: string; endDateKey: string } | null>(null);
+  const remoteFetchSeqRef = useRef(0);
+  const remoteWorkspaceRef = useRef<StaffSchedulingWorkspaceDto | null>(null);
+  remoteWorkspaceRef.current = remoteWorkspace;
 
   useEffect(() => {
     const range = activeRemoteRangeRef.current;
     if (!range) {
+      remoteFetchSeqRef.current += 1;
       setRemoteWorkspace((prev) => (prev === null ? prev : null));
       return;
     }
+    const reqSeq = ++remoteFetchSeqRef.current;
     let cancelled = false;
     fetch(
       `/api/medico/agenda?from=${encodeURIComponent(range.startDateKey)}&to=${encodeURIComponent(range.endDateKey)}`,
@@ -130,7 +135,12 @@ export function StaffAgendaWorkspace({
           : null
       )
       .then((data) => {
-        if (!cancelled && data?.ok && data.workspace) {
+        if (
+          !cancelled &&
+          remoteFetchSeqRef.current === reqSeq &&
+          data?.ok &&
+          data.workspace
+        ) {
           setRemoteWorkspace(data.workspace);
         }
       })
@@ -202,6 +212,10 @@ export function StaffAgendaWorkspace({
       setFilterStatus(resolveValidStatus(initialQuery.status));
     }
     if (initialQuery?.acao === "nova-consulta") {
+      setNewApptServiceCode("");
+      setNewApptSlotIso("");
+      setClickedSlotLabel("");
+      setClickedSlotStartsAt("");
       setNewApptOpen(true);
     } else if (initialQuery?.acao === "novo-paciente") {
       setNewPatientOpen(true);
@@ -544,24 +558,27 @@ export function StaffAgendaWorkspace({
         rangeStartMs >= initFromMs &&
         rangeEndMs <= initUntilMs
       ) {
+        remoteFetchSeqRef.current += 1;
         activeRemoteRangeRef.current = null;
         setRemoteWorkspace((prev) => (prev === null ? prev : null));
         return;
       }
 
-      const loadedFromMs = Date.parse(ws.windowFromIso);
-      const loadedUntilMs = Date.parse(ws.windowUntilIso);
-
-      if (
-        remoteWorkspace &&
-        !Number.isNaN(loadedFromMs) &&
-        !Number.isNaN(loadedUntilMs) &&
-        rangeStartMs >= loadedFromMs &&
-        rangeEndMs <= loadedUntilMs
-      ) {
-        return;
+      const currentRemote = remoteWorkspaceRef.current;
+      if (currentRemote) {
+        const loadedFromMs = Date.parse(currentRemote.windowFromIso);
+        const loadedUntilMs = Date.parse(currentRemote.windowUntilIso);
+        if (
+          !Number.isNaN(loadedFromMs) &&
+          !Number.isNaN(loadedUntilMs) &&
+          rangeStartMs >= loadedFromMs &&
+          rangeEndMs <= loadedUntilMs
+        ) {
+          return;
+        }
       }
 
+      const reqSeq = ++remoteFetchSeqRef.current;
       activeRemoteRangeRef.current = { startDateKey, endDateKey };
       setLoadingWindow(true);
       try {
@@ -572,22 +589,26 @@ export function StaffAgendaWorkspace({
         const data = (await res.json().catch(() => null)) as
           | { ok?: boolean; workspace?: StaffSchedulingWorkspaceDto }
           | null;
-        if (res.ok && data?.ok && data.workspace) {
+        if (
+          remoteFetchSeqRef.current === reqSeq &&
+          res.ok &&
+          data?.ok &&
+          data.workspace
+        ) {
           setRemoteWorkspace(data.workspace);
         }
       } catch {
         // Keep current loaded window on transient network failure
       } finally {
-        setLoadingWindow(false);
+        if (remoteFetchSeqRef.current === reqSeq) {
+          setLoadingWindow(false);
+        }
       }
     },
     [
       initialWorkspace.timezone,
       initialWorkspace.windowFromIso,
       initialWorkspace.windowUntilIso,
-      remoteWorkspace,
-      ws.windowFromIso,
-      ws.windowUntilIso,
     ]
   );
 
@@ -864,7 +885,11 @@ export function StaffAgendaWorkspace({
               <button
                 type="button"
                 className="button button-ghost button-sm"
-                onClick={() => setInspectApptId(appt.id)}
+                aria-label={`Detalhes da consulta de ${appt.patientName}`}
+                onClick={() => {
+                  setInspectPatientId(null);
+                  setInspectApptId(appt.id);
+                }}
               >
                 Detalhes
               </button>
@@ -875,8 +900,10 @@ export function StaffAgendaWorkspace({
               <button
                 type="button"
                 className="button button-ghost button-sm"
+                aria-label={`Detalhes da consulta de ${appt.patientName}`}
                 onClick={(ev) => {
                   ev.stopPropagation();
+                  setInspectPatientId(null);
                   setInspectApptId(appt.id);
                 }}
               >
@@ -974,6 +1001,7 @@ export function StaffAgendaWorkspace({
               <button
                 type="button"
                 className="button button-ghost button-sm"
+                aria-label={`Ficha de ${req.patientName}`}
                 onClick={(ev) => {
                   ev.stopPropagation();
                   setInspectApptId(null);
@@ -1064,6 +1092,7 @@ export function StaffAgendaWorkspace({
               <button
                 type="button"
                 className="button button-ghost button-sm"
+                aria-label={`Ficha de ${pat.name}`}
                 onClick={(ev) => {
                   ev.stopPropagation();
                   setInspectApptId(null);
@@ -1402,8 +1431,10 @@ export function StaffAgendaWorkspace({
                     <button
                       type="button"
                       className="button button-ghost button-sm"
+                      aria-label={`Detalhes da consulta de ${appt.patientName}`}
                       onClick={(ev) => {
                         ev.stopPropagation();
+                        setInspectPatientId(null);
                         setInspectApptId(appt.id);
                       }}
                     >
@@ -1484,6 +1515,7 @@ export function StaffAgendaWorkspace({
                   <button
                     type="button"
                     className="button button-ghost button-sm"
+                    aria-label={`Ficha de ${req.patientName}`}
                     onClick={(ev) => {
                       ev.stopPropagation();
                       setInspectApptId(null);
@@ -1549,6 +1581,7 @@ export function StaffAgendaWorkspace({
                   <button
                     type="button"
                     className="button button-ghost button-sm"
+                    aria-label={`Ficha de ${pat.name}`}
                     onClick={(ev) => {
                       ev.stopPropagation();
                       setInspectApptId(null);

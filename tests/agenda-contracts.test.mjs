@@ -124,4 +124,20 @@ test("AgendaCalendarView skips no-op exception PATCH updates and labels exceptio
     2,
     "Both executeLaneDrop and onEndResize must guard against no-op exception PATCH updates"
   );
+
+  // Verify resizingActiveRef and final touch distance guard in onPointerUp
+  assert.match(calendarSrc, /resizingActiveRef\.current/);
+  assert.match(calendarSrc, /movedTooFarForTap \|\|\s*Math\.abs\(e\.clientY - pointerSelection\.startClientY\)/);
+
+  // Verify NewAppointmentDialog prevSyncKeyRef and StaffAgendaWorkspace remoteFetchSeqRef
+  const dialogsSrc = await fs.readFile(
+    path.join(ROOT, "src/components/scheduling/staff-agenda-dialogs.tsx"),
+    "utf8"
+  );
+  const workspaceSrc = await fs.readFile(
+    path.join(ROOT, "src/components/scheduling/staff-agenda-workspace.tsx"),
+    "utf8"
+  );
+  assert.match(dialogsSrc, /prevSyncKeyRef\.current/);
+  assert.match(workspaceSrc, /remoteFetchSeqRef\.current/);
 });

@@ -100,7 +100,11 @@ export function PanelDialog({
       window.removeEventListener("keydown", handleKeyDown);
       const restoreEl = previousActiveRef.current;
       if (restoreEl && typeof restoreEl.focus === "function") {
-        window.requestAnimationFrame(() => restoreEl.focus());
+        window.requestAnimationFrame(() => {
+          if (!document.querySelector('[role="dialog"]') && restoreEl.isConnected) {
+            restoreEl.focus();
+          }
+        });
       }
     };
   }, [open]);

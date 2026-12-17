@@ -1879,6 +1879,7 @@ code {
   align-items: center;
   justify-content: center;
   gap: 3px;
+  text-align: center;
   position: relative;
   cursor: pointer;
 }
@@ -3801,9 +3802,16 @@ code {
   font-weight: 700;
   color: var(--color-danger);
   line-height: 1.2;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .agenda-band-block-remove {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
   border: 1px solid var(--color-danger-border);
   background-color: var(--color-surface);
   color: var(--color-danger);
@@ -4312,6 +4320,10 @@ code {
   font-weight: 700;
   color: var(--color-success);
   line-height: 1.2;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .agenda-band-draggable {
@@ -4327,6 +4339,7 @@ code {
   left: 0;
   right: 0;
   bottom: 0;
+  z-index: 1;
   height: 12px;
   display: flex;
   align-items: center;
@@ -4339,7 +4352,7 @@ code {
   outline: var(--focus-outline);
   outline-offset: -2px;
   border-radius: var(--radius-sm);
-  background-color: color-mix(in srgb, var(--brand-sky) 18%, transparent);
+  background-color: color-mix(in srgb, var(--brand-light) 18%, transparent);
 }
 
 .agenda-band-resize-grip {

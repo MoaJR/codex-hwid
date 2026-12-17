@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { ComputedSlotOption } from "@/modules/scheduling/availability.mjs";
 import type {
   ServiceCatalogDto,
@@ -69,11 +69,18 @@ export function NewAppointmentDialog({
     initialServiceCode || services[0]?.code || ""
   );
   const [slotIso, setSlotIso] = useState(initialSlotIso || "");
+  const prevSyncKeyRef = useRef<string>("");
 
   useEffect(() => {
     if (!open) {
+      prevSyncKeyRef.current = "";
       return;
     }
+    const syncKey = `${initialPatientId ?? ""}|${initialServiceCode ?? ""}|${initialSlotIso ?? ""}`;
+    if (prevSyncKeyRef.current === syncKey) {
+      return;
+    }
+    prevSyncKeyRef.current = syncKey;
     setPatientId(
       initialPatientId && patients.some((p) => p.id === initialPatientId)
         ? initialPatientId
@@ -502,11 +509,10 @@ export function ConfirmStaffActionDialog({
   onClose: () => void;
   onConfirm: () => Promise<void>;
 }) {
-  if (!pending) return null;
-
-  const isDanger = pending.kind === "CANCEL" || pending.kind === "REJECT_REQ";
-  const title =
-    pending.kind === "COMPLETED"
+  const isDanger = pending?.kind === "CANCEL" || pending?.kind === "REJECT_REQ";
+  const title = !pending
+    ? "Confirmação operacional"
+    : pending.kind === "COMPLETED"
       ? "Confirmar conclusão da consulta?"
       : pending.kind === "NO_SHOW"
         ? "Registrar ausência do paciente?"
@@ -516,8 +522,9 @@ export function ConfirmStaffActionDialog({
             ? "Confirmar reagendamento pelo calendário?"
             : "Recusar solicitação de horário?";
 
-  const description =
-    pending.kind === "COMPLETED"
+  const description = !pending
+    ? undefined
+    : pending.kind === "COMPLETED"
       ? "O atendimento será finalizado como concluído com registro auditado."
       : pending.kind === "NO_SHOW"
         ? "A ausência será registrada de forma permanente no histórico operacional."
@@ -527,8 +534,9 @@ export function ConfirmStaffActionDialog({
             ? `Mover para ${pending.targetLabel} (revalidado pelo servidor com controle de conflito e versão).`
             : "O paciente verá que o horário não pôde ser confirmado e poderá enviar nova opção.";
 
-  const confirmLabel =
-    pending.kind === "COMPLETED"
+  const confirmLabel = !pending
+    ? "Confirmar"
+    : pending.kind === "COMPLETED"
       ? "Confirmar conclusão"
       : pending.kind === "NO_SHOW"
         ? "Confirmar ausência"
@@ -538,16 +546,19 @@ export function ConfirmStaffActionDialog({
             ? "Confirmar novo horário"
             : "Confirmar recusa";
 
-  const subjectName =
-    pending.kind === "REJECT_REQ"
+  const subjectName = !pending
+    ? ""
+    : pending.kind === "REJECT_REQ"
       ? pending.request.patientName
       : pending.appointment.patientName;
-  const serviceLabel =
-    pending.kind === "REJECT_REQ"
+  const serviceLabel = !pending
+    ? ""
+    : pending.kind === "REJECT_REQ"
       ? pending.request.serviceLabel
       : pending.appointment.serviceLabel;
-  const startsAt =
-    pending.kind === "REJECT_REQ"
+  const startsAt = !pending
+    ? ""
+    : pending.kind === "REJECT_REQ"
       ? formatDateTimeSp(pending.request.startsAt, pending.request.timezone)
       : pending.kind === "DRAG_RESCHEDULE"
         ? `De ${formatDateTimeSp(pending.appointment.startsAt, pending.appointment.timezone)} → ${pending.targetLabel}`
@@ -561,28 +572,32 @@ export function ConfirmStaffActionDialog({
       title={title}
       description={description}
       footer={
-        <>
-          <button type="button" className="button button-secondary" onClick={onClose} disabled={busy}>
-            Voltar
-          </button>
-          <button
-            type="button"
-            className={isDanger ? "button button-danger" : "button"}
-            disabled={busy}
-            aria-busy={busy}
-            onClick={() => void onConfirm()}
-          >
-            {busy ? "Processando..." : confirmLabel}
-          </button>
-        </>
+        pending ? (
+          <>
+            <button type="button" className="button button-secondary" onClick={onClose} disabled={busy}>
+              Voltar
+            </button>
+            <button
+              type="button"
+              className={isDanger ? "button button-danger" : "button"}
+              disabled={busy}
+              aria-busy={busy}
+              onClick={() => void onConfirm()}
+            >
+              {busy ? "Processando..." : confirmLabel}
+            </button>
+          </>
+        ) : undefined
       }
     >
-      <div className="soft-panel" style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "4px" }}>
-        <strong style={{ color: "var(--brand-deep)" }}>
-          {subjectName} — {serviceLabel}
-        </strong>
-        <span className="muted">{startsAt}</span>
-      </div>
+      {pending && (
+        <div className="soft-panel" style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "4px" }}>
+          <strong style={{ color: "var(--brand-deep)" }}>
+            {subjectName} — {serviceLabel}
+          </strong>
+          <span className="muted">{startsAt}</span>
+        </div>
+      )}
     </PanelDialog>
   );
 }

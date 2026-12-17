@@ -238,6 +238,7 @@ function CalendarBackgroundBand({
   onUpdateException?: (exceptionId: string, startsAt: string, endsAt: string) => void;
 }) {
   const isEx = band.kind === "BLOCK" || band.kind === "EXTRA_OPENING";
+  const resizingActiveRef = useRef(false);
   const topVal = resizingPreview ? resizingPreview.topPct : band.topPct;
   const heightVal = resizingPreview ? resizingPreview.heightPct : band.heightPct;
   const startLbl = resizingPreview ? resizingPreview.startLabel : band.startLabel;
@@ -348,6 +349,7 @@ function CalendarBackgroundBand({
                 if (!lane) return;
                 const rect = lane.getBoundingClientRect();
                 if (rect.height <= 0) return;
+                resizingActiveRef.current = true;
                 try {
                   ev.currentTarget.setPointerCapture(ev.pointerId);
                 } catch {
@@ -365,6 +367,7 @@ function CalendarBackgroundBand({
                 onStartResize(ev.pointerId, band.id, band.startMinute, preview);
               }}
               onPointerMove={(ev) => {
+                if (!resizingActiveRef.current) return;
                 ev.stopPropagation();
                 const lane = ev.currentTarget.closest(".agenda-day-lane") as HTMLElement | null;
                 if (!lane) return;
@@ -382,6 +385,8 @@ function CalendarBackgroundBand({
                 onMoveResize(ev.pointerId, preview);
               }}
               onPointerUp={(ev) => {
+                if (!resizingActiveRef.current) return;
+                resizingActiveRef.current = false;
                 ev.stopPropagation();
                 try {
                   ev.currentTarget.releasePointerCapture(ev.pointerId);
@@ -390,7 +395,10 @@ function CalendarBackgroundBand({
                 }
                 onEndResize(ev.pointerId);
               }}
-              onPointerCancel={onCancelResize}
+              onPointerCancel={() => {
+                resizingActiveRef.current = false;
+                onCancelResize();
+              }}
             >
               <span className="agenda-band-resize-grip" aria-hidden="true" />
             </div>
@@ -1152,7 +1160,7 @@ export function AgendaCalendarView({
             <span className="agenda-view-readout">
               Arraste o cartão de um paciente até um horário livre na grade (ou clique para agendar):
             </span>
-            <div style={{ minWidth: "220px", maxWidth: "320px", flex: 1 }}>
+            <div style={{ minWidth: "min(220px, 100%)", maxWidth: "320px", flex: 1 }}>
               <input
                 id="dock-paciente-busca"
                 type="search"
@@ -1399,6 +1407,15 @@ export function AgendaCalendarView({
                           } catch {
                             // Ignore
                           }
+                        } else {
+                          const movedTouch =
+                            pointerSelection.movedTooFarForTap ||
+                            Math.abs(e.clientY - pointerSelection.startClientY) >= 10 ||
+                            Math.abs(e.clientX - pointerSelection.startClientX) >= 10;
+                          if (movedTouch) {
+                            setPointerSelection(null);
+                            return;
+                          }
                         }
                         const rect = e.currentTarget.getBoundingClientRect();
                         if (rect.height <= 0) return;
@@ -1642,29 +1659,48 @@ export function AgendaCalendarView({
             })}
           </div>
 
-          <div className="agenda-month-mobile-detail">
-            <div className="action-cluster" style={{ justifyContent: "space-between" }}>
-              <strong style={{ color: "var(--brand-deep)", fontSize: "var(--text-sm)" }}>
-                {formatDayShortMeta(anchorDateKey, timezone).fullLabel}
-              </strong>
-              <div className="action-cluster">
-                <button
-                  type="button"
-                  className="button button-secondary button-sm"
-                  onClick={() => handleChangeView("day")}
-                >
-                  Abrir grade do dia
-                </button>
-                <button
-                  type="button"
-                  className="button button-sm"
-                  onClick={() => handleQuickBookDay(anchorDateKey)}
-                >
-                  + Agendar
-                </button>
+          {(() => {
+            const selectedSummary = summarizeMonthDay({
+              dateKey: anchorDateKey,
+              timezone,
+              appointments,
+              pendingRequests,
+              rules,
+              exceptions,
+            });
+            return (
+              <div className="agenda-month-mobile-detail">
+                <div className="action-cluster" style={{ justifyContent: "space-between" }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
+                    <strong style={{ color: "var(--brand-deep)", fontSize: "var(--text-sm)" }}>
+                      {formatDayShortMeta(anchorDateKey, timezone).fullLabel}
+                    </strong>
+                    <span className="muted" style={{ fontSize: "var(--text-xs)" }}>
+                      {selectedSummary.totalActive === 0
+                        ? "Sem atendimentos ou solicitações nesta data"
+                        : `${selectedSummary.counts.confirmed} confirmada(s) • ${selectedSummary.counts.pending} solicitação(ões)`}
+                    </span>
+                  </div>
+                  <div className="action-cluster">
+                    <button
+                      type="button"
+                      className="button button-secondary button-sm"
+                      onClick={() => handleChangeView("day")}
+                    >
+                      Abrir grade do dia
+                    </button>
+                    <button
+                      type="button"
+                      className="button button-sm"
+                      onClick={() => handleQuickBookDay(anchorDateKey)}
+                    >
+                      + Agendar
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+            );
+          })()}
         </div>
       )}
     </section>

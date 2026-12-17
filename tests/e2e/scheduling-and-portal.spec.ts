@@ -649,4 +649,152 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
       await secCtx.close();
     }
   });
+
+  test("resets de diálogos, bloqueio rápido na grade, guarda no-op de PATCH, slider por teclado, botões -30/+30 e Ficha/Detalhes em desktop e mobile", async ({
+    browser,
+    viewport,
+  }) => {
+    if (!accounts?.titular) {
+      throw new Error("Conta fictícia titular ausente.");
+    }
+
+    await prepareLocalStaffMutationWindow(accounts.titular.email, true);
+
+    const docState = await ensureRoleStorageState(browser, "titular", accounts.titular);
+    const docCtx = await browser.newContext({
+      storageState: docState,
+      viewport: viewport ?? { width: 1280, height: 800 },
+    });
+    const docPage = await docCtx.newPage();
+
+    try {
+      await docPage.goto("/painel/agenda");
+      const cal = docPage.getByRole("region", { name: "Grade gráfica da agenda clínica" });
+      await expect(cal).toBeVisible();
+
+      // 1) NewPatientDialog: erro de validação é limpo ao fechar e reabrir
+      await docPage.getByRole("button", { name: "+ Cadastrar paciente" }).click();
+      const newPatDialog = docPage.getByRole("dialog", { name: "Cadastrar novo paciente" });
+      await expect(newPatDialog).toBeVisible();
+      await newPatDialog.getByLabel("Nome do paciente").fill("A");
+      await newPatDialog.getByRole("button", { name: "Salvar acesso do paciente" }).click();
+      await expect(newPatDialog.locator("#novo-paciente-erro")).toBeVisible();
+      await newPatDialog.getByRole("button", { name: "Cancelar" }).click();
+      await expect(newPatDialog).toBeHidden();
+
+      await docPage.getByRole("button", { name: "+ Cadastrar paciente" }).click();
+      await expect(newPatDialog).toBeVisible();
+      await expect(newPatDialog.locator("#novo-paciente-erro")).toHaveCount(0);
+      await expect(newPatDialog.getByLabel("Nome do paciente")).toHaveValue("");
+      await newPatDialog.getByRole("button", { name: "Cancelar" }).click();
+
+      // 2) Clique em slot rápido -> exibe barra "Grade selecionada" -> Bloquear 1h neste horário (handleQuickBlockSlot)
+      const viewGroup = cal.getByRole("group", { name: "Modo de visualização do calendário" });
+      await viewGroup.getByRole("button", { name: "Dia" }).click();
+      await cal.getByRole("button", { name: "Próximo período" }).click();
+
+      const quickAddDayBtn = cal.locator(".agenda-day-quick-add").first();
+      await quickAddDayBtn.click();
+
+      const newApptDialog = docPage.getByRole("dialog", { name: "Agendar nova consulta" });
+      await expect(newApptDialog).toBeVisible();
+      await expect(newApptDialog.getByText(/Grade selecionada:/)).toBeVisible();
+
+      // Se houver >= 2 pacientes, trocar no <select> não pode reverter
+      const patientSelect = newApptDialog.locator("#agenda-paciente");
+      const optionValues = await patientSelect.locator("option").evaluateAll((opts) =>
+        opts.map((o) => (o as HTMLOptionElement).value).filter(Boolean)
+      );
+      if (optionValues.length >= 2) {
+        const altValue = optionValues[1];
+        if (altValue) {
+          await patientSelect.selectOption(altValue);
+          await expect(patientSelect).toHaveValue(altValue);
+        }
+      }
+
+      await newApptDialog.getByRole("button", { name: "Bloquear 1h neste horário" }).click();
+      await expect(
+        docPage.getByText("Bloqueio de agenda registrado com sucesso.")
+      ).toBeVisible();
+
+      // 3) Guarda no-op de redimensionamento: mouse down/up sem movimento não dispara PATCH /api/medico/availability/[id]
+      const patchUrls: string[] = [];
+      const trackPatch = (req: import("@playwright/test").Request) => {
+        if (req.method() === "PATCH" && req.url().includes("/api/medico/availability/")) {
+          patchUrls.push(req.url());
+        }
+      };
+      docPage.on("request", trackPatch);
+
+      const blockBand = cal.locator(".agenda-band-block").first();
+      await expect(blockBand).toBeVisible();
+      const resizeHandle = blockBand.locator(".agenda-band-resize-handle");
+      await resizeHandle.scrollIntoViewIfNeeded();
+      const handleBox = await resizeHandle.boundingBox();
+      if (handleBox) {
+        const hx = handleBox.x + handleBox.width * 0.5;
+        const hy = handleBox.y + handleBox.height * 0.5;
+        await docPage.mouse.move(hx, hy);
+        await docPage.mouse.down();
+        await docPage.mouse.up();
+        await docPage.waitForTimeout(250);
+      }
+      expect(patchUrls).toHaveLength(0);
+
+      // 4) Slider acessível por teclado (ArrowDown) dispara PATCH com sucesso
+      await resizeHandle.focus();
+      await docPage.keyboard.press("ArrowDown");
+      await expect(
+        docPage.getByText("Período de exceção atualizado diretamente na grade.")
+      ).toBeVisible();
+      expect(patchUrls.length).toBe(1);
+      docPage.off("request", trackPatch);
+
+      // 5) Aba Disponibilidade: botões acessíveis -30 min e +30 min (desktop e mobile) e limpeza
+      await docPage.getByRole("tab", { name: /Disponibilidade/ }).click();
+      const plus30Btn = docPage.locator("button:visible", { hasText: "+30 min" }).first();
+      await expect(plus30Btn).toBeVisible();
+      await plus30Btn.click();
+      await expect(
+        docPage.getByText("Período de exceção atualizado diretamente na grade.")
+      ).toBeVisible();
+
+      const minus30Btn = docPage.locator("button:visible", { hasText: "-30 min" }).first();
+      await minus30Btn.click();
+      await expect(
+        docPage.getByText("Período de exceção atualizado diretamente na grade.")
+      ).toBeVisible();
+
+      const removeExBtn = docPage
+        .getByRole("region", { name: /Bloqueios e aberturas extras/ })
+        .locator("button:visible", { hasText: "Remover" })
+        .first();
+      await removeExBtn.click();
+      await expect(docPage.getByText("Disponibilidade atualizada com sucesso.")).toBeVisible();
+
+      // 6) Pacientes -> Ficha -> Agendar nova consulta limpa estado do slot clicado e mantém foco dentro do diálogo
+      await docPage.getByRole("tab", { name: /Pacientes/ }).click();
+      const fichaBtn = docPage.locator("button:visible", { hasText: "Ficha" }).first();
+      await expect(fichaBtn).toBeVisible();
+      await fichaBtn.click();
+
+      const drawer = docPage.getByRole("dialog");
+      await expect(drawer).toBeVisible();
+      await drawer.getByRole("button", { name: "Agendar nova consulta" }).click();
+
+      await expect(newApptDialog).toBeVisible();
+      await expect(newApptDialog.getByText(/Grade selecionada:/)).toHaveCount(0);
+      await docPage.waitForTimeout(100);
+      const focusInsideApptDialog = await newApptDialog.evaluate((el) =>
+        el.contains(document.activeElement)
+      );
+      expect(focusInsideApptDialog).toBe(true);
+      await docPage.keyboard.press("Escape");
+      await expect(newApptDialog).toBeHidden();
+    } finally {
+      await prepareLocalStaffMutationWindow(accounts.titular.email, true).catch(() => {});
+      await docCtx.close();
+    }
+  });
 });
