@@ -252,6 +252,7 @@ test("estados explícitos de carregamento do painel: skeletons acessíveis, est�
     "src/app/painel/acompanhamento/loading.tsx",
     "src/app/painel/administracao/loading.tsx",
     "src/app/painel/conta/loading.tsx",
+    "src/app/painel/documentos/loading.tsx",
     "src/app/painel/(inicio)/loading.tsx",
     "src/app/painel/conteudos/(lista)/loading.tsx",
   ];
