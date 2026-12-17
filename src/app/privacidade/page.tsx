@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { SiteShell } from "@/components/site/site-shell";
+import { SiteIcon } from "@/components/site/site-icons";
+import { SubtleHorizonVector } from "@/components/site/site-illustrations";
 import { DOCTOR_CONFIG } from "@/config/doctor";
 
 export const metadata: Metadata = {
@@ -12,8 +14,12 @@ export default function PrivacidadePage() {
   return (
     <SiteShell>
       <section className="page-hero">
+        <SubtleHorizonVector />
         <div className="container page-hero-inner">
-          <span className="eyebrow">Transparência e LGPD</span>
+          <span className="eyebrow eyebrow-pill">
+            <span className="eyebrow-dot" aria-hidden="true" />
+            Transparência e LGPD
+          </span>
           <h1>Privacidade e proteção de dados</h1>
           <p className="lead">
             Esta página descreve com exatidão quais dados o sistema trata atualmente, onde são
@@ -26,14 +32,22 @@ export default function PrivacidadePage() {
         <div className="container">
           <div className="prose-stack">
           <div className="panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-            <h2>1. Controlador, encarregado e canal do titular</h2>
+            <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
+              <span className="icon-chip">
+                <SiteIcon name="shield-check" />
+              </span>
+              <h2 style={{ fontSize: "var(--text-xl)" }}>1. Controlador, encarregado e canal do titular</h2>
+            </div>
             <p>
               O controlador dos dados pessoais tratados nesta operação exclusiva e o responsável
               pela função de encarregado (DPO) é o próprio profissional titular,{" "}
               <strong>{DOCTOR_CONFIG.name}</strong>.
             </p>
             <div className="context-notice">
-              <strong style={{ color: "var(--brand-deep)" }}>Canal oficial em confirmação</strong>
+              <div className="context-notice-header">
+                <SiteIcon name="info" className="site-icon-sm" />
+                <strong style={{ color: "var(--brand-deep)" }}>Canal oficial em confirmação</strong>
+              </div>
               <p>
                 O endereço eletrônico oficial exclusivo para solicitações de direitos do titular
                 previstos na Lei Geral de Proteção de Dados (Lei nº 13.709/2018) encontra-se em
@@ -44,7 +58,12 @@ export default function PrivacidadePage() {
           </div>
 
           <div className="panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-            <h2>2. Escopo atual e minimização de dados</h2>
+            <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
+              <span className="icon-chip icon-chip-serene">
+                <SiteIcon name="compass" />
+              </span>
+              <h2 style={{ fontSize: "var(--text-xl)" }}>2. Escopo atual e minimização de dados</h2>
+            </div>
             <ul>
               <li>
                 <strong>Navegação pública:</strong> as páginas institucionais e o blog educativo
@@ -70,7 +89,12 @@ export default function PrivacidadePage() {
           </div>
 
           <div className="panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-            <h2>3. Finalidades, bases legais e cookies</h2>
+            <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
+              <span className="icon-chip">
+                <SiteIcon name="portal" />
+              </span>
+              <h2 style={{ fontSize: "var(--text-xl)" }}>3. Finalidades, bases legais e cookies</h2>
+            </div>
             <ul>
               <li>
                 <strong>Autenticação e gestão da conta:</strong> execução de contrato ou de
@@ -90,7 +114,12 @@ export default function PrivacidadePage() {
           </div>
 
           <div className="panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-            <h2>4. Operadores, infraestrutura e retenção</h2>
+            <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
+              <span className="icon-chip icon-chip-serene">
+                <SiteIcon name="clock" />
+              </span>
+              <h2 style={{ fontSize: "var(--text-xl)" }}>4. Operadores, infraestrutura e retenção</h2>
+            </div>
             <p>
               A aplicação é hospedada na plataforma <strong>Vercel</strong> e utiliza banco de dados
               gerenciado <strong>Prisma Postgres</strong> em região nos Estados Unidos (

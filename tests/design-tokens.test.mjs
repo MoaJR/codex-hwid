@@ -180,3 +180,21 @@ test("globals.css supports 320px mobile viewports and components avoid obsolete 
     );
   }
 });
+
+test("site icons and decorative vectors use official CSS tokens, zero hardcoded hex colors, and aria-hidden semantics", () => {
+  for (const rel of [
+    "src/components/site/site-icons.tsx",
+    "src/components/site/site-illustrations.tsx",
+    "src/components/dashboard/icons.tsx",
+  ]) {
+    const content = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    const hexMatches = content.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
+    assert.deepEqual(
+      hexMatches,
+      [],
+      `Expected zero raw hex colors in ${rel}, found: ${hexMatches.join(", ")}`
+    );
+    assert.match(content, /aria-hidden/);
+    assert.match(content, /focusable/);
+  }
+});

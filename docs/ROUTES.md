@@ -51,6 +51,7 @@
 | /api/medico/appointment-requests/[id]/approve | POST protegido; aprova e cria a consulta na mesma transação |
 | /api/medico/appointment-requests/[id]/reject | POST protegido; recusa a solicitação preservando o registro |
 | /api/health | Saúde da aplicação, não verifica banco |
+| /api/dev/reload | Stream SSE (`text/event-stream`) exclusivamente de desenvolvimento local (`NODE_ENV === "development"` e `VERCEL_ENV !== "production"`) para auto-reload ao salvar arquivos fora do Fast Refresh (sem caminhos, segredos ou PII); responde `404` em Produção |
 
 Rotas anteriores (`/admin`, `/conta`, `/paciente`, `/medico/agenda`, `/medico/conteudos[/novo|/:id]`) respondem redirecionamento permanente (308) para o equivalente em `/painel/*`, definido em `next.config.mjs`; o redirecionamento não concede acesso, pois cada página nova mantém o guard server-side. As APIs `/api/medico/*`, `/api/paciente/*` e `/api/admin/*` não mudaram.
 

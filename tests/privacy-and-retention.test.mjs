@@ -17,6 +17,11 @@ import {
   CLEAN_BASELINE_MIGRATION,
   decideBaselineReconciliation,
 } from "../scripts/reconcile-clean-baseline.mjs";
+import {
+  findPendingMigrations,
+  parseDevDatabaseTarget,
+  resolveLocalPgPlan,
+} from "../scripts/dev.mjs";
 
 const ROOT = process.cwd();
 
@@ -153,6 +158,7 @@ test("privacy:check and retention:apply CLI invocations refuse external database
     "scripts/apply-retention.mjs",
     "scripts/migrate-deploy.mjs",
     "scripts/reconcile-clean-baseline.mjs",
+    "scripts/dev.mjs",
   ]) {
     const res = spawnSync(process.execPath, [path.join(ROOT, scriptRel)], {
       cwd: ROOT,
@@ -225,4 +231,60 @@ test("privacy:check and retention:apply CLI invocations refuse external database
   assert.match(privacyDoc, /D7[\s\S]*sem aprovação|pendente de aprovação/i);
   assert.doesNotMatch(privacyDoc, /postgresql:\/\/[^\s]+:[^\s]+@/i);
   assert.match(readmeDoc, /docs\/PRIVACY\.md/);
+});
+
+test("dev.mjs helpers validate loopback database target, detect pending migrations, and select local PG strategy", () => {
+  assert.equal(parseDevDatabaseTarget(""), null);
+  assert.deepEqual(
+    parseDevDatabaseTarget("postgresql://postgres@127.0.0.1:5433/douglas_vaz_dev?schema=public"),
+    { host: "127.0.0.1", port: 5433, database: "douglas_vaz_dev" }
+  );
+  assert.throws(
+    () => parseDevDatabaseTarget("postgresql://user:Secret99@remote.db.internal:5432/clinic"),
+    (err) => err.code === "DATABASE_URL_NOT_LOCAL" && !err.message.includes("Secret99")
+  );
+  assert.throws(
+    () => parseDevDatabaseTarget("postgresql://postgres@127.0.0.1:5432/bad-name;drop"),
+    (err) => err.code === "DATABASE_NAME_INVALID"
+  );
+
+  assert.deepEqual(
+    findPendingMigrations(["002_second", "001_first"], ["001_first"]),
+    ["002_second"]
+  );
+  assert.deepEqual(findPendingMigrations(["001_first"], ["001_first"]), []);
+
+  assert.equal(
+    resolveLocalPgPlan({
+      port: 5433,
+      hasUserCluster: true,
+      hasPgCtl: true,
+      hasInitDb: true,
+      hasDocker: false,
+      hasComposeFile: true,
+    }),
+    "start_user_pg_ctl"
+  );
+  assert.equal(
+    resolveLocalPgPlan({
+      port: 5432,
+      hasUserCluster: false,
+      hasPgCtl: false,
+      hasInitDb: false,
+      hasDocker: true,
+      hasComposeFile: true,
+    }),
+    "start_docker_compose"
+  );
+  assert.equal(
+    resolveLocalPgPlan({
+      port: 5433,
+      hasUserCluster: false,
+      hasPgCtl: true,
+      hasInitDb: true,
+      hasDocker: false,
+      hasComposeFile: true,
+    }),
+    "init_and_start_user_pg_ctl"
+  );
 });

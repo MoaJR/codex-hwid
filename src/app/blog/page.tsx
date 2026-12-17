@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteShell } from "@/components/site/site-shell";
+import { SiteIcon } from "@/components/site/site-icons";
+import { SubtleHorizonVector } from "@/components/site/site-illustrations";
 import { listPublicArticles, listPublicCategories } from "@/modules/content/repository";
 import { normalizeSearchText } from "@/modules/content/publication.mjs";
 
@@ -43,8 +45,12 @@ export default async function BlogIndexPage({
   return (
     <SiteShell>
       <section className="page-hero">
+        <SubtleHorizonVector />
         <div className="container page-hero-inner">
-          <span className="eyebrow">Leituras e psicoeducação</span>
+          <span className="eyebrow eyebrow-pill">
+            <span className="eyebrow-dot" aria-hidden="true" />
+            Leituras e psicoeducação
+          </span>
           <h1>Conteúdos educativos</h1>
           <p className="lead">
             Textos claros e responsáveis para apoiar a compreensão sobre saúde mental, sono, rotina
@@ -79,7 +85,8 @@ export default async function BlogIndexPage({
               {category && <input type="hidden" name="categoria" value={category} />}
               <div style={{ display: "flex", alignItems: "flex-end", gap: "var(--space-2)" }}>
                 <button type="submit" className="button">
-                  Buscar
+                  <SiteIcon name="search" className="site-icon-sm" />
+                  <span>Buscar</span>
                 </button>
                 {(query || category) && (
                   <Link href="/blog" className="button button-secondary">
@@ -136,17 +143,28 @@ export default async function BlogIndexPage({
           ) : (
             <div className="cards-grid cards-grid-3">
               {articles.map((article) => (
-                <article key={article.slug} className="feature-card">
-                  <span className="eyebrow">{article.category}</span>
+                <article key={article.slug} className="feature-card feature-card-interactive">
+                  <div className="feature-card-top">
+                    <span className="eyebrow">{article.category}</span>
+                    <span className="icon-chip icon-chip-serene">
+                      <SiteIcon name="book" />
+                    </span>
+                  </div>
                   <h2 style={{ fontSize: "var(--text-lg)" }}>{article.title}</h2>
                   <p style={{ color: "var(--color-ink-secondary)" }}>{article.summary}</p>
                   <div className="feature-card-footer">
-                    <span className="muted" style={{ display: "block", marginBottom: "var(--space-2)" }}>
-                      {formatDatePtBr(article.publishedAt)} • {article.readingMinutes} min de leitura
+                    <span className="feature-card-meta" style={{ marginBottom: "var(--space-2)" }}>
+                      <SiteIcon name="clock" className="site-icon-sm" />
+                      <span>
+                        {formatDatePtBr(article.publishedAt)} • {article.readingMinutes} min de leitura
+                      </span>
                     </span>
-                    <Link href={`/blog/${article.slug}`} className="inline-action-link">
-                      Ler artigo completo →
-                    </Link>
+                    <div>
+                      <Link href={`/blog/${article.slug}`} className="inline-action-link">
+                        <span>Ler artigo completo</span>
+                        <SiteIcon name="arrow-right" className="inline-action-arrow" />
+                      </Link>
+                    </div>
                   </div>
                 </article>
               ))}

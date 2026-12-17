@@ -33,15 +33,20 @@ export default async function LoginPage() {
         <div className="container">
           <div className="auth-card">
             <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "var(--space-3)" }}>
-              <Image
-                src={DOCTOR_CONFIG.brandAssets.iconLogo.src}
-                alt=""
-                aria-hidden="true"
-                width={40}
-                height={48}
-                style={{ width: "38px", height: "auto" }}
-              />
-              <span className="eyebrow">Acesso restrito</span>
+              <span className="auth-brand-badge" aria-hidden="true">
+                <Image
+                  src={DOCTOR_CONFIG.brandAssets.iconLogo.src}
+                  alt=""
+                  aria-hidden="true"
+                  width={40}
+                  height={48}
+                  style={{ width: "32px", height: "auto" }}
+                />
+              </span>
+              <span className="eyebrow eyebrow-pill">
+                <span className="eyebrow-dot" aria-hidden="true" />
+                Acesso restrito
+              </span>
               <h1 style={{ fontSize: "var(--text-xl)" }}>Entrar na sua conta</h1>
               <p className="muted" style={{ fontSize: "var(--text-sm)" }}>
                 Acesso único para o Painel profissional (equipe autorizada) e para o Portal do

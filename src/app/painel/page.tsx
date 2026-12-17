@@ -57,20 +57,9 @@ export default async function PainelOverviewPage() {
 
         <div className="cards-grid cards-grid-2">
           {activeModules.map((mod) => (
-            <article key={mod.id} className="feature-card">
+            <article key={mod.id} className="feature-card feature-card-interactive">
               <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
-                <span
-                  style={{
-                    width: "40px",
-                    height: "40px",
-                    borderRadius: "var(--radius-md)",
-                    backgroundColor: "var(--color-surface-tinted)",
-                    color: "var(--brand-primary)",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
+                <span className="icon-chip icon-chip-lg">
                   <PanelIcon name={mod.icon} />
                 </span>
                 <div>

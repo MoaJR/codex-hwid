@@ -49,6 +49,7 @@ export function AppShell({
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const firstDrawerLinkRef = useRef<HTMLAnchorElement | null>(null);
+  const restoreFocusRef = useRef(false);
 
   // Restore collapse preference after hydration to prevent SSR attribute mismatch or flash
   useEffect(() => {
@@ -71,6 +72,13 @@ export function AppShell({
   }, [pathname]);
 
   useEffect(() => {
+    if (!drawerOpen && restoreFocusRef.current) {
+      restoreFocusRef.current = false;
+      (lastTriggerRef.current ?? drawerTriggerRef.current)?.focus();
+    }
+  }, [drawerOpen]);
+
+  useEffect(() => {
     if (!drawerOpen) return;
 
     const previousOverflow = document.body.style.overflow;
@@ -89,8 +97,8 @@ export function AppShell({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
+        restoreFocusRef.current = true;
         setDrawerOpen(false);
-        (lastTriggerRef.current ?? drawerTriggerRef.current)?.focus();
         return;
       }
 
@@ -148,8 +156,8 @@ export function AppShell({
   };
 
   const closeDrawer = () => {
+    restoreFocusRef.current = true;
     setDrawerOpen(false);
-    (lastTriggerRef.current ?? drawerTriggerRef.current)?.focus();
   };
 
   const handleSignOut = async () => {

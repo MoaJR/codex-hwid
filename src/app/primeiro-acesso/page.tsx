@@ -38,15 +38,20 @@ export default async function PrimeiroAcessoPage() {
                 gap: "var(--space-3)",
               }}
             >
-              <Image
-                src={DOCTOR_CONFIG.brandAssets.iconLogo.src}
-                alt=""
-                aria-hidden="true"
-                width={40}
-                height={48}
-                style={{ width: "38px", height: "auto" }}
-              />
-              <span className="eyebrow">Configuração única de ambiente</span>
+              <span className="auth-brand-badge" aria-hidden="true">
+                <Image
+                  src={DOCTOR_CONFIG.brandAssets.iconLogo.src}
+                  alt=""
+                  aria-hidden="true"
+                  width={40}
+                  height={48}
+                  style={{ width: "32px", height: "auto" }}
+                />
+              </span>
+              <span className="eyebrow eyebrow-pill">
+                <span className="eyebrow-dot" aria-hidden="true" />
+                Configuração única de ambiente
+              </span>
               <h1 style={{ fontSize: "var(--text-xl)" }}>
                 Ativação da conta titular ({DOCTOR_CONFIG.name})
               </h1>

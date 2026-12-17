@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DM_Sans, Gantari } from "next/font/google";
+import { DevAutoReload } from "@/components/dev/dev-auto-reload";
 import "@/styles/tokens.css";
 import "./globals.css";
 
@@ -36,7 +37,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR" className={`${dmSans.variable} ${gantari.variable}`}>
-      <body>{children}</body>
+      <body>
+        {children}
+        {process.env.NODE_ENV === "development" ? <DevAutoReload /> : null}
+      </body>
     </html>
   );
 }

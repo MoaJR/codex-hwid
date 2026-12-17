@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SiteShell } from "@/components/site/site-shell";
+import { SiteIcon } from "@/components/site/site-icons";
+import { SubtleHorizonVector } from "@/components/site/site-illustrations";
 import { getPublicArticleBySlug, listPublicArticles } from "@/modules/content/repository";
 import type { StaticBlockKind } from "@/content/articles";
 
@@ -99,16 +101,24 @@ export default async function BlogArticlePage({
     <SiteShell>
       <article>
         <header className="page-hero">
+          <SubtleHorizonVector />
           <div className="container page-hero-inner">
             <Link href="/blog" className="inline-action-link">
-              ← Voltar para conteúdos educativos
+              <SiteIcon name="arrow-left" className="site-icon-sm" />
+              <span>Voltar para conteúdos educativos</span>
             </Link>
-            <span className="eyebrow">{article.category}</span>
+            <span className="eyebrow eyebrow-pill">
+              <span className="eyebrow-dot" aria-hidden="true" />
+              {article.category}
+            </span>
             <h1>{article.title}</h1>
             <p className="lead">{article.summary}</p>
-            <p className="muted">
-              Publicado em {formatDatePtBr(article.publishedAt)} • Tempo estimado de leitura:{" "}
-              {article.readingMinutes} min
+            <p className="feature-card-meta">
+              <SiteIcon name="clock" className="site-icon-sm" />
+              <span>
+                Publicado em {formatDatePtBr(article.publishedAt)} • Tempo estimado de leitura:{" "}
+                {article.readingMinutes} min
+              </span>
             </p>
           </div>
         </header>
@@ -132,7 +142,8 @@ export default async function BlogArticlePage({
                       <span className="eyebrow">{item.category}</span>
                       <h3>{item.title}</h3>
                       <Link href={`/blog/${item.slug}`} className="inline-action-link">
-                        Ler artigo →
+                        <span>Ler artigo</span>
+                        <SiteIcon name="arrow-right" className="inline-action-arrow" />
                       </Link>
                     </div>
                   ))}

@@ -104,7 +104,17 @@ Cada comando solicita uma senha duas vezes sem exibi-la. Use senhas apenas de de
 npm run dev
 ```
 
-Abra http://localhost:3000. O Next.js atualiza a página automaticamente depois de alterações salvas.
+`npm run dev` executa `scripts/dev.mjs`, que garante automaticamente a preparação segura do ambiente local antes de subir o `next dev`:
+- valida que `DATABASE_URL` (quando presente) aponta estritamente para loopback (`127.0.0.1`, `localhost` ou `::1`) e recusa `VERCEL_ENV=production`;
+- gera o Prisma Client se ainda não existir em `node_modules/.prisma/client`;
+- inicia automaticamente o PostgreSQL 17 local caso a porta configurada esteja fechada (usando o cluster local `~/.local/share/douglas-vaz-pg17` via `pg_ctl` no Linux/WSL ou `docker compose -f compose.dev.yml up -d --wait` quando Docker estiver disponível);
+- verifica se há migrations pendentes em `prisma/migrations` e aplica `db:migrate:deploy` + seeds idempotentes quando necessário;
+- inicia o servidor Next.js com **Turbopack** (`next dev --turbopack`) por padrão (para rodar apenas o binário puro do Next.js sem a preparação automática, use `npm run dev:next`; caso precise forçar Webpack, defina `DEV_BUNDLER=webpack`, e para polling em sistema de arquivos montado do Windows use `DEV_WATCH_POLL=1`).
+
+Abra http://localhost:3000 (ou `http://127.0.0.1:3000`, liberado via `allowedDevOrigins` em desenvolvimento). Qualquer arquivo salvo atualiza a página automaticamente sem precisar pressionar `F5`:
+- componentes client e estilos CSS usam Fast Refresh via Turbopack (com reconexão/fallback automático se o WebSocket de HMR cair após inatividade ou dentro do Simple Browser do VS Code);
+- Server Components (`src/app/**`, `src/config/**`, `src/content/**`) desativam o `serverComponentsHmrCache` em desenvolvimento e disparam refresh automático da árvore RSC;
+- rotas de API (`src/app/api/**`), módulos de servidor/domínio (`src/server/**`, `src/modules/**`), `public/**`, `prisma/schema.prisma` e `next.config.mjs` acionam recarregamento automático pelo stream SSE exclusivamente local `/api/dev/reload` (que responde `404` fora de `NODE_ENV=development` e fica inativo em execuções automatizadas do Playwright).
 
 ## 7. Verificar antes de entregar
 

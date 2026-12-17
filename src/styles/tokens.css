@@ -21,6 +21,7 @@
   --color-bg: var(--neutral-100);
   --color-surface: #FFFFFF;
   --color-surface-subtle: #F8FAFC;
+  --color-surface-warm: #F9FBFD;
   --color-surface-tinted: #EAF2F8;
   --color-surface-serene: #E3F1F7;
   --color-ink: #0B1D30;
@@ -107,6 +108,16 @@
   --shadow-xs: 0 1px 2px rgba(2, 56, 89, 0.05);
   --shadow-sm: 0 2px 8px rgba(2, 56, 89, 0.06);
   --shadow-md: 0 8px 24px rgba(2, 56, 89, 0.09);
+  --shadow-card: 0 4px 18px rgba(2, 56, 89, 0.05), 0 1px 3px rgba(2, 56, 89, 0.04);
+  --shadow-card-hover: 0 14px 32px rgba(2, 56, 89, 0.10), 0 3px 8px rgba(2, 56, 89, 0.05);
+  --shadow-portrait: 0 20px 44px rgba(2, 56, 89, 0.12), 0 4px 12px rgba(2, 56, 89, 0.06);
+
+  /* Gradientes atmosféricos sutis derivados exclusivamente da paleta oficial */
+  --gradient-hero: linear-gradient(135deg, #FFFFFF 0%, #F5FAFD 56%, #E6F1F9 100%);
+  --gradient-page-hero: linear-gradient(135deg, #FFFFFF 0%, #F6FAFD 64%, #EAF2F8 100%);
+  --gradient-portrait: linear-gradient(180deg, #EFF6FB 0%, #DFEDF7 100%);
+  --gradient-cta: linear-gradient(135deg, #023859 0%, #024973 62%, #0367A6 100%);
+  --gradient-auth: radial-gradient(circle at 50% 0%, #FFFFFF 0%, #F2F2F2 74%);
 
   /* 8. Dimensões de layout e alvos de toque */
   --touch-target-min: 44px;

@@ -24,37 +24,37 @@ Não apague o histórico útil deste arquivo: substitua apenas o registro da ses
 
 ---
 
-## Registro da sessão atual — 17/12/2026 (Consolidação de UX/A11y, Responsividade 320px, Blog Dinâmico, Agenda e Contorno de Erro — PRs #4, #3, #2 e #5)
+## Registro da sessão atual — 17/12/2026 (Redesign Editorial Acolhedor, Iconografia Monoline/Duotone, Vetores Serenos e Suíte Playwright 34/34)
 
-1. **Entregas consolidadas (Marcos 1 a 5 + desfechos operacionais + hardening 17/12/2026)**:
-   - **Marco 1 (`1ac1369`)**: fundação, tokens oficiais sem hex avulsos em `globals.css`, fontes `DM Sans` e `Gantari`, site público, blog, Better Auth, RBAC e shells responsivas (`Painel profissional` e `Portal do paciente`).
-   - **Marco 2 (`490e189`)**: CMS editorial com revisão clínica (`/painel/conteudos*`) e painel institucional (`/painel/administracao`).
-   - **Marco 3 (`1403365`)**: agenda operacional interna 5A (`btree_gist` + exclusion constraints GiST) e solicitações do paciente 5B (`/painel/agenda` e `/painel/acompanhamento`).
-   - **Marco 4 (`911472d` + `32b0c20`)**: `privacy:check`, `retention:apply`, `local:bootstrap`, ensaio D5 e reconciliação única do schema legado na Vercel.
-   - **Marco 5 (`2109f9e`)**: `/primeiro-acesso` (`POST /api/setup/owner`), `GET/POST /api/admin/staff` (`/painel/administracao`), `POST /api/medico/patients`, filtros da agenda e suíte Playwright de acessibilidade WCAG 2.2 AA.
-   - **Desfechos operacionais (16/12/2026, `5a6b233`)**: estados `COMPLETED` e `NO_SHOW`, `/api/medico/appointments/[id]/outcome`, histórico clínico-operacional exato e `/login` dinâmico.
-   - **Consolidação 17/12/2026 (PRs #4, #3, #2 e #5)**:
-     - **Formulários e alertas**: substituição das classes inexistentes `.alert-banner*` em `SecretaryAccessPanel` e `InitialSetupForm` por `.context-notice*`, com validação client-side completa, `inputMode="email"`, `aria-invalid`, `aria-describedby` e `overflowWrap: "anywhere"`; aprimoramento de `AccountSecurityForms`, `ArticleEditorForm` (`isValidArticleSlug` + `.block-editor-select`), `StaffAgendaWorkspace` (`#novo-paciente-erro`, `Limpar filtros`, contador, tooltip em `Reagendar` e rolagem ao erro) e `PatientPortalWorkspace`.
-     - **Blog público, APIs dinâmicas e alinhamento `.container`**: aninhamento de `.prose-stack` dentro de `.container` em `/privacidade`, `/tratamentos/[slug]` e `/blog/[slug]`; `export const dynamic = "force-dynamic";` nas páginas do blog e nas APIs `/api/articles` (com `Cache-Control: no-store`), `/api/admin/articles*`, `/api/medico/agenda` e `/api/medico/appointment-requests`; `repository.ts` evita ressuscitar `SEED_ARTICLES` quando já existem artigos não publicados no banco.
-     - **Agenda e regras de negócio**: `getPatientPortalSchedulingView` e `createPatientAppointmentRequest` bloqueiam sobreposição com consultas ativas próprias do paciente (`SLOT_CONFLICT`); `rescheduleStaffAppointment` distingue `APPOINTMENT_FINALIZED` e `INVALID_STATUS` (`409`).
-     - **Gavetas acessíveis, CSS 320px e Error Boundary**: trap de foco `Tab`/`Shift+Tab`, `inert` no fundo/headers, fechamento automático por `matchMedia` (`901px` / `980px`) e ícone SVG `close` em `AppShell` e `SiteShell`; `.kpi-grid` em `1fr` < `420px`, `min-width: 0` em painéis/campos e `code { overflow-wrap: anywhere; }` em `globals.css`; contorno seguro `src/app/painel/error.tsx`; documentação (`PRIVACY.md`, `ROUTES.md`, `UX_NAVIGATION.md`, `PROGRESS.md`) e testes unitários/E2E ampliados.
+1. **Redesign visual completo do site institucional com personalidade acolhedora, elegante e fiel à identidade oficial**:
+   - **Inspiração pesquisada**: analisados padrões visuais e de jornada do paciente de referências em psiquiatria e saúde mental (McLean Hospital, Talkiatry, Alma, Sheppard Pratt e Holiste Psiquiatria), traduzidos para a paleta oficial (`#0367A6`, `#023859`, `#0378A6`, `#049DBF`, `#F2F2F2`) sem inventar credenciais, depoimentos ou dados clínicos.
+   - **Iconografia e vetores autorais (`src/components/site/site-icons.tsx`, `src/components/site/site-illustrations.tsx`, `src/components/dashboard/icons.tsx`)**:
+     - `SiteIcon` entrega 22 ícones monoline com preenchimento duotone sutil (`strokeWidth={1.7}`, `aria-hidden="true"`, `focusable="false"`) e mapeamento temático `iconForTreatmentSlug` para Ansiedade, Depressão, TDAH em adultos e Transtorno bipolar.
+     - `PortraitAuraVector` emoldura o retrato oficial do Dr. Douglas Vaz na Home e em `/sobre`; `SubtleHorizonVector` traz leveza orgânica aos cabeçalhos `.page-hero` das páginas internas em desktop; `CareConnectionVector` compõe o fundo do `.cta-banner`. `PanelIcon` recebeu refinamento de traço (`1.75px`) para harmonia com o painel.
+   - **Tokens, tipografia e componentes (`src/styles/tokens.css`, `src/app/globals.css`, páginas públicas e `/painel`)**:
+     - `h1` e `h2` passam a utilizar `Gantari` (`--font-display`), mantendo `DM Sans` para leitura corrida, formulários e navegação.
+     - Novos tokens atmosféricos derivados da paleta oficial (`--color-surface-warm`, `--gradient-hero`, `--gradient-page-hero`, `--gradient-portrait`, `--gradient-cta`, `--gradient-auth`, `--shadow-card`, `--shadow-card-hover`, `--shadow-portrait`), mantendo **zero cores hexadecimais avulsas** em `src/app/globals.css` e nos SVGs.
+     - Aplicados `.eyebrow-pill`, `.icon-chip`, `.portrait-stage`, `.journey-card` (etapas `01`–`03`), `.check-list` e `.feature-card-interactive` em `/`, `/sobre`, `/tratamentos`, `/tratamentos/[slug]`, `/consulta-online`, `/agendar`, `/contato`, `/blog`, `/blog/[slug]`, `/privacidade`, `/login`, `/primeiro-acesso`, `/not-found` e `/painel`, além de alinhamento exato de `.page-hero-inner` à grade `.container` e breakpoint `1120px` sem quebra de linha no header desktop.
+   - **Correção de acessibilidade nos drawers mobile (`src/components/site/site-shell.tsx`, `src/components/dashboard/app-shell.tsx`)**:
+     - Restauração de foco ao botão acionador (`Menu` / `Abrir menu`) movida para `useEffect` pós-commit (`restoreFocusRef`), garantindo que o foco retorne após a remoção de `inert` do cabeçalho ao pressionar `Escape` ou fechar a gaveta.
+   - **Suporte a `NEXT_DIST_DIR` opcional (`next.config.mjs`, `.gitignore`)**: permite validar builds de produção isolados sem sobrescrever `.next` enquanto `next dev --turbopack` está ativo em `http://localhost:3000`.
 
 2. **Checks validados em 17/12/2026**:
-   - Builds Vercel (Prisma generate + `next build` + TypeScript strict) aprovados nos PRs #4, #3 e #2, e verificado novamente no PR #5 antes do merge.
-   - `node --test tests/design-tokens.test.mjs tests/editorial-workflow.test.mjs tests/panel-access.test.mjs tests/publication.test.mjs tests/role-matrix.test.mjs tests/scheduling-engine.test.mjs tests/web-provisioning.test.mjs`: **31/31** testes aprovados após consolidação.
-   - **Limitação offline desta VM**: sem `node_modules` nem acesso ao registro npm (`EAI_AGAIN`), `tests/privacy-and-retention.test.mjs`, `tests/security-contracts.test.mjs` (importam `@prisma/client`) e Playwright (`npm run e2e:frontend`) ainda precisam ser executados em ambiente com dependências e PostgreSQL 17 local.
+   - `npm test`: **44/44** testes aprovados (incluindo nova guarda para ícones e vetores em `tests/design-tokens.test.mjs`).
+   - `npm run typecheck`: saída `0`.
+   - `NEXT_DIST_DIR=.next-build npm run build:next`: compilado sem erros nem avisos.
+   - `npm run e2e:frontend:install` + `E2E_REUSE_SERVER=1 E2E_CONFIRM=E2E npm run e2e:frontend`: **34/34** testes Playwright aprovados em `desktop-chromium` e `mobile-chromium`.
+   - **Inspeção visual direta em navegador Chromium**: verificadas capturas reais e ausência de overflow horizontal em `320px`, `360px`, `375px`, `390px`, `768px`, `1024px`, `1120px`, `1280px` e `1440px`, mantendo o servidor `npm run dev` saudável em `http://localhost:3000`.
 
 ---
 
-## Próxima tarefa — Validação Full E2E Local e Confirmação Institucional pelo Titular
+## Próxima tarefa — Confirmação Institucional pelo Titular e Preparação de Deploy Controlado
 
-1. **Validação completa local (ambiente com npm, Docker/PostgreSQL 17 e Playwright)**:
-   - Executar `npm ci`, `npm run db:generate`, `npm run typecheck`, `npm test` (todas as 9 suítes `.test.mjs`), `npm run build:next` e `E2E_CONFIRM=E2E E2E_SERVER=start npm run e2e:frontend` (desktop + mobile `320px`/`375px`).
-2. **Dados institucionais e governança pendentes de confirmação pelo Dr. Douglas Vaz (nunca inventar ou assumir)**:
+1. **Dados institucionais e governança pendentes de confirmação pelo Dr. Douglas Vaz (nunca inventar ou assumir)**:
    - Canal oficial LGPD do titular (D1) em `src/app/privacidade/page.tsx`;
    - Canais de contato, endereço/horários oficiais em `src/app/contato/page.tsx`;
-   - Número de CRM/RQE e minibiografia definitiva em `src/app/sobre/page.tsx`;
+   - Número de CRM/RQE e minibiografia definitiva em `src/app/sobre/page.tsx` e `src/config/doctor.ts`;
    - Aprovação formal da política D7 (retenção de 5 anos para `AppointmentRequest` decididas/expiradas em `docs/PRIVACY.md` e `scripts/apply-retention.mjs`).
-3. **Deploy em Produção e ativação inicial controlada**:
-   - Verificar aplicação automática das migrations (`20261216180000_add_appointment_outcome_events`) no build de Produção (Vercel);
-   - Validar `/login`, `/blog` e `/api/articles` dinâmicos em Produção e confirmar `/primeiro-acesso` pelo titular caso o banco ainda tenha zero contas.
+2. **Deploy em Produção e ativação inicial controlada (somente mediante autorização explícita)**:
+   - Executar suíte contra build `next start` (`E2E_CONFIRM=E2E E2E_SERVER=start npm run e2e:frontend`) quando encerrar o servidor de desenvolvimento;
+   - Verificar aplicação das migrations (`20261216180000_add_appointment_outcome_events`) no build da Vercel e validar `/login`, `/blog`, `/api/articles` e `/primeiro-acesso` em Produção.

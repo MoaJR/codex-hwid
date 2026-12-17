@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const isDev = process.env.NODE_ENV !== "production";
+const useWebpackDev = isDev && process.env.DEV_BUNDLER === "webpack";
+const customDistDir = process.env.NEXT_DIST_DIR?.trim();
 
 const cspDirectives = [
   "default-src 'self'",
@@ -29,8 +31,32 @@ const securityHeaders = [
 ];
 
 const nextConfig = {
+  ...(customDistDir ? { distDir: customDistDir } : {}),
   poweredByHeader: false,
   reactStrictMode: true,
+  ...(isDev
+    ? {
+        allowedDevOrigins: ["localhost", "127.0.0.1", "::1", "[::1]"],
+        experimental: {
+          serverComponentsHmrCache: false,
+        },
+      }
+    : {}),
+  ...(useWebpackDev
+    ? {
+        webpack(config, { dev }) {
+          if (dev) {
+            const usePolling = process.env.DEV_WATCH_POLL === "1";
+            config.watchOptions = {
+              ...config.watchOptions,
+              aggregateTimeout: 150,
+              ...(usePolling ? { poll: 500 } : {}),
+            };
+          }
+          return config;
+        },
+      }
+    : {}),
   async headers() {
     return [
       {

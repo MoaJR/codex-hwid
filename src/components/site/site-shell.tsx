@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { DOCTOR_CONFIG } from "@/config/doctor";
+import { SiteIcon } from "@/components/site/site-icons";
 
 const PUBLIC_NAV_ITEMS = [
   { href: "/", label: "Início" },
@@ -26,10 +27,18 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const firstDrawerLinkRef = useRef<HTMLAnchorElement | null>(null);
+  const restoreFocusRef = useRef(false);
 
   useEffect(() => {
     setDrawerOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!drawerOpen && restoreFocusRef.current) {
+      restoreFocusRef.current = false;
+      triggerRef.current?.focus();
+    }
+  }, [drawerOpen]);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -50,8 +59,8 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
+        restoreFocusRef.current = true;
         setDrawerOpen(false);
-        triggerRef.current?.focus();
         return;
       }
 
@@ -75,7 +84,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
       }
     };
 
-    const desktopMedia = window.matchMedia("(min-width: 980px)");
+    const desktopMedia = window.matchMedia("(min-width: 1120px)");
     const handleMediaChange = (event: MediaQueryListEvent) => {
       if (event.matches) {
         setDrawerOpen(false);
@@ -92,8 +101,8 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
   }, [drawerOpen]);
 
   const closeDrawer = () => {
+    restoreFocusRef.current = true;
     setDrawerOpen(false);
-    triggerRef.current?.focus();
   };
 
   return (
@@ -152,14 +161,16 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
               className="button button-secondary"
               aria-current={pathname === "/login" ? "page" : undefined}
             >
-              Área autenticada
+              <SiteIcon name="portal" className="site-icon-sm" />
+              <span>Área autenticada</span>
             </Link>
             <Link
               href="/agendar"
               className="button"
               aria-current={pathname === "/agendar" ? "page" : undefined}
             >
-              Agendamento
+              <SiteIcon name="calendar" className="site-icon-sm" />
+              <span>Agendamento</span>
             </Link>
           </div>
 
@@ -226,6 +237,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
                         aria-current={current ? "page" : undefined}
                       >
                         <span>{item.label}</span>
+                        <SiteIcon name="arrow-right" className="site-icon-sm" />
                       </Link>
                     </li>
                   );
@@ -337,13 +349,19 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="site-footer-bottom">
-              <p>
-                Os conteúdos publicados neste site têm caráter exclusivamente educativo e não
-                substituem avaliação médica presencial ou por telemedicina.
+              <p className="site-footer-note">
+                <SiteIcon name="info" className="site-icon-sm" />
+                <span>
+                  Os conteúdos publicados neste site têm caráter exclusivamente educativo e não
+                  substituem avaliação médica presencial ou por telemedicina.
+                </span>
               </p>
-              <p>
-                Em situações de urgência ou risco imediato, procure pronto-atendimento médico ou
-                entre em contato com o SAMU (192).
+              <p className="site-footer-note">
+                <SiteIcon name="phone-alert" className="site-icon-sm" />
+                <span>
+                  Em situações de urgência ou risco imediato, procure pronto-atendimento médico ou
+                  entre em contato com o SAMU (192).
+                </span>
               </p>
             </div>
           </div>

@@ -2,6 +2,11 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { SiteShell } from "@/components/site/site-shell";
+import { SiteIcon } from "@/components/site/site-icons";
+import {
+  PortraitAuraVector,
+  SubtleHorizonVector,
+} from "@/components/site/site-illustrations";
 import { DOCTOR_CONFIG } from "@/config/doctor";
 
 export const metadata: Metadata = {
@@ -14,8 +19,12 @@ export default function SobrePage() {
   return (
     <SiteShell>
       <section className="page-hero">
+        <SubtleHorizonVector />
         <div className="container page-hero-inner">
-          <span className="eyebrow">Apresentação profissional</span>
+          <span className="eyebrow eyebrow-pill">
+            <span className="eyebrow-dot" aria-hidden="true" />
+            Apresentação profissional
+          </span>
           <h1>{DOCTOR_CONFIG.name}</h1>
           <p className="lead">
             Uma prática clínica dedicada à escuta cuidadosa, à precisão diagnóstica e à promoção
@@ -40,35 +49,80 @@ export default function SobrePage() {
               resposta e acompanhamento seguro ao longo do tratamento.
             </p>
 
+            <ul className="check-list" aria-label="Princípios da prática clínica">
+              <li className="check-list-item">
+                <span className="check-list-icon">
+                  <SiteIcon name="listening" />
+                </span>
+                <span>Escuta qualificada e anamnese longitudinal sem pressa.</span>
+              </li>
+              <li className="check-list-item">
+                <span className="check-list-icon">
+                  <SiteIcon name="compass" />
+                </span>
+                <span>Explicação acessível das hipóteses diagnósticas e opções terapêuticas.</span>
+              </li>
+              <li className="check-list-item">
+                <span className="check-list-icon">
+                  <SiteIcon name="shield-check" />
+                </span>
+                <span>Sigilo ético rigoroso e proteção de dados desde o primeiro contato.</span>
+              </li>
+            </ul>
+
             <div className="context-notice" role="note" aria-label="Nota sobre dados institucionais">
-              <strong style={{ color: "var(--brand-deep)" }}>
-                Transparência sobre registros profissionais
-              </strong>
+              <div className="context-notice-header">
+                <SiteIcon name="info" className="site-icon-sm" />
+                <strong style={{ color: "var(--brand-deep)" }}>
+                  Transparência sobre registros profissionais
+                </strong>
+              </div>
               <p>{DOCTOR_CONFIG.credentialsNote}</p>
             </div>
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-3)", paddingTop: "var(--space-2)" }}>
               <Link href="/tratamentos" className="button">
-                Ver áreas de acompanhamento
+                <span>Ver áreas de acompanhamento</span>
+                <SiteIcon name="arrow-right" className="inline-action-arrow" />
               </Link>
               <Link href="/consulta-online" className="button button-secondary">
-                Como funciona a teleconsulta
+                <SiteIcon name="video" className="site-icon-sm" />
+                <span>Como funciona a teleconsulta</span>
               </Link>
             </div>
           </div>
 
           <aside className="portrait-card" aria-label="Fotografia institucional">
-            <Image
-              src={DOCTOR_CONFIG.brandAssets.portrait.src}
-              alt={DOCTOR_CONFIG.brandAssets.portrait.alt}
-              width={DOCTOR_CONFIG.brandAssets.portrait.width}
-              height={DOCTOR_CONFIG.brandAssets.portrait.height}
-              className="portrait-image"
-              sizes="(max-width: 900px) 320px, 340px"
-            />
+            <div className="portrait-stage">
+              <PortraitAuraVector />
+              <span className="portrait-badge">
+                <SiteIcon name="stethoscope" className="site-icon-sm" />
+                <span>Cuidado individualizado</span>
+              </span>
+              <Image
+                src={DOCTOR_CONFIG.brandAssets.portrait.src}
+                alt={DOCTOR_CONFIG.brandAssets.portrait.alt}
+                width={DOCTOR_CONFIG.brandAssets.portrait.width}
+                height={DOCTOR_CONFIG.brandAssets.portrait.height}
+                className="portrait-image"
+                sizes="(max-width: 900px) 320px, 340px"
+              />
+            </div>
             <div className="portrait-caption">
-              <strong>{DOCTOR_CONFIG.name}</strong>
-              <span>{DOCTOR_CONFIG.specialtyLabel}</span>
+              <div className="portrait-caption-text">
+                <strong>{DOCTOR_CONFIG.name}</strong>
+                <span>{DOCTOR_CONFIG.specialtyLabel}</span>
+              </div>
+              <span className="portrait-caption-mark" aria-hidden="true">
+                <Image
+                  src={DOCTOR_CONFIG.brandAssets.iconLogo.src}
+                  alt=""
+                  aria-hidden="true"
+                  width={26}
+                  height={32}
+                  style={{ width: "22px", height: "auto" }}
+                />
+              </span>
             </div>
           </aside>
         </div>
