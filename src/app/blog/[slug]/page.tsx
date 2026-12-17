@@ -5,6 +5,8 @@ import { SiteShell } from "@/components/site/site-shell";
 import { getPublicArticleBySlug, listPublicArticles } from "@/modules/content/repository";
 import type { StaticBlockKind } from "@/content/articles";
 
+export const dynamic = "force-dynamic";
+
 function formatDatePtBr(iso: string): string {
   try {
     return new Intl.DateTimeFormat("pt-BR", {
@@ -112,7 +114,8 @@ export default async function BlogArticlePage({
         </header>
 
         <section className="section">
-          <div className="container prose-stack" style={{ marginInline: 0 }}>
+          <div className="container">
+            <div className="prose-stack">
             {renderStructuredBlocks(article.blocks)}
 
             {related.length > 0 && (
@@ -136,6 +139,7 @@ export default async function BlogArticlePage({
                 </div>
               </aside>
             )}
+            </div>
           </div>
         </section>
       </article>

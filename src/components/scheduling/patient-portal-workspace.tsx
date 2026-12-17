@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getPatientHistoryStatusMeta } from "@/modules/scheduling/outcomes.mjs";
 import type { PatientSchedulingViewDto } from "@/modules/scheduling/scheduling-store";
@@ -53,6 +53,19 @@ export function PatientPortalWorkspace({
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const errorAlertRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (errorMessage) {
+      const reduced =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      errorAlertRef.current?.scrollIntoView({
+        behavior: reduced ? "auto" : "smooth",
+        block: "nearest",
+      });
+    }
+  }, [errorMessage]);
 
   const [confirmWithdrawId, setConfirmWithdrawId] = useState<string | null>(null);
   const [confirmCancelApptId, setConfirmCancelApptId] = useState<string | null>(null);
@@ -182,7 +195,11 @@ export function PatientPortalWorkspace({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
       {errorMessage && (
-        <div className="context-notice context-notice-danger" role="alert">
+        <div
+          ref={errorAlertRef}
+          className="context-notice context-notice-danger"
+          role="alert"
+        >
           <p className="form-error">{errorMessage}</p>
         </div>
       )}

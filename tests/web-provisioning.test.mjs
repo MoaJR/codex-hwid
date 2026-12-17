@@ -60,3 +60,25 @@ test("web provisioning APIs enforce 12-char password floor, canonical origin, RB
   assert.match(provisioningStore, /SETUP_ALREADY_COMPLETED/);
   assert.match(provisioningStore, /hashPassword/);
 });
+
+test("provisioning and setup UI components use valid context-notice classes and accessible error bindings", () => {
+  const secPanel = fs.readFileSync(
+    path.join(ROOT, "src/components/admin/secretary-access-panel.tsx"),
+    "utf8"
+  );
+  const setupForm = fs.readFileSync(
+    path.join(ROOT, "src/components/auth/initial-setup-form.tsx"),
+    "utf8"
+  );
+
+  for (const [label, source] of [
+    ["SecretaryAccessPanel", secPanel],
+    ["InitialSetupForm", setupForm],
+  ]) {
+    assert.doesNotMatch(source, /alert-banner/, `Obsolete alert-banner class in ${label}`);
+    assert.match(source, /context-notice context-notice-danger/, `Missing styled error notice in ${label}`);
+    assert.match(source, /aria-invalid=/, `Missing aria-invalid binding in ${label}`);
+    assert.match(source, /aria-describedby=/, `Missing aria-describedby binding in ${label}`);
+    assert.match(source, /inputMode="email"/, `Missing email inputMode in ${label}`);
+  }
+});
