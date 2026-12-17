@@ -67,6 +67,11 @@ enum AppointmentRequestStatus {
   EXPIRED
 }
 
+enum ProfessionalTitleMode {
+  PSYCHIATRIST
+  POSTGRAD_PSYCHIATRY
+}
+
 model User {
   id            String   @id @default(uuid())
   email         String   @unique
@@ -91,6 +96,7 @@ model User {
   appointmentEvents         AppointmentEvent[]   @relation("AppointmentEventActor")
   createdAppointmentReqs    AppointmentRequest[] @relation("AppointmentReqCreatedBy")
   decidedAppointmentReqs    AppointmentRequest[] @relation("AppointmentReqDecidedBy")
+  updatedClinicSettings     ClinicSettings[]     @relation("ClinicSettingsUpdatedBy")
 }
 
 model Session {
@@ -410,4 +416,25 @@ model AppointmentRequest {
 
   @@index([doctorId, status, startsAt])
   @@index([patientId, status, startsAt])
+}
+
+model ClinicSettings {
+  id                    String                @id @default(uuid())
+  singletonKey          String                @unique @default("default")
+  professionalTitleMode ProfessionalTitleMode @default(PSYCHIATRIST)
+  crm                   String?
+  rqe                   String?
+  biography             String?
+  contactEmail          String?
+  contactPhone          String?
+  clinicAddress         String?
+  serviceHours          String?
+  lgpdContactEmail      String?
+  lgpdControllerName    String?
+  version               Int                   @default(1)
+  updatedByUserId       String?
+  createdAt             DateTime              @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime              @updatedAt @db.Timestamptz(6)
+
+  updatedBy User? @relation("ClinicSettingsUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
 }

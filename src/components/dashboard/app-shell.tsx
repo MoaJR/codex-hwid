@@ -513,7 +513,17 @@ export function AppShell({
               {profile.panelTitle}
             </Link>
             <ChevronRight className="site-icon-sm" aria-hidden="true" focusable="false" />
-            <span className="app-breadcrumb-current">{currentSection.title}</span>
+            {pathname.startsWith("/painel/administracao/configuracoes") ? (
+              <>
+                <Link href="/painel/administracao" className="app-breadcrumb-link">
+                  {currentSection.title}
+                </Link>
+                <ChevronRight className="site-icon-sm" aria-hidden="true" focusable="false" />
+                <span className="app-breadcrumb-current">Configurações institucionais</span>
+              </>
+            ) : (
+              <span className="app-breadcrumb-current">{currentSection.title}</span>
+            )}
           </div>
 
           <div className="app-topbar-actions">

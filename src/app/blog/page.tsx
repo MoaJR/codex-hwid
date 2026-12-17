@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SiteShell } from "@/components/site/site-shell";
+import { PublicSiteShell } from "@/components/site/public-site-shell";
 import { SiteIcon } from "@/components/site/site-icons";
 import { SubtleHorizonVector } from "@/components/site/site-illustrations";
 import { listPublicArticles, listPublicCategories } from "@/modules/content/repository";
@@ -43,7 +43,7 @@ export default async function BlogIndexPage({
   ]);
 
   return (
-    <SiteShell>
+    <PublicSiteShell>
       <section className="page-hero">
         <SubtleHorizonVector />
         <div className="container page-hero-inner">
@@ -172,6 +172,6 @@ export default async function BlogIndexPage({
           )}
         </div>
       </section>
-    </SiteShell>
+    </PublicSiteShell>
   );
 }

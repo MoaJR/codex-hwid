@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ArrowRight, Building2 } from "lucide-react";
 import { requirePermissionPage } from "@/server/auth/guards";
 import { canAccess, PERMISSIONS } from "@/modules/access/policy.mjs";
 import { getAdminEditorialSummary } from "@/modules/content/editorial-store";
 import { listSecretaryAccounts } from "@/modules/account/provisioning";
+import { getAdminInstitutionalSettings } from "@/modules/settings/settings-store";
+import { resolveProfessionalPresentation } from "@/modules/settings/institutional.mjs";
 import { profileForRoles } from "@/modules/account/panel-access.mjs";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { ArticleStatusBadge } from "@/components/editorial/status-badge";
+import { AdminSubnav } from "@/components/admin/admin-subnav";
 import { SecretaryAccessPanel } from "@/components/admin/secretary-access-panel";
 
 export const metadata: Metadata = {
@@ -29,12 +33,16 @@ function formatDatePtBr(iso: string): string {
 export default async function PainelAdministracaoPage() {
   const actor = await requirePermissionPage(PERMISSIONS.SETTINGS_MANAGE);
   const profile = profileForRoles(actor.roles);
-  const [summary, secretaries] = await Promise.all([
+  const [summary, secretaries, institutionalSettings] = await Promise.all([
     getAdminEditorialSummary(),
     listSecretaryAccounts(),
+    getAdminInstitutionalSettings(actor),
   ]);
   const canEditContent = canAccess(actor, PERMISSIONS.CONTENT_WRITE);
   const canPublishContent = canAccess(actor, PERMISSIONS.CONTENT_PUBLISH);
+  const currentTitlePresentation = resolveProfessionalPresentation(
+    institutionalSettings?.professionalTitleMode
+  );
 
   return (
     <>
@@ -43,13 +51,58 @@ export default async function PainelAdministracaoPage() {
         title="Administração e governança editorial"
         description="Visão administrativa exclusiva da operação institucional e do acervo educativo, sem exposição de dados clínicos ou pacientes."
         actions={
-          canEditContent ? (
-            <Link href="/painel/conteudos" className="button">
-              Abrir acervo editorial
+          <div className="action-cluster">
+            <Link href="/painel/administracao/configuracoes" className="button">
+              <Building2 className="site-icon-sm" aria-hidden="true" focusable="false" />
+              <span>Configurações institucionais</span>
             </Link>
-          ) : undefined
+            {canEditContent && (
+              <Link href="/painel/conteudos" className="button button-secondary">
+                Abrir acervo editorial
+              </Link>
+            )}
+          </div>
         }
       />
+
+      <AdminSubnav
+        active="overview"
+        completedCount={institutionalSettings?.completion.completedCount}
+        totalCount={institutionalSettings?.completion.totalCount}
+      />
+
+      <section
+        className="tinted-panel"
+        aria-labelledby="titulo-atalho-config-institucional"
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "var(--space-4)",
+        }}
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: 0 }}>
+          <div className="action-cluster">
+            <h2 id="titulo-atalho-config-institucional" style={{ fontSize: "var(--text-lg)" }}>
+              Identidade institucional e pendências públicas
+            </h2>
+            <span className="status-badge status-info">
+              <span className="status-badge-dot" aria-hidden="true" />
+              Titulação ativa: {currentTitlePresentation.titleLabel}
+            </span>
+          </div>
+          <p className="muted">
+            Configure CRM/RQE, minibiografia, canais de contato, canal oficial LGPD e o toggle
+            entre <strong>Psiquiatra</strong> e <strong>Pós Graduado em Psiquiatria</strong>.
+          </p>
+        </div>
+
+        <Link href="/painel/administracao/configuracoes" className="button button-secondary">
+          <span>Editar dados institucionais</span>
+          <ArrowRight className="site-icon-sm" aria-hidden="true" focusable="false" />
+        </Link>
+      </section>
 
       <section aria-label="Indicadores do acervo editorial">
         <div className="stat-grid stat-grid-4">

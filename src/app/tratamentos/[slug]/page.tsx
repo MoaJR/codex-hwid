@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { SiteShell } from "@/components/site/site-shell";
+import { PublicSiteShell } from "@/components/site/public-site-shell";
 import { SiteIcon, iconForTreatmentSlug } from "@/components/site/site-icons";
 import { SubtleHorizonVector } from "@/components/site/site-illustrations";
 import { TREATMENTS, findTreatmentBySlug } from "@/content/treatments";
@@ -41,7 +41,7 @@ export default async function TratamentoDetailPage({
   }
 
   return (
-    <SiteShell>
+    <PublicSiteShell>
       <section className="page-hero">
         <SubtleHorizonVector />
         <div className="container page-hero-inner">
@@ -125,6 +125,6 @@ export default async function TratamentoDetailPage({
           </div>
         </div>
       </section>
-    </SiteShell>
+    </PublicSiteShell>
   );
 }

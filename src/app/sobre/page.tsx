@@ -8,16 +8,24 @@ import {
   SubtleHorizonVector,
 } from "@/components/site/site-illustrations";
 import { DOCTOR_CONFIG } from "@/config/doctor";
+import { getPublicInstitutionalSettings } from "@/modules/settings/settings-store";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Sobre o médico",
   description:
-    "Conheça a abordagem clínica do Dr. Douglas Vaz em psiquiatria, pautada em acolhimento, escuta qualificada e medicina baseada em evidências.",
+    "Conheça a abordagem clínica do Dr. Douglas Vaz em saúde mental, pautada em acolhimento, escuta qualificada e medicina baseada em evidências.",
 };
 
-export default function SobrePage() {
+export default async function SobrePage() {
+  const institutional = await getPublicInstitutionalSettings();
+
   return (
-    <SiteShell>
+    <SiteShell
+      specialtyLabel={institutional.titleLabel}
+      footerBio={institutional.footerBio}
+    >
       <section className="page-hero">
         <SubtleHorizonVector />
         <div className="container page-hero-inner">
@@ -70,15 +78,41 @@ export default function SobrePage() {
               </li>
             </ul>
 
-            <div className="context-notice" role="note" aria-label="Nota sobre dados institucionais">
-              <div className="context-notice-header">
-                <SiteIcon name="info" className="site-icon-sm" />
-                <strong style={{ color: "var(--brand-deep)" }}>
-                  Transparência sobre registros profissionais
-                </strong>
+            {institutional.biographyParagraphs.length > 0 && (
+              <div className="panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+                <h2 style={{ fontSize: "var(--text-xl)" }}>Formação e trajetória</h2>
+                {institutional.biographyParagraphs.map((paragraph, idx) => (
+                  <p key={idx}>{paragraph}</p>
+                ))}
               </div>
-              <p>{DOCTOR_CONFIG.credentialsNote}</p>
-            </div>
+            )}
+
+            {institutional.credentialsLine ? (
+              <div className="context-notice" role="note" aria-label="Registros profissionais">
+                <div className="context-notice-header">
+                  <SiteIcon name="shield-check" className="site-icon-sm" />
+                  <strong style={{ color: "var(--brand-deep)" }}>
+                    Identificação profissional
+                  </strong>
+                </div>
+                <p>
+                  <strong>{DOCTOR_CONFIG.name}</strong> — {institutional.titleLabel} (
+                  <strong>{institutional.credentialsLine}</strong>).
+                </p>
+              </div>
+            ) : (
+              !institutional.hasConfirmedCredentials && (
+                <div className="context-notice" role="note" aria-label="Nota sobre dados institucionais">
+                  <div className="context-notice-header">
+                    <SiteIcon name="info" className="site-icon-sm" />
+                    <strong style={{ color: "var(--brand-deep)" }}>
+                      Transparência sobre registros profissionais
+                    </strong>
+                  </div>
+                  <p>{DOCTOR_CONFIG.credentialsNote}</p>
+                </div>
+              )
+            )}
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-3)", paddingTop: "var(--space-2)" }}>
               <Link href="/tratamentos" className="button">
@@ -111,7 +145,10 @@ export default function SobrePage() {
             <div className="portrait-caption">
               <div className="portrait-caption-text">
                 <strong>{DOCTOR_CONFIG.name}</strong>
-                <span>{DOCTOR_CONFIG.specialtyLabel}</span>
+                <span>{institutional.titleLabel}</span>
+                {institutional.credentialsLine && (
+                  <span>{institutional.credentialsLine}</span>
+                )}
               </div>
               <span className="portrait-caption-mark" aria-hidden="true">
                 <Image

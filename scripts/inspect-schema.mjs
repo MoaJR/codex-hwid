@@ -23,6 +23,7 @@ const EXPECTED_TABLES = [
   "Appointment",
   "AppointmentEvent",
   "AppointmentRequest",
+  "ClinicSettings",
 ];
 
 const EXPECTED_ENUMS = [
@@ -35,6 +36,7 @@ const EXPECTED_ENUMS = [
   "AppointmentStatus",
   "AppointmentEventKind",
   "AppointmentRequestStatus",
+  "ProfessionalTitleMode",
 ];
 
 const EXPECTED_CHECKS = [
@@ -49,6 +51,8 @@ const EXPECTED_CHECKS = [
   "AvailabilityException_interval_chk",
   "Appointment_interval_bounds_chk",
   "AppointmentRequest_interval_bounds_chk",
+  "ClinicSettings_singleton_chk",
+  "ClinicSettings_version_positive_chk",
 ];
 
 const EXPECTED_EXCLUSIONS = [
@@ -117,7 +121,7 @@ async function main() {
       JOIN pg_type t ON t.oid = e.enumtypid
       JOIN pg_namespace n ON n.oid = t.typnamespace
       WHERE n.nspname = 'public'
-        AND t.typname IN ('AppointmentStatus', 'AppointmentEventKind')
+        AND t.typname IN ('AppointmentStatus', 'AppointmentEventKind', 'ProfessionalTitleMode')
     `;
     const labelsByEnum = new Map();
     for (const row of enumLabels) {
@@ -130,6 +134,7 @@ async function main() {
     const expectedEnumValues = {
       AppointmentStatus: ["CONFIRMED", "CANCELLED", "COMPLETED", "NO_SHOW"],
       AppointmentEventKind: ["CREATED", "RESCHEDULED", "CANCELLED", "COMPLETED", "NO_SHOW"],
+      ProfessionalTitleMode: ["PSYCHIATRIST", "POSTGRAD_PSYCHIATRY"],
     };
     const missingEnumValues = [];
     for (const [enumName, requiredLabels] of Object.entries(expectedEnumValues)) {

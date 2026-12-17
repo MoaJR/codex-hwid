@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { SiteShell } from "@/components/site/site-shell";
+import { PublicSiteShell } from "@/components/site/public-site-shell";
 import { LoginForm } from "@/components/auth/login-form";
 import { DOCTOR_CONFIG } from "@/config/doctor";
 import { getAuthEnvironmentStatus } from "@/server/auth/config";
@@ -28,7 +28,7 @@ export default async function LoginPage() {
   const setupStatus = authEnv.ready ? await getInitialSetupStatus() : null;
 
   return (
-    <SiteShell>
+    <PublicSiteShell>
       <section className="auth-section">
         <div className="container">
           <div className="auth-card">
@@ -100,6 +100,6 @@ export default async function LoginPage() {
           </div>
         </div>
       </section>
-    </SiteShell>
+    </PublicSiteShell>
   );
 }

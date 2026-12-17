@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { SiteShell } from "@/components/site/site-shell";
+import { PublicSiteShell } from "@/components/site/public-site-shell";
 import { SiteIcon } from "@/components/site/site-icons";
 import { SubtleHorizonVector } from "@/components/site/site-illustrations";
 import { getPublicArticleBySlug, listPublicArticles } from "@/modules/content/repository";
@@ -98,7 +98,7 @@ export default async function BlogArticlePage({
     .slice(0, 2);
 
   return (
-    <SiteShell>
+    <PublicSiteShell>
       <article>
         <header className="page-hero">
           <SubtleHorizonVector />
@@ -154,6 +154,6 @@ export default async function BlogArticlePage({
           </div>
         </section>
       </article>
-    </SiteShell>
+    </PublicSiteShell>
   );
 }

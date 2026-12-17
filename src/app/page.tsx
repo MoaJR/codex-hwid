@@ -10,20 +10,27 @@ import { DOCTOR_CONFIG } from "@/config/doctor";
 import { TREATMENTS } from "@/content/treatments";
 import { SEED_ARTICLES } from "@/content/articles";
 import { filterPublicArticles } from "@/modules/content/publication.mjs";
+import { getPublicInstitutionalSettings } from "@/modules/settings/settings-store";
 
-export default function HomePage() {
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
   const featuredArticles = filterPublicArticles(SEED_ARTICLES).slice(0, 3);
+  const institutional = await getPublicInstitutionalSettings();
 
   return (
-    <SiteShell>
+    <SiteShell
+      specialtyLabel={institutional.titleLabel}
+      footerBio={institutional.footerBio}
+    >
       <section className="hero-section">
         <div className="container hero-grid">
           <div className="hero-copy">
             <span className="eyebrow eyebrow-pill">
               <span className="eyebrow-dot" aria-hidden="true" />
-              Psiquiatria clínica • Escuta e ciência
+              {institutional.heroEyebrow}
             </span>
-            <h1>Cuidado psiquiátrico com acolhimento, clareza diagnóstica e rigor científico</h1>
+            <h1>{institutional.heroHeading}</h1>
             <p className="lead">
               Acompanhamento individualizado com o {DOCTOR_CONFIG.name}, voltado à compreensão
               integral da sua história clínica, estabilidade emocional e qualidade de vida.
@@ -76,7 +83,7 @@ export default function HomePage() {
               <PortraitAuraVector />
               <span className="portrait-badge">
                 <SiteIcon name="stethoscope" className="site-icon-sm" />
-                <span>Presencial e telepsiquiatria</span>
+                <span>{institutional.portraitBadge}</span>
               </span>
               <Image
                 src={DOCTOR_CONFIG.brandAssets.portrait.src}
@@ -91,7 +98,10 @@ export default function HomePage() {
             <div className="portrait-caption">
               <div className="portrait-caption-text">
                 <strong>{DOCTOR_CONFIG.name}</strong>
-                <span>Médico — {DOCTOR_CONFIG.specialtyLabel}</span>
+                <span>{institutional.portraitSubtitle}</span>
+                {institutional.credentialsLine && (
+                  <span>{institutional.credentialsLine}</span>
+                )}
               </div>
               <span className="portrait-caption-mark" aria-hidden="true">
                 <Image

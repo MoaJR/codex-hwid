@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { SiteShell } from "@/components/site/site-shell";
+import { PublicSiteShell } from "@/components/site/public-site-shell";
 import { InitialSetupForm } from "@/components/auth/initial-setup-form";
 import { DOCTOR_CONFIG } from "@/config/doctor";
 import { getVerifiedActor } from "@/server/auth/session";
@@ -26,7 +26,7 @@ export default async function PrimeiroAcessoPage() {
   const status = await getInitialSetupStatus();
 
   return (
-    <SiteShell>
+    <PublicSiteShell>
       <section className="auth-section">
         <div className="container">
           <div className="auth-card" style={{ maxWidth: "540px" }}>
@@ -94,6 +94,6 @@ export default async function PrimeiroAcessoPage() {
           </div>
         </div>
       </section>
-    </SiteShell>
+    </PublicSiteShell>
   );
 }

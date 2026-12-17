@@ -2,12 +2,12 @@
 
 **Situação: D1–D6 aprovadas em 10/11/2026; Fase 5B autorizada para implementação.** As decisões da seção 5 foram aprovadas pelo responsável (registro na seção 8 e em `docs/DECISIONS.md`) e as consequências técnicas já foram executadas: rotina de retenção (`npm run retention:apply`) e teste de restauração (`docs/BACKUP_RESTORE.md`). O uso com dado real de paciente continua condicionado à publicação do canal oficial do titular em `/privacidade`. Este documento não substitui parecer jurídico.
 
-Atualizado em 16/12/2026. Fatos conferidos no schema reconstruído limpo de 19 tabelas (`prisma/schema.prisma`, sem tabelas legadas `MoodEntry`/`TwoFactor` nem colunas residuais de MFA), no código de `src/`, em `scripts/check-privacy.mjs`, `scripts/apply-retention.mjs` e nos scripts de aceite.
+Atualizado em 17/12/2026. Fatos conferidos no schema reconstruído limpo de 20 tabelas (`prisma/schema.prisma`, incluindo o singleton institucional `ClinicSettings`, sem tabelas legadas `MoodEntry`/`TwoFactor` nem colunas residuais de MFA), no código de `src/`, em `scripts/check-privacy.mjs`, `scripts/apply-retention.mjs` e nos scripts de aceite.
 
 ## 1. Escopo atual
 
 - Público: home, páginas institucionais, blog e API pública somente leitura.
-- Autenticado: `/painel`, `/painel/acompanhamento`, `/painel/agenda`, `/painel/conteudos*`, `/painel/administracao` e `/painel/conta` (com redirects permanentes `308` das rotas antigas).
+- Autenticado: `/painel`, `/painel/acompanhamento`, `/painel/agenda`, `/painel/conteudos*`, `/painel/administracao`, `/painel/administracao/configuracoes` e `/painel/conta` (com redirects permanentes `308` das rotas antigas).
 - Fase 5A: agenda operacional interna para médico e secretaria, com pacientes provisionados em terminal confiável.
 - Fase 5B: o paciente autenticado solicita horário real do catálogo, retira a própria pendência e cancela o próprio atendimento; a confirmação depende da aprovação da equipe.
 - Fora de escopo neste marco: cadastro público, reagendamento pelo paciente, prontuário, prescrições, mensagens clínicas, documentos, uploads, pagamentos e lembretes.
@@ -28,12 +28,13 @@ Não existe formulário público que receba dado pessoal. A única entrada de da
 | Solicitação de agenda | `AppointmentRequest` | serviço e horário desejados, expiração, estado da decisão, versão, chave de idempotência, autoria do pedido e da decisão, vínculo com a consulta aprovada | receber o pedido do paciente e registrar a decisão da equipe |
 | Auditoria de segurança | `AuditEvent` | ação, resultado, origem, ator, titular, tipo e UUID do recurso, data | rastrear operações sensíveis |
 | Editorial | `Article`, `ArticleBlock` | conteúdo publicado, autoria, revisão e publicação | blog e CMS |
+| Configuração institucional | `ClinicSettings` | titulação pública (`PSYCHIATRIST` / `POSTGRAD_PSYCHIATRY`), CRM, RQE, minibiografia, canais de contato e canal oficial LGPD do consultório | publicar dados institucionais confirmados pelo titular sem tratar dados de pacientes |
 
 Observações verificadas:
 
 - A agenda não guarda motivo da consulta, diagnóstico, observação clínica, anexo ou texto livre.
 - `AuditEvent` não recebe nome, e-mail, IP, user-agent, corpo HTTP ou identificador de paciente em texto.
-- Tabelas legadas pré-reconstrução (`MoodEntry`, `TwoFactor`) e colunas residuais de MFA (`twoFactorEnabled`, `Session.mfaVerifiedAt`) foram removidas do schema limpo atual (19 tabelas e 9 enums); em bancos pré-existentes com sobras legadas, o bootstrap executa reconciliação única antes de aplicar a baseline limpa.
+- Tabelas legadas pré-reconstrução (`MoodEntry`, `TwoFactor`) e colunas residuais de MFA (`twoFactorEnabled`, `Session.mfaVerifiedAt`) foram removidas do schema limpo atual (20 tabelas e 10 enums); em bancos pré-existentes com sobras legadas, o bootstrap executa reconciliação única antes de aplicar a baseline limpa.
 - `Verification` e `CareAssignment` não são usados pelo fluxo atual (não há signup, recuperação de senha ou atribuição de cuidado).
 - Não são tratados: dados de saúde, documentos, arquivos, imagens de paciente, pagamentos, geolocalização, biometria ou dados de criança e adolescente.
 

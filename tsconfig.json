@@ -39,6 +39,7 @@
   ],
   "exclude": [
     "node_modules",
+    ".next-build",
     "test-results",
     "playwright-report",
     "blob-report"

@@ -1,7 +1,7 @@
 export const DOCTOR_CONFIG = {
   name: "Dr. Douglas Vaz",
   shortName: "Douglas Vaz",
-  specialtyLabel: "Psiquiatria",
+  specialtyLabel: "Psiquiatra",
   tagline: "Saúde mental e qualidade de vida",
   timezone: "America/Sao_Paulo",
   credentialsNote:

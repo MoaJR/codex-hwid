@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SiteShell } from "@/components/site/site-shell";
+import { PublicSiteShell } from "@/components/site/public-site-shell";
 import { SiteIcon, iconForTreatmentSlug } from "@/components/site/site-icons";
 import { SubtleHorizonVector } from "@/components/site/site-illustrations";
 import { TREATMENTS } from "@/content/treatments";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Áreas de acompanhamento",
@@ -13,7 +15,7 @@ export const metadata: Metadata = {
 
 export default function TratamentosHubPage() {
   return (
-    <SiteShell>
+    <PublicSiteShell>
       <section className="page-hero">
         <SubtleHorizonVector />
         <div className="container page-hero-inner">
@@ -65,6 +67,6 @@ export default function TratamentosHubPage() {
           </div>
         </div>
       </section>
-    </SiteShell>
+    </PublicSiteShell>
   );
 }

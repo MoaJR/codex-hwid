@@ -100,8 +100,14 @@ test.describe("Marco 2 — CMS Editorial e Painel de Gestão Institucional", () 
       await page.goto("/painel/administracao");
       await expect(page).toHaveURL(/\/painel$/);
 
+      await page.goto("/painel/administracao/configuracoes");
+      await expect(page).toHaveURL(/\/painel$/);
+
       const apiRes = await ctx.request.get("/api/admin/articles");
       expect(apiRes.status()).toBe(403);
+
+      const settingsApiRes = await ctx.request.get("/api/admin/settings");
+      expect(settingsApiRes.status()).toBe(403);
 
       await ctx.close();
     }
@@ -196,5 +202,135 @@ test.describe("Marco 2 — CMS Editorial e Painel de Gestão Institucional", () 
     expect(editorOverflow).toBe(false);
 
     await ctx.close();
+  });
+
+  test("Dr. Douglas Vaz configura dados institucionais e alterna toggle Psiquiatra <-> Pós Graduado em Psiquiatria refletindo nas páginas públicas", async ({
+    browser,
+    viewport,
+  }) => {
+    if (!accounts?.titular) {
+      throw new Error("Conta fictícia do titular ausente.");
+    }
+
+    const state = await ensureRoleStorageState(browser, "titular", accounts.titular);
+    const ctx = await browser.newContext({
+      storageState: state,
+      viewport: viewport ?? { width: 1280, height: 800 },
+    });
+    const page = await ctx.newPage();
+
+    const originHeader = process.env.E2E_BASE_URL || "http://localhost:3000";
+
+    try {
+      await page.goto("/painel/administracao/configuracoes");
+      await expect(
+        page.getByRole("heading", { name: "Configurações institucionais do site" })
+      ).toBeVisible();
+
+      const switchBtn = page.getByRole("switch", {
+        name: /Alternar titulação pública/i,
+      });
+      await expect(switchBtn).toBeVisible();
+
+      // Garante modo Pós Graduado em Psiquiatria pelo toggle
+      const isAlreadyPostgrad = (await switchBtn.getAttribute("aria-checked")) === "true";
+      if (!isAlreadyPostgrad) {
+        await switchBtn.click();
+      }
+      await expect(switchBtn).toHaveAttribute("aria-checked", "true");
+      await expect(switchBtn).toContainText("Pós Graduado em Psiquiatria");
+
+      await page.getByLabel("Registro CRM (com UF)").fill("CRM-SP 000000-E2E");
+      await page
+        .getByLabel("Registro de Qualificação de Especialista (RQE)")
+        .fill("RQE 00000-E2E");
+      await page
+        .getByLabel("Minibiografia e formação acadêmica")
+        .fill("Trajetória acadêmica fictícia de validação automatizada.");
+      await page
+        .getByLabel("E-mail institucional de atendimento")
+        .fill("contato-ficticio@local.test");
+      await page
+        .getByLabel("Telefone ou WhatsApp da recepção")
+        .fill("(11) 90000-0000");
+      await page
+        .getByLabel("Endereço do consultório")
+        .fill("Av. Fictícia de Teste, 100 — São Paulo/SP");
+      await page
+        .getByLabel("Horários de atendimento administrativo")
+        .fill("Segunda a sexta, das 9h às 18h");
+      await page
+        .getByLabel("E-mail oficial exclusivo para direitos do titular (LGPD)")
+        .fill("lgpd-ficticio@local.test");
+
+      await page.getByRole("button", { name: "Salvar configurações" }).click();
+      await expect(
+        page.getByText(
+          "Configurações institucionais salvas e aplicadas imediatamente às páginas públicas."
+        )
+      ).toBeVisible();
+
+      // Verifica /sobre no modo Pós Graduado em Psiquiatria (CRM visível, RQE oculto publicamente)
+      await page.goto("/sobre");
+      await expect(page.getByText("Pós Graduado em Psiquiatria").first()).toBeVisible();
+      await expect(page.getByText("CRM-SP 000000-E2E").first()).toBeVisible();
+      await expect(page.getByText("RQE 00000-E2E")).toHaveCount(0);
+      await expect(
+        page.getByText("Trajetória acadêmica fictícia de validação automatizada.")
+      ).toBeVisible();
+
+      // Verifica /contato e /privacidade
+      await page.goto("/contato");
+      await expect(page.getByText("contato-ficticio@local.test")).toBeVisible();
+      await expect(
+        page.getByText("Av. Fictícia de Teste, 100 — São Paulo/SP")
+      ).toBeVisible();
+
+      await page.goto("/privacidade");
+      await expect(page.getByText("lgpd-ficticio@local.test")).toBeVisible();
+
+      // Alterna o toggle de volta para Psiquiatra e verifica exibição pública de CRM + RQE
+      await page.goto("/painel/administracao/configuracoes");
+      await switchBtn.click();
+      await expect(switchBtn).toHaveAttribute("aria-checked", "false");
+      await expect(switchBtn).toContainText("Psiquiatra");
+      await page.getByRole("button", { name: "Salvar configurações" }).click();
+      await expect(
+        page.getByText(
+          "Configurações institucionais salvas e aplicadas imediatamente às páginas públicas."
+        )
+      ).toBeVisible();
+
+      await page.goto("/sobre");
+      await expect(
+        page.getByText("CRM-SP 000000-E2E • RQE 00000-E2E").first()
+      ).toBeVisible();
+    } finally {
+      // Restaura o banco local ao estado inicial limpo (sem dados fictícios residuais)
+      const currentRes = await ctx.request.get("/api/admin/settings");
+      if (currentRes.ok()) {
+        const currentJson = (await currentRes.json()) as {
+          settings?: { version: number };
+        };
+        const currentVersion = currentJson.settings?.version ?? 0;
+        await ctx.request.patch("/api/admin/settings", {
+          headers: { Origin: originHeader },
+          data: {
+            professionalTitleMode: "PSYCHIATRIST",
+            crm: "",
+            rqe: "",
+            biography: "",
+            contactEmail: "",
+            contactPhone: "",
+            clinicAddress: "",
+            serviceHours: "",
+            lgpdContactEmail: "",
+            lgpdControllerName: "",
+            version: currentVersion,
+          },
+        });
+      }
+      await ctx.close();
+    }
   });
 });

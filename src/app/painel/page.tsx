@@ -446,6 +446,21 @@ export default async function PainelOverviewPage() {
                     </div>
                   </Link>
                 )}
+                {activeModules.some((m) => m.id === "admin") && (
+                  <Link href="/painel/administracao/configuracoes" className="quick-action-tile">
+                    <span className="icon-chip">
+                      <SlidersHorizontal className="site-icon" aria-hidden="true" focusable="false" />
+                    </span>
+                    <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
+                      <strong style={{ color: "var(--brand-deep)", fontSize: "var(--text-sm)" }}>
+                        Configurações institucionais
+                      </strong>
+                      <span className="muted" style={{ fontSize: "var(--text-xs)" }}>
+                        Titulação, CRM/RQE, contato e LGPD
+                      </span>
+                    </div>
+                  </Link>
+                )}
                 {activeModules.map((mod) => (
                   <Link key={mod.id} href={mod.href} className="quick-action-tile">
                     <span className="icon-chip">

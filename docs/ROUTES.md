@@ -1,11 +1,11 @@
 # Rotas implementadas
 
-> **Estado da reconstrução do zero em 16/12/2026 (Marcos 1 a 5 + desfechos operacionais concluídos):** todas as 47 rotas públicas, editoriais, administrativas, de conta, ativação inicial única e operacionais de agenda listadas abaixo (45 entradas de rota no App Router, com 4 páginas estáticas em `/tratamentos/[slug]`) — bem como todos os redirecionamentos permanentes `308` (`/conta`, `/admin`, `/paciente`, `/medico/agenda`, `/medico/conteudos*`) — estão implementadas, protegidas no servidor e validadas por testes unitários, aceites HTTP e Playwright em desktop e mobile.
+> **Estado da reconstrução do zero em 17/12/2026 (Marcos 1 a 5 + desfechos operacionais + configurações institucionais concluídos):** todas as 49 rotas públicas, editoriais, administrativas, de configurações institucionais, de conta, ativação inicial única e operacionais de agenda listadas abaixo (47 entradas de rota no App Router, com 4 páginas estáticas em `/tratamentos/[slug]`) — bem como todos os redirecionamentos permanentes `308` (`/conta`, `/admin`, `/paciente`, `/medico/agenda`, `/medico/conteudos*`) — estão implementadas, protegidas no servidor e validadas por testes unitários, aceites HTTP e Playwright em desktop e mobile.
 
 | Rota | Estado |
 | --- | --- |
 | / | Home React |
-| /sobre | Apresentação; dados profissionais aguardam confirmação |
+| /sobre | Apresentação dinâmica (`force-dynamic`); exibe titulação (`Psiquiatra` / `Pós Graduado em Psiquiatria`), CRM/RQE e minibiografia configurados no painel ou aviso transparente quando em branco |
 | /tratamentos | Hub educativo |
 | /tratamentos/ansiedade | Conteúdo educativo |
 | /tratamentos/depressao | Conteúdo educativo |
@@ -13,8 +13,8 @@
 | /tratamentos/transtorno-bipolar | Conteúdo educativo |
 | /consulta-online | Preparação e limites da modalidade |
 | /agendar | Entrada pública para o painel protegido ou primeiro contato; sem formulário ou reserva pública |
-| /contato | Informações; canais oficiais a confirmar |
-| /privacidade | Transparência sobre dados, acesso e limites atuais |
+| /contato | Informações dinâmicas (`force-dynamic`); exibe canais, endereço e horários configurados no painel ou aviso transparente quando em branco |
+| /privacidade | Transparência sobre dados, acesso e limites atuais (`force-dynamic`); publica canal oficial LGPD configurado no painel ou aviso de confirmação |
 | /blog | Índice dinâmico (`force-dynamic`) com busca e categorias |
 | /blog/[slug] | Artigo publicado dinâmico (`force-dynamic`); rascunhos retornam 404 |
 | /api/articles | Lista pública dinâmica (`force-dynamic`, `Cache-Control: no-store`) de metadados; sem escrita |
@@ -24,6 +24,7 @@
 | /painel | Visão geral do dashboard autenticado. `src/app/painel/layout.tsx` fornece a casca e `src/app/painel/error.tsx` fornece o contorno de erro seguro compartilhado pelas rotas `/painel/*` |
 | /painel/acompanhamento | Próximos atendimentos, histórico recente com estados exatos (`Concluído`, `Ausência registrada`, `Cancelado`, `Aguardando registro`), solicitação de horário do catálogo e cancelamento do próprio atendimento |
 | /painel/administracao | Painel administrativo editorial e de acesso operacional da equipe de secretaria; exige `settings.manage`, sem dados clínicos, agenda ou pacientes |
+| /painel/administracao/configuracoes | Configurações institucionais do site (toggle `Psiquiatra` ↔ `Pós Graduado em Psiquiatria`, CRM/RQE, minibiografia, canais de contato e canal oficial LGPD D1); exige `settings.manage`, sem dados clínicos |
 | /painel/conta | Perfil, troca de senha e encerramento de outros acessos; sem acesso clínico |
 | /api/auth/[...all] | Better Auth GET/POST; habilitado por `AUTH_ENABLED` após provisionamento e responde 503 quando não configurado |
 | /api/account/sessions/revoke-others | POST próprio, protegido e auditado; preserva a sessão atual |
@@ -33,6 +34,7 @@
 | /painel/conteudos/[id] | Editor, versão e workflow protegido |
 | /painel/agenda | Agenda interna protegida para médico/secretaria, com fila de solicitações, cadastro mínimo de pacientes, filtros por situação (`CONFIRMED`, `COMPLETED`, `NO_SHOW`, `CANCELLED`) e registro auditado de desfecho pós-início |
 | /api/admin/staff | GET/POST protegido (`settings.manage`) para listar e provisionar contas operacionais `SECRETARY` (senha >= 12 caracteres, sem consultar pacientes/agenda) |
+| /api/admin/settings | GET/PATCH protegido (`settings.manage`) para ler e atualizar `ClinicSettings` com origem canônica, controle otimista de versão (`409`), rate limit, auditoria `CLINIC_SETTINGS_UPDATED` e revalidação pública |
 | /api/admin/articles | GET/POST editorial protegido |
 | /api/admin/articles/[id] | GET/PATCH editorial protegido |
 | /api/admin/articles/[id]/transition | Transições auditadas do workflow |

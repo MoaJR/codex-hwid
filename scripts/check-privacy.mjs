@@ -97,6 +97,7 @@ export async function runPrivacyCheck() {
           articleAgg,
           publishedArticlesCount,
           articleBlocksCount,
+          clinicSettingsCount,
           doctorRolesWithoutProfileRows,
           patientRolesWithoutProfileRows,
           appointmentsWithoutEventRows,
@@ -145,6 +146,7 @@ export async function runPrivacyCheck() {
           tx.article.aggregate({ _count: { _all: true }, _min: { createdAt: true } }),
           tx.article.count({ where: { status: "PUBLISHED" } }),
           tx.articleBlock.count(),
+          tx.clinicSettings.count(),
           tx.$queryRaw`
             SELECT COUNT(*)::int AS missing
             FROM "UserRole" ur
@@ -262,6 +264,9 @@ export async function runPrivacyCheck() {
               publishedArticles: publishedArticlesCount,
               articleBlocks: articleBlocksCount,
               oldestAgeDays: computeOldestAgeDays(articleAgg._min.createdAt, nowMs),
+            },
+            institutionalSettings: {
+              records: clinicSettingsCount,
             },
           },
         };

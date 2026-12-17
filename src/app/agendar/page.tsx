@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SiteShell } from "@/components/site/site-shell";
+import { PublicSiteShell } from "@/components/site/public-site-shell";
 import { SiteIcon } from "@/components/site/site-icons";
 import { SubtleHorizonVector } from "@/components/site/site-illustrations";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Agendamento",
@@ -12,7 +14,7 @@ export const metadata: Metadata = {
 
 export default function AgendarPage() {
   return (
-    <SiteShell>
+    <PublicSiteShell>
       <section className="page-hero">
         <SubtleHorizonVector />
         <div className="container page-hero-inner">
@@ -85,6 +87,6 @@ export default function AgendarPage() {
           </div>
         </div>
       </section>
-    </SiteShell>
+    </PublicSiteShell>
   );
 }

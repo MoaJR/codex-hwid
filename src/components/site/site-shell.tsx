@@ -21,7 +21,15 @@ function isRouteCurrent(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function SiteShell({ children }: { children: React.ReactNode }) {
+export function SiteShell({
+  children,
+  specialtyLabel = DOCTOR_CONFIG.specialtyLabel,
+  footerBio = "Cuidado psiquiátrico individualizado, pautado por escuta atenta, rigor científico e respeito à singularidade de cada paciente.",
+}: {
+  children: React.ReactNode;
+  specialtyLabel?: string;
+  footerBio?: string;
+}) {
   const pathname = usePathname() || "/";
   const [drawerOpen, setDrawerOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -285,14 +293,11 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
                       {DOCTOR_CONFIG.name}
                     </strong>
                     <span style={{ fontSize: "var(--text-xs)", color: "var(--color-sidebar-muted)" }}>
-                      {DOCTOR_CONFIG.specialtyLabel}
+                      {specialtyLabel}
                     </span>
                   </div>
                 </div>
-                <p>
-                  Cuidado psiquiátrico individualizado, pautado por escuta atenta, rigor científico
-                  e respeito à singularidade de cada paciente.
-                </p>
+                <p>{footerBio}</p>
               </div>
 
               <div>

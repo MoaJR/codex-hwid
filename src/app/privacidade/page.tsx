@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { SiteShell } from "@/components/site/site-shell";
 import { SiteIcon } from "@/components/site/site-icons";
 import { SubtleHorizonVector } from "@/components/site/site-illustrations";
-import { DOCTOR_CONFIG } from "@/config/doctor";
+import { getPublicInstitutionalSettings } from "@/modules/settings/settings-store";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Privacidade e proteção de dados",
@@ -10,9 +12,14 @@ export const metadata: Metadata = {
     "Transparência sobre tratamento de dados pessoais, segurança da conta, cookies estritamente necessários e direitos do titular (LGPD).",
 };
 
-export default function PrivacidadePage() {
+export default async function PrivacidadePage() {
+  const institutional = await getPublicInstitutionalSettings();
+
   return (
-    <SiteShell>
+    <SiteShell
+      specialtyLabel={institutional.titleLabel}
+      footerBio={institutional.footerBio}
+    >
       <section className="page-hero">
         <SubtleHorizonVector />
         <div className="container page-hero-inner">
@@ -40,21 +47,42 @@ export default function PrivacidadePage() {
             </div>
             <p>
               O controlador dos dados pessoais tratados nesta operação exclusiva e o responsável
-              pela função de encarregado (DPO) é o próprio profissional titular,{" "}
-              <strong>{DOCTOR_CONFIG.name}</strong>.
+              pela função de encarregado (DPO) é{" "}
+              <strong>{institutional.lgpd.controllerName}</strong>.
             </p>
-            <div className="context-notice">
-              <div className="context-notice-header">
-                <SiteIcon name="info" className="site-icon-sm" />
-                <strong style={{ color: "var(--brand-deep)" }}>Canal oficial em confirmação</strong>
+            {institutional.lgpd.hasConfirmedChannel && institutional.lgpd.contactEmail ? (
+              <div className="context-notice context-notice-success">
+                <div className="context-notice-header">
+                  <SiteIcon name="shield-check" className="site-icon-sm" />
+                  <strong style={{ color: "var(--brand-deep)" }}>
+                    Canal oficial para direitos do titular (LGPD)
+                  </strong>
+                </div>
+                <p>
+                  Solicitações previstas na Lei Geral de Proteção de Dados (Lei nº 13.709/2018)
+                  são atendidas exclusivamente pelo canal oficial:{" "}
+                  <a href={`mailto:${institutional.lgpd.contactEmail}`}>
+                    <strong>{institutional.lgpd.contactEmail}</strong>
+                  </a>
+                  .
+                </p>
               </div>
-              <p>
-                O endereço eletrônico oficial exclusivo para solicitações de direitos do titular
-                previstos na Lei Geral de Proteção de Dados (Lei nº 13.709/2018) encontra-se em
-                confirmação institucional e será publicado nesta seção antes de qualquer operação
-                com dados reais de pacientes.
-              </p>
-            </div>
+            ) : (
+              <div className="context-notice">
+                <div className="context-notice-header">
+                  <SiteIcon name="info" className="site-icon-sm" />
+                  <strong style={{ color: "var(--brand-deep)" }}>
+                    Canal oficial em confirmação
+                  </strong>
+                </div>
+                <p>
+                  O endereço eletrônico oficial exclusivo para solicitações de direitos do titular
+                  previstos na Lei Geral de Proteção de Dados (Lei nº 13.709/2018) encontra-se em
+                  confirmação institucional e será publicado nesta seção antes de qualquer operação
+                  com dados reais de pacientes.
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>

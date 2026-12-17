@@ -4,6 +4,9 @@ import { SiteShell } from "@/components/site/site-shell";
 import { SiteIcon } from "@/components/site/site-icons";
 import { SubtleHorizonVector } from "@/components/site/site-illustrations";
 import { DOCTOR_CONFIG } from "@/config/doctor";
+import { getPublicInstitutionalSettings } from "@/modules/settings/settings-store";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Contato e orientações",
@@ -11,9 +14,15 @@ export const metadata: Metadata = {
     "Informações institucionais de contato do consultório Dr. Douglas Vaz e orientações para situações de urgência.",
 };
 
-export default function ContatoPage() {
+export default async function ContatoPage() {
+  const institutional = await getPublicInstitutionalSettings();
+  const { contact } = institutional;
+
   return (
-    <SiteShell>
+    <SiteShell
+      specialtyLabel={institutional.titleLabel}
+      footerBio={institutional.footerBio}
+    >
       <section className="page-hero">
         <SubtleHorizonVector />
         <div className="container page-hero-inner">
@@ -38,7 +47,63 @@ export default function ContatoPage() {
               </span>
               <h2 style={{ fontSize: "var(--text-xl)" }}>Canais do consultório</h2>
             </div>
-            <p style={{ color: "var(--color-ink-secondary)" }}>{DOCTOR_CONFIG.contactPendingNote}</p>
+
+            {contact.hasConfirmedContact ? (
+              <ul className="contact-details-list" aria-label="Canais oficiais de atendimento">
+                {contact.phone && (
+                  <li className="contact-detail-item">
+                    <span className="contact-detail-label">Telefone / Recepção</span>
+                    {contact.phoneHref ? (
+                      <a href={contact.phoneHref} className="contact-detail-value">
+                        {contact.phone}
+                      </a>
+                    ) : (
+                      <span className="contact-detail-value">{contact.phone}</span>
+                    )}
+                  </li>
+                )}
+
+                {contact.email && (
+                  <li className="contact-detail-item">
+                    <span className="contact-detail-label">E-mail administrativo</span>
+                    <a href={`mailto:${contact.email}`} className="contact-detail-value">
+                      {contact.email}
+                    </a>
+                  </li>
+                )}
+
+                {contact.addressLines.length > 0 && (
+                  <li className="contact-detail-item">
+                    <span className="contact-detail-label">Endereço do consultório</span>
+                    <div className="contact-detail-value">
+                      {contact.addressLines.map((line, idx) => (
+                        <span key={idx} style={{ display: "block" }}>
+                          {line}
+                        </span>
+                      ))}
+                    </div>
+                  </li>
+                )}
+
+                {contact.hoursLines.length > 0 && (
+                  <li className="contact-detail-item">
+                    <span className="contact-detail-label">Horários de atendimento</span>
+                    <div className="contact-detail-value">
+                      {contact.hoursLines.map((line, idx) => (
+                        <span key={idx} style={{ display: "block" }}>
+                          {line}
+                        </span>
+                      ))}
+                    </div>
+                  </li>
+                )}
+              </ul>
+            ) : (
+              <p style={{ color: "var(--color-ink-secondary)" }}>
+                {DOCTOR_CONFIG.contactPendingNote}
+              </p>
+            )}
+
             <p className="muted">
               Por segurança e privacidade, não envie relatos clínicos, exames ou documentos pessoais
               antes da orientação formal da equipe.

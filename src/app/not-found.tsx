@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { SiteShell } from "@/components/site/site-shell";
+import { PublicSiteShell } from "@/components/site/public-site-shell";
 import { SiteIcon } from "@/components/site/site-icons";
 
 export default function NotFoundPage() {
   return (
-    <SiteShell>
+    <PublicSiteShell>
       <section className="section">
         <div className="container">
           <div className="panel" style={{ maxWidth: "600px", display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
@@ -34,6 +34,6 @@ export default function NotFoundPage() {
           </div>
         </div>
       </section>
-    </SiteShell>
+    </PublicSiteShell>
   );
 }

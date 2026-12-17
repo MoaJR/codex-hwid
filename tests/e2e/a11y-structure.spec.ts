@@ -209,6 +209,7 @@ test.describe("Acessibilidade estrutural (WCAG 2.2 AA), bloqueio de setup inicia
       "/painel/conteudos",
       "/painel/conteudos/novo",
       "/painel/administracao",
+      "/painel/administracao/configuracoes",
       "/painel/conta",
     ]) {
       await titPage.goto(route);
@@ -229,6 +230,7 @@ test.describe("Acessibilidade estrutural (WCAG 2.2 AA), bloqueio de setup inicia
       "/painel/agenda",
       "/painel/conteudos/novo",
       "/painel/administracao",
+      "/painel/administracao/configuracoes",
       "/painel/conta",
     ]) {
       await titPage.goto(route);
@@ -283,6 +285,15 @@ test.describe("Acessibilidade estrutural (WCAG 2.2 AA), bloqueio de setup inicia
       },
     });
     expect(patDeniedPatients.status()).toBe(403);
+
+    const patDeniedSettings = await patCtx.request.patch("/api/admin/settings", {
+      headers: { Origin: "http://localhost:3000" },
+      data: {
+        professionalTitleMode: "POSTGRAD_PSYCHIATRY",
+        version: 0,
+      },
+    });
+    expect(patDeniedSettings.status()).toBe(403);
 
     await patCtx.close();
   });

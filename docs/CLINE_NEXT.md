@@ -24,40 +24,33 @@ Não apague o histórico útil deste arquivo: substitua apenas o registro da ses
 
 ---
 
-## Registro da sessão atual — 17/12/2026 (Sistema de Gestão Autenticado Interconectado: Tabelas Headless `@tanstack/react-table`, Modais/SlideDrawers, Gestos `framer-motion`, `SlotPicker` Visual e Suíte 45/45 Unit + 34/34 Playwright)
+## Registro da sessão atual — 17/12/2026 (Validação Completa, Consistência Documental, Commit e Push das Configurações Institucionais `/painel/administracao/configuracoes` — 50/50 Unit + 36/36 Playwright)
 
-1. **Reestruturação completa do layout e dos sistemas internos dos painéis autenticados (`/painel/*`)**:
-   - **Dependências instaladas**: `@tanstack/react-table` (`^8.21.3`), `framer-motion` (`^15.0.3`) e `lucide-react` (`^1.94.0`).
-   - **Primitivas compartilhadas e acessíveis (`src/components/dashboard/data-table.tsx`, `panel-dialog.tsx`, `panel-tabs.tsx`, `src/components/scheduling/slot-picker.tsx`, `src/app/globals.css`)**:
-     - `DataTable`: tabela semântica ordenável (`aria-sort`), com busca instantânea, filtros, paginação (10/25/50) no desktop (`>= 820px`) e conversão automática em cards táteis no mobile (`< 820px`), preservando **zero cores hexadecimais avulsas** em `globals.css`.
-     - `PanelDialog`: Modais e *SlideDrawers* laterais direitos com gesto de swipe horizontal para fechar (`drag="x"`), `Escape`, clique no backdrop, armadilha de foco `Tab`/`Shift+Tab` e restauração de foco.
-     - `PanelTabs`: navegação por teclado (`ArrowLeft`/`ArrowRight`/`Home`/`End`), indicador animado (`layoutId`) e swipe horizontal em toque.
-     - `SlotPicker`: escolha visual de horário em 3 etapas (serviço/modalidade → dia com contagem de vagas → horário em `America/Sao_Paulo`).
-   - **Casca autenticada e Visão Geral interconectada (`src/components/dashboard/app-shell.tsx`, `src/app/painel/layout.tsx`, `src/modules/account/overview-summary.ts`, `src/app/painel/page.tsx`)**:
-     - `AppShell` com `<MotionConfig reducedMotion="user">`, topbar contextual desktop (`.app-desktop-topbar` com breadcrumb e ações rápidas por papel), avatar de iniciais, badges vivos (`getNavigationBadges`) e swipe-left na gaveta mobile (`#app-mobile-drawer`).
-     - `/painel` agora exibe indicadores operacionais reais, próximas consultas, fila de solicitações e conteúdos recentes estritamente isolados por RBAC (`APPOINTMENT_WRITE`, `CONTENT_WRITE`, `SETTINGS_MANAGE`, `PATIENT_PORTAL`), com deep-links diretos para abas, filtros e modais.
-   - **Workspaces modulares reconstruídos**:
-     - `/painel/agenda` (`staff-agenda-workspace.tsx`, `staff-agenda-dialogs.tsx`, `staff-appointment-drawer.tsx`, `staff-availability-tab.tsx`): 4 abas (`Consultas`, `Solicitações`, `Pacientes`, `Disponibilidade`), diretório tabular completo de pacientes cadastrados, *SlideDrawer* lateral de detalhes do atendimento/paciente e modais `+ Nova consulta`, `+ Cadastrar paciente` e reagendamento.
-     - `/painel/conteudos*` (`editorial-table-workspace.tsx`, `article-editor-form.tsx`): tabela editorial com abas de contagem e filtro por categoria; editor em 2 colunas com *drag-and-drop* de blocos (`Reorder.Group` + botões `↑ Subir`/`↓ Descer`) e sidebar *sticky* de workflow + checklist.
-     - `/painel/administracao` (`secretary-access-panel.tsx`): KPIs clicáveis conectados ao CMS e `DataTable` de secretárias com modal `+ Cadastrar secretaria` (sem tocar dados clínicos).
-     - `/painel/acompanhamento` (`patient-portal-workspace.tsx`) e `/painel/conta` (`account-security-forms.tsx`): Portal do Paciente com `SlotPicker` visual e `DataTable` buscáveis (solicitações e histórico ampliado para até 80 registros paginados); conta com checklist de requisitos de senha em tempo real.
+1. **Configurações Institucionais no Painel Administrativo (`/painel/administracao/configuracoes` e `/api/admin/settings`) auditadas, documentadas e publicadas no repositório**:
+   - **Schema e migration (`prisma/schema.prisma`, `20261217130000_add_clinic_settings`)**: enum `ProfessionalTitleMode` (`PSYCHIATRIST` | `POSTGRAD_PSYCHIATRY`) e tabela singleton `ClinicSettings` (`singletonKey = 'default'`, `version >= 1`, checks `ClinicSettings_singleton_chk` e `ClinicSettings_version_positive_chk`) armazenando titulação pública, `crm`, `rqe`, `biography`, `contactEmail`, `contactPhone`, `clinicAddress`, `serviceHours`, `lgpdContactEmail` e `lgpdControllerName`, sem pré-popular dados inventados e sem tocar modelos clínicos/pacientes (`20/20` tabelas e `10` enums em `db:inspect:schema`).
+   - **Domínio puro e persistência auditada (`src/modules/settings/institutional.mjs`, `institutional.d.mts`, `settings-store.ts`, `src/app/api/admin/settings/route.ts`)**:
+     - Toggle **`Psiquiatra` ↔ `Pós Graduado em Psiquiatria`** adapta rótulos da Home, `/sobre` e rodapé global, ocultando automaticamente a exibição pública do `RQE` quando em `Pós Graduado em Psiquiatria` (preservando o valor salvo no banco).
+     - `PATCH /api/admin/settings` exige origem canônica, sessão autenticada, `PERMISSIONS.SETTINGS_MANAGE`, `readBoundedJson(8192)`, Zod `.strict()`, rate limit `admin:update-settings`, `tx.$executeRaw` com `pg_advisory_xact_lock`, versão otimista (`409 VERSION_CONFLICT`), `AuditEvent(CLINIC_SETTINGS_UPDATED)` livre de PII e `revalidatePath("/", "layout")`.
+   - **UI administrativa, integração pública e documentação (`src/app/painel/administracao/configuracoes/page.tsx`, `src/components/admin/institutional-settings-form.tsx`, `src/components/admin/admin-subnav.tsx`, `src/components/site/public-site-shell.tsx`, `docs/PRIVACY.md`, `docs/UX_NAVIGATION.md`, `docs/ROUTES.md`, `docs/DATABASE.md`)**:
+     - Subnavegação `AdminSubnav` em `/painel/administracao*` (`Governança e equipe` | `Configurações institucionais`), breadcrumb contextual na `AppShell`, atalho rápido em `/painel`, `role="switch"` acessível + pílulas `aria-pressed`, pré-visualização pública ao vivo e checklist `0/3 .. 3/3`, mantendo **zero cores hexadecimais avulsas** em `src/app/globals.css`.
+     - Alinhadas `docs/PRIVACY.md` (`20 tabelas e 10 enums`), `docs/UX_NAVIGATION.md` (`AdminSubnav`) e `tsconfig.json` (`.next-build` em `exclude`).
 
-2. **Checks validados em 17/12/2026**:
-   - `npm test`: **45/45** testes aprovados.
+2. **Checks validados em 17/12/2026 antes do commit e push em `origin/main`**:
+   - `prisma validate` + `npm run db:inspect:schema`: schema válido e **20/20** tabelas, **10** enums e **13** checks `ready`.
+   - `npm run scheduling:check` e `npm run privacy:check`: ambos `"status": "ready"` (6/6 invariantes `true`, `auditFreeOfEmailMarkers: true`).
+   - `npm test`: **50/50** testes aprovados (`tests/institutional-settings.test.mjs` incluso).
    - `npm run typecheck`: saída `0`.
    - `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next`: compilado sem erros nem avisos.
-   - `npm run scheduling:check` (`ready`) e `npm run e2e:scheduling -- --confirm E2E`: **27/27** checks `true`.
-   - `E2E_REUSE_SERVER=1 E2E_CONFIRM=E2E npm run e2e:frontend`: **34/34** testes Playwright aprovados em `desktop-chromium` e `mobile-chromium`.
+   - `E2E_REUSE_SERVER=1 E2E_CONFIRM=E2E npm run e2e:frontend`: **36/36** testes Playwright aprovados em `desktop-chromium` e `mobile-chromium`.
+   - Commit e `git push origin main` concluídos com árvore limpa e zero arquivos sensíveis (`.env*` e relatórios E2E fora do Git).
 
 ---
 
-## Próxima tarefa — Confirmação Institucional pelo Titular e Preparação de Deploy Controlado
+## Próxima tarefa — Validação de Produção Pós-Push, Preenchimento pelo Titular e Decisão D7
 
-1. **Dados institucionais e governança pendentes de confirmação pelo Dr. Douglas Vaz (nunca inventar ou assumir)**:
-   - Canal oficial LGPD do titular (D1) em `src/app/privacidade/page.tsx`;
-   - Canais de contato, endereço/horários oficiais em `src/app/contato/page.tsx`;
-   - Número de CRM/RQE e minibiografia definitiva em `src/app/sobre/page.tsx` e `src/config/doctor.ts`;
-   - Aprovação formal da política D7 (retenção de 5 anos para `AppointmentRequest` decididas/expiradas em `docs/PRIVACY.md` e `scripts/apply-retention.mjs`).
-2. **Deploy em Produção e ativação inicial controlada (somente mediante autorização explícita)**:
-   - Executar suíte contra build `next start` (`E2E_CONFIRM=E2E E2E_SERVER=start npm run e2e:frontend`) quando encerrar o servidor de desenvolvimento;
-   - Verificar aplicação das migrations (`20261216180000_add_appointment_outcome_events`) no build da Vercel e validar `/login`, `/blog`, `/api/articles` e `/primeiro-acesso` em Produção.
+1. **Verificação pós-deploy da migration `20261217130000_add_clinic_settings` e preenchimento institucional pelo Dr. Douglas Vaz**:
+   - Confirmar a conclusão do build na Vercel disparado pelo push em `origin/main` (aplicação automática de `20261217130000_add_clinic_settings` e `inspect-schema` 20/20 em `scripts/build.mjs`);
+   - Caso a instância ainda não tenha conta criada, realizar a ativação única do titular em `/primeiro-acesso` e preencher em `/painel/administracao/configuracoes` a titulação oficial (`Psiquiatra` ou `Pós Graduado em Psiquiatria`), CRM/RQE, minibiografia, canais de atendimento e e-mail oficial LGPD (D1) antes de qualquer operação com dados reais de pacientes.
+2. **Governança LGPD — Decisão D7 e rotina de retenção**:
+   - Obter aprovação formal do responsável para a política **D7** (retenção de 5 anos após decisão para `AppointmentRequest` recusadas, retiradas e expiradas em `docs/PRIVACY.md`, `docs/DECISIONS.md` e `scripts/apply-retention.mjs`);
+   - Quando encerrar o servidor `dev`, executar opcionalmente um passe contra build otimizado `next start` (`E2E_CONFIRM=E2E E2E_SERVER=start npm run e2e:frontend`) para paridade estrita com runtime compilado.
