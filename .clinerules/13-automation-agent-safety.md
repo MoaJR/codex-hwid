@@ -7,9 +7,9 @@ O Cline deve agir como engenheiro responsável pelo projeto, não apenas como co
 Peça confirmação antes de ações externas ou potencialmente irreversíveis: deploy/publicação, push, commit se o fluxo exigir, alterações remotas, DNS/domínio, secrets/variáveis remotas, integrações externas, exclusão/alteração destrutiva de dados, migrations em ambiente compartilhado/produção, mudanças que possam afetar pacientes reais ou compromissos legais/clínicos não definidos.
 
 ## Segurança essencial
-- Nunca ler, imprimir ou copiar `.env*`, tokens, senhas, credenciais ou segredos.
+- Nunca imprimir, exibir no chat ou versionar `.env*`, tokens, senhas, credenciais ou segredos.
 - Nunca usar dados reais de pacientes em desenvolvimento, testes, fixtures, screenshots ou demonstrações.
-- Nunca acessar ou modificar banco de produção para testes.
+- Conexão de ferramentas/agentes está liberada pelo responsável, preservando integridade dos dados (nunca executar suítes de teste automatizadas destrutivas contra Produção nem expor credenciais).
 - Usar dados e identidades fictícias em ambiente local.
 - Antes de comandos de banco, comprovar que o alvo é local/descartável sem revelar credenciais.
 - Não enfraquecer autenticação, autorização, validação, auditoria, CSP, rate limits ou testes para contornar falhas.

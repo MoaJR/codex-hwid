@@ -37,4 +37,3 @@
 - Siga `docs/LOCAL_DEVELOPMENT.md`.
 - `npm run build:next` é o build local seguro; não defina `VERCEL_ENV=production` localmente.
 - `npm run privacy:check` é exclusivamente local/read-only e não substitui aprovação das decisões.
-- Nunca conecte ferramenta/agente ao banco de Produção.

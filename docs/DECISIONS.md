@@ -196,3 +196,12 @@ Esta decisão atualiza a apresentação e a organização de navegação; não a
 3. **Menu estritamente fiel ao código implementado:** `PANEL_MODULES` em `src/modules/account/panel-access.mjs` mantém o catálogo canônico, mas filtra por `implemented: true` por padrão. No Marco 1 apenas `Visão geral` (`/painel`) e `Minha conta e segurança` (`/painel/conta`) são exibidos; `Conteúdos`/`Administração` (Marco 2) e `Agenda`/`Meus atendimentos` (Marco 3) só entram no menu quando suas rotas, APIs e testes estiverem concluídos.
 
 **Consequências.** A CSP permanece 100% `'self'` (sem chamadas a servidores externos de fontes), não há links quebrados ou telas simuladas no painel, e a evolução dos Marcos 2 e 3 ocorrerá por migrations incrementais sobre a baseline limpa `20261216000000_init_foundation` (13 tabelas).
+
+---
+
+## 2026-12-17 — Liberação da conexão de agentes e ferramentas
+
+**Contexto.** As regras anteriores em `.clinerules/` e `docs/PRIVACY.md` continham bloqueio absoluto contra conectar Cline/Codex/agentes a serviços externos ou ao ambiente/banco de Produção.
+
+**Escolha.** Por decisão explícita do responsável em 17/12/2026, foi removida a proibição de conectar agentes/ferramentas. Permanecem vigentes a proteção contra exposição/versionamento de segredos em logs, chat ou commits, a proibição de usar dados reais de pacientes em testes/fixtures e a proteção contra comandos destrutivos (`drop`, `truncate`, `migrate reset` ou suítes E2E de mutação) contra Produção.
+

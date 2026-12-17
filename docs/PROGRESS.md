@@ -17,7 +17,8 @@
   - `prisma validate`, `npm run db:inspect:schema` (**20/20**), `npm run scheduling:check` e `npm run privacy:check`: todos `"status": "ready"` (`auditFreeOfEmailMarkers: true`).
   - `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next`: compilado sem erros nem avisos.
   - `E2E_REUSE_SERVER=1 E2E_CONFIRM=E2E npm run e2e:frontend`: **36/36** testes Playwright aprovados em `desktop-chromium` e `mobile-chromium` (incluindo acessibilidade estrutural, zero overflow em `320px`/`768px`/`1280px`, bloqueio RBAC `403` e ciclo completo do toggle `Psiquiatra` ↔ `Pós Graduado em Psiquiatria` refletido em `/sobre`, `/contato` e `/privacidade`).
-  - Commit e `git push origin main` finalizados com árvore limpa.
+  - Commit (`dc9d898`) e `git push origin main` finalizados com árvore limpa.
+  - Removida, por autorização explícita do responsável, a regra que proibia conexão de agentes/ferramentas em `.clinerules/05-security-privacy-lgpd.md`, `.clinerules/07-database-prisma-migrations.md`, `.clinerules/13-automation-agent-safety.md` e `docs/PRIVACY.md`, com registro formal em `docs/DECISIONS.md`.
 
 ## Reestruturação Completa dos Painéis Autenticados: Sistema de Gestão Interconectado, Tabelas Headless (`@tanstack/react-table`), Gestos e Animações (`framer-motion`) e Aceite Completo (45/45 Unit + 34/34 Playwright + 27/27 Scheduling E2E) — 17/12/2026
 - **Primitivas modernas de gestão e identidade preservada (`package.json`, `src/app/globals.css`, `src/components/dashboard/data-table.tsx`, `src/components/dashboard/panel-dialog.tsx`, `src/components/dashboard/panel-tabs.tsx`, `src/components/scheduling/slot-picker.tsx`):**

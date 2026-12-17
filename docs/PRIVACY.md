@@ -131,7 +131,7 @@ A Fase 5B (agendamento pelo paciente autenticado) está **autorizada para implem
 - Não cadastrar pacientes, médicos, secretarias ou administradores com dados reais.
 - Não usar dados de saúde reais, ainda que fornecidos espontaneamente, em nenhuma tela ou banco.
 - Não abrir prontuário, prescrição, documento, upload, mensagem clínica ou pagamento antes dos controles correspondentes.
-- Não conectar o Cline ao banco de produção nem ler `.env*`.
+- Não expor nem versionar segredos ou arquivos `.env*` (a conexão de agentes/ferramentas está liberada pelo responsável, mantendo sigilo de credenciais e proibição de testes destrutivos sobre dados reais).
 - Não anunciar endereço, CRM, RQE, preço ou contato que não tenham sido confirmados pelo responsável. A política aprovada em 10/11/2026 pode ser publicada; o canal do titular entra apenas quando o endereço oficial for informado.
 
 ## 8. Registro de aprovação

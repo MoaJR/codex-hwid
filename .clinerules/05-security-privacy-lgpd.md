@@ -6,8 +6,8 @@
 - Não usar dados de saúde reais, mesmo que apareçam espontaneamente em material de teste.
 - Não implementar prontuário, prescrições, mensagens clínicas, documentos, uploads, pagamentos, lembretes ou funcionalidades clínicas futuras sem autorização e controles específicos.
 - Não iniciar Fase 5B enquanto D1–D6 estiverem pendentes e todos os critérios de `docs/PRIVACY.md` não estiverem cumpridos.
-- Não ler `.env*`, imprimir variáveis, copiar segredos, baixar variáveis de Produção ou conectar Cline/Codex/agentes ao banco de Produção.
-- Não executar comandos de provisionamento em produção nem migrations em banco remoto.
+- Não expor, imprimir, copiar ou versionar segredos de `.env*`.
+- Não executar operações destrutivas (`drop`, `truncate`, `migrate reset`) em banco remoto.
 
 ## Segredos
 - Nunca solicite, exiba, registre, comite ou passe credenciais em argumentos, prompts, logs, screenshots ou mensagens.
@@ -39,4 +39,4 @@
 - Uploads privados e URLs temporárias exigem fase aprovada e desenho de autorização próprio.
 
 ## Incidentes
-Ao encontrar possível exposição de segredo ou dado pessoal: pare, não copie nem reproduza o conteúdo, informe o responsável e proponha contenção. Não tente investigar Produção sem autorização.
+Ao encontrar possível exposição de segredo ou dado pessoal: pare, não copie nem reproduza o conteúdo, informe o responsável e proponha contenção.

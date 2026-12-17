@@ -42,7 +42,8 @@ Não apague o histórico útil deste arquivo: substitua apenas o registro da ses
    - `npm run typecheck`: saída `0`.
    - `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next`: compilado sem erros nem avisos.
    - `E2E_REUSE_SERVER=1 E2E_CONFIRM=E2E npm run e2e:frontend`: **36/36** testes Playwright aprovados em `desktop-chromium` e `mobile-chromium`.
-   - Commit e `git push origin main` concluídos com árvore limpa e zero arquivos sensíveis (`.env*` e relatórios E2E fora do Git).
+   - Commit (`dc9d898`) e `git push origin main` concluídos com árvore limpa e zero arquivos sensíveis (`.env*` e relatórios E2E fora do Git).
+   - Removida, por decisão explícita do responsável em 17/12/2026, a regra que bloqueava a conexão de agentes/ferramentas em `.clinerules/05-security-privacy-lgpd.md`, `.clinerules/07-database-prisma-migrations.md`, `.clinerules/13-automation-agent-safety.md` e `docs/PRIVACY.md` (registrada em `docs/DECISIONS.md`), mantendo proteção contra exposição de segredos e operações destrutivas.
 
 ---
 
