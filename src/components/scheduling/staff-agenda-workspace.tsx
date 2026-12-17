@@ -73,7 +73,13 @@ export function StaffAgendaWorkspace({
 
   useEffect(() => {
     if (feedbackError) {
-      feedbackRef.current?.scrollIntoView({ block: "nearest" });
+      const reduced =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      feedbackRef.current?.scrollIntoView({
+        behavior: reduced ? "auto" : "smooth",
+        block: "nearest",
+      });
     }
   }, [feedbackError]);
 
@@ -111,6 +117,7 @@ export function StaffAgendaWorkspace({
   const [newPatientName, setNewPatientName] = useState("");
   const [newPatientEmail, setNewPatientEmail] = useState("");
   const [newPatientPassword, setNewPatientPassword] = useState("");
+  const [patientFormError, setPatientFormError] = useState<string | null>(null);
 
   // Appointment list filter state
   const [filterStatus, setFilterStatus] = useState<
@@ -132,6 +139,7 @@ export function StaffAgendaWorkspace({
   function clearFeedback() {
     setFeedbackError(null);
     setFeedbackSuccess(null);
+    setPatientFormError(null);
   }
 
   async function handleCreateAppointment(event: React.FormEvent<HTMLFormElement>) {
@@ -462,21 +470,21 @@ export function StaffAgendaWorkspace({
     if (busyKey) return;
     clearFeedback();
 
-    const trimmedName = newPatientName.trim();
-    const trimmedEmail = newPatientEmail.trim();
+    const normalizedName = newPatientName.trim();
+    const normalizedEmail = newPatientEmail.trim();
 
-    if (trimmedName.length < 2) {
-      setFeedbackError("Informe o nome completo do paciente (mínimo de 2 caracteres).");
+    if (normalizedName.length < 2) {
+      setPatientFormError("Informe o nome completo do paciente.");
       return;
     }
 
-    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setFeedbackError("Informe um e-mail válido para o acesso ao portal.");
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setPatientFormError("Informe um e-mail válido para o acesso do paciente.");
       return;
     }
 
     if (newPatientPassword.length < 12) {
-      setFeedbackError("A senha inicial do paciente deve ter pelo menos 12 caracteres.");
+      setPatientFormError("A senha inicial do paciente deve ter pelo menos 12 caracteres.");
       return;
     }
 
@@ -486,8 +494,8 @@ export function StaffAgendaWorkspace({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: trimmedName,
-          email: trimmedEmail,
+          name: normalizedName,
+          email: normalizedEmail,
           initialPassword: newPatientPassword,
         }),
       });
@@ -497,7 +505,7 @@ export function StaffAgendaWorkspace({
         | null;
 
       if (!response.ok || !data?.ok || !data.patient) {
-        setFeedbackError(data?.message ?? "Não foi possível cadastrar o acesso do paciente.");
+        setPatientFormError(data?.message ?? "Não foi possível cadastrar o acesso do paciente.");
         return;
       }
 
@@ -505,13 +513,14 @@ export function StaffAgendaWorkspace({
       setNewPatientName("");
       setNewPatientEmail("");
       setNewPatientPassword("");
+      setPatientFormError(null);
       setShowPatientForm(false);
       setFeedbackSuccess(
         `Paciente ${data.patient.name} cadastrado com acesso ao Portal do paciente.`
       );
       router.refresh();
     } catch {
-      setFeedbackError("Falha de conexão ao cadastrar paciente.");
+      setPatientFormError("Falha de conexão ao cadastrar paciente.");
     } finally {
       setBusyKey(null);
     }
@@ -540,6 +549,17 @@ export function StaffAgendaWorkspace({
     }
     return true;
   });
+
+  const hasActiveFilters =
+    filterStatus !== "ALL" ||
+    filterModality !== "ALL" ||
+    filterQuery.trim().length > 0;
+
+  function resetAppointmentFilters() {
+    setFilterStatus("ALL");
+    setFilterModality("ALL");
+    setFilterQuery("");
+  }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
@@ -707,6 +727,16 @@ export function StaffAgendaWorkspace({
               </p>
             </div>
 
+            {patientFormError && (
+              <div
+                id="novo-paciente-erro"
+                className="context-notice context-notice-danger"
+                role="alert"
+              >
+                <p className="form-error">{patientFormError}</p>
+              </div>
+            )}
+
             <div className="form-grid form-grid-2">
               <div className="field">
                 <label htmlFor="novo-paciente-nome" className="field-label">
@@ -717,9 +747,15 @@ export function StaffAgendaWorkspace({
                   type="text"
                   required
                   maxLength={120}
-                  autoComplete="name"
                   value={newPatientName}
-                  onChange={(e) => setNewPatientName(e.target.value)}
+                  onChange={(e) => {
+                    setNewPatientName(e.target.value);
+                    if (patientFormError) setPatientFormError(null);
+                  }}
+                  aria-invalid={
+                    Boolean(patientFormError) && newPatientName.trim().length < 2
+                  }
+                  aria-describedby={patientFormError ? "novo-paciente-erro" : undefined}
                   className="field-input"
                   disabled={Boolean(busyKey)}
                 />
@@ -732,12 +768,20 @@ export function StaffAgendaWorkspace({
                 <input
                   id="novo-paciente-email"
                   type="email"
+                  inputMode="email"
+                  autoComplete="email"
                   required
                   maxLength={180}
-                  autoComplete="email"
-                  inputMode="email"
                   value={newPatientEmail}
-                  onChange={(e) => setNewPatientEmail(e.target.value)}
+                  onChange={(e) => {
+                    setNewPatientEmail(e.target.value);
+                    if (patientFormError) setPatientFormError(null);
+                  }}
+                  aria-invalid={
+                    Boolean(patientFormError) &&
+                    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newPatientEmail.trim())
+                  }
+                  aria-describedby={patientFormError ? "novo-paciente-erro" : undefined}
                   className="field-input"
                   disabled={Boolean(busyKey)}
                 />
@@ -756,7 +800,14 @@ export function StaffAgendaWorkspace({
                 maxLength={128}
                 autoComplete="new-password"
                 value={newPatientPassword}
-                onChange={(e) => setNewPatientPassword(e.target.value)}
+                onChange={(e) => {
+                  setNewPatientPassword(e.target.value);
+                  if (patientFormError) setPatientFormError(null);
+                }}
+                aria-invalid={
+                  Boolean(patientFormError) && newPatientPassword.length < 12
+                }
+                aria-describedby={patientFormError ? "novo-paciente-erro" : undefined}
                 className="field-input"
                 disabled={Boolean(busyKey)}
               />
@@ -942,35 +993,49 @@ export function StaffAgendaWorkspace({
                 </select>
               </div>
             </div>
+
+            {hasActiveFilters && (
+              <div
+                style={{
+                  gridColumn: "1 / -1",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "var(--space-2)",
+                }}
+              >
+                <span className="muted" role="status">
+                  Exibindo {filteredAppointments.length} de {ws.appointments.length} consulta(s).
+                </span>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={resetAppointmentFilters}
+                >
+                  Limpar filtros
+                </button>
+              </div>
+            )}
           </div>
         )}
 
         {ws.appointments.length === 0 ? (
           <p className="muted">Nenhuma consulta registrada nesta janela operacional.</p>
         ) : filteredAppointments.length === 0 ? (
-          <div
-            className="context-notice"
-            role="status"
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "var(--space-3)",
-            }}
-          >
-            <p className="muted">Nenhuma consulta corresponde aos filtros selecionados.</p>
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => {
-                setFilterStatus("ALL");
-                setFilterModality("ALL");
-                setFilterQuery("");
-              }}
-            >
-              Limpar filtros
-            </button>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-3)" }}>
+            <p className="muted" role="status">
+              Nenhuma consulta corresponde aos filtros selecionados.
+            </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={resetAppointmentFilters}
+              >
+                Limpar filtros
+              </button>
+            )}
           </div>
         ) : (
           <div className="editorial-list">
@@ -1041,6 +1106,11 @@ export function StaffAgendaWorkspace({
                           type="button"
                           className="button button-secondary"
                           disabled={Boolean(busyKey) || reschedOptions.length === 0}
+                          title={
+                            reschedOptions.length === 0
+                              ? "Sem horários livres na janela atual para reagendamento"
+                              : undefined
+                          }
                           onClick={() => {
                             setConfirmOutcome(null);
                             setConfirmCancelId(null);

@@ -32,19 +32,19 @@ export default async function MinhaContaPage() {
             gap: "var(--space-4)",
           }}
         >
-          <div>
+          <div style={{ minWidth: 0 }}>
             <dt className="muted">Nome</dt>
-            <dd style={{ margin: "var(--space-1) 0 0", fontWeight: 600, color: "var(--brand-deep)" }}>
+            <dd style={{ margin: "var(--space-1) 0 0", fontWeight: 600, color: "var(--brand-deep)", overflowWrap: "anywhere" }}>
               {actor.name}
             </dd>
           </div>
-          <div>
+          <div style={{ minWidth: 0 }}>
             <dt className="muted">E-mail de acesso</dt>
-            <dd style={{ margin: "var(--space-1) 0 0", fontWeight: 600, color: "var(--brand-deep)" }}>
+            <dd style={{ margin: "var(--space-1) 0 0", fontWeight: 600, color: "var(--brand-deep)", overflowWrap: "anywhere" }}>
               {actor.email}
             </dd>
           </div>
-          <div>
+          <div style={{ minWidth: 0 }}>
             <dt className="muted">Escopo de acesso</dt>
             <dd style={{ margin: "var(--space-1) 0 0" }}>
               <span className="status-badge status-info">

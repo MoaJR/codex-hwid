@@ -24,8 +24,8 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "/";
   const [drawerOpen, setDrawerOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const firstDrawerLinkRef = useRef<HTMLAnchorElement | null>(null);
   const drawerRef = useRef<HTMLDivElement | null>(null);
+  const firstDrawerLinkRef = useRef<HTMLAnchorElement | null>(null);
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -39,13 +39,12 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
     firstDrawerLinkRef.current?.focus();
 
     const getFocusableElements = (): HTMLElement[] => {
-      const container = drawerRef.current;
-      if (!container) return [];
-      return Array.from(
-        container.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        )
-      ).filter((el) => el.offsetParent !== null);
+      if (!drawerRef.current) return [];
+      const selector =
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+      return Array.from(drawerRef.current.querySelectorAll<HTMLElement>(selector)).filter(
+        (el) => !el.hasAttribute("disabled") && el.getAttribute("aria-hidden") !== "true"
+      );
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -58,6 +57,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
 
       if (event.key === "Tab") {
         const focusables = getFocusableElements();
+        if (focusables.length === 0) return;
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
         if (!first || !last) return;
@@ -75,15 +75,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
       }
     };
 
-    const mediaQuery =
-      typeof window.matchMedia === "function"
-        ? window.matchMedia("(min-width: 980px)")
-        : null;
-
-    if (mediaQuery?.matches) {
-      setDrawerOpen(false);
-    }
-
+    const desktopMedia = window.matchMedia("(min-width: 980px)");
     const handleMediaChange = (event: MediaQueryListEvent) => {
       if (event.matches) {
         setDrawerOpen(false);
@@ -91,11 +83,11 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
     };
 
     window.addEventListener("keydown", handleKeyDown);
-    mediaQuery?.addEventListener("change", handleMediaChange);
+    desktopMedia.addEventListener("change", handleMediaChange);
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
-      mediaQuery?.removeEventListener("change", handleMediaChange);
+      desktopMedia.removeEventListener("change", handleMediaChange);
     };
   }, [drawerOpen]);
 
@@ -106,11 +98,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="site-wrapper">
-      <a
-        href="#conteudo-principal"
-        className="skip-link"
-        {...(drawerOpen ? ({ inert: true } as React.AnchorHTMLAttributes<HTMLAnchorElement>) : {})}
-      >
+      <a href="#conteudo-principal" className="skip-link">
         Pular para o conteúdo principal
       </a>
 

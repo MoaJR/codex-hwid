@@ -47,8 +47,8 @@ export function AppShell({
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const firstDrawerLinkRef = useRef<HTMLAnchorElement | null>(null);
   const drawerRef = useRef<HTMLDivElement | null>(null);
+  const firstDrawerLinkRef = useRef<HTMLAnchorElement | null>(null);
 
   // Restore collapse preference after hydration to prevent SSR attribute mismatch or flash
   useEffect(() => {
@@ -78,13 +78,12 @@ export function AppShell({
     firstDrawerLinkRef.current?.focus();
 
     const getFocusableElements = (): HTMLElement[] => {
-      const container = drawerRef.current;
-      if (!container) return [];
-      return Array.from(
-        container.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        )
-      ).filter((el) => el.offsetParent !== null);
+      if (!drawerRef.current) return [];
+      const selector =
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+      return Array.from(drawerRef.current.querySelectorAll<HTMLElement>(selector)).filter(
+        (el) => !el.hasAttribute("disabled") && el.getAttribute("aria-hidden") !== "true"
+      );
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
@@ -97,6 +96,7 @@ export function AppShell({
 
       if (event.key === "Tab") {
         const focusables = getFocusableElements();
+        if (focusables.length === 0) return;
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
         if (!first || !last) return;
@@ -114,15 +114,7 @@ export function AppShell({
       }
     };
 
-    const mediaQuery =
-      typeof window.matchMedia === "function"
-        ? window.matchMedia("(min-width: 901px)")
-        : null;
-
-    if (mediaQuery?.matches) {
-      setDrawerOpen(false);
-    }
-
+    const desktopMedia = window.matchMedia("(min-width: 901px)");
     const onMediaChange = (event: MediaQueryListEvent) => {
       if (event.matches) {
         setDrawerOpen(false);
@@ -130,11 +122,11 @@ export function AppShell({
     };
 
     window.addEventListener("keydown", onKeyDown);
-    mediaQuery?.addEventListener("change", onMediaChange);
+    desktopMedia.addEventListener("change", onMediaChange);
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", onKeyDown);
-      mediaQuery?.removeEventListener("change", onMediaChange);
+      desktopMedia.removeEventListener("change", onMediaChange);
     };
   }, [drawerOpen]);
 
@@ -198,11 +190,7 @@ export function AppShell({
       data-collapsed={collapsed ? "true" : "false"}
       data-ready={hydratedReady ? "true" : "false"}
     >
-      <a
-        href="#painel-conteudo-principal"
-        className="skip-link"
-        {...(drawerOpen ? ({ inert: true } as React.AnchorHTMLAttributes<HTMLAnchorElement>) : {})}
-      >
+      <a href="#painel-conteudo-principal" className="skip-link">
         Pular para o conteúdo do painel
       </a>
 
@@ -211,6 +199,7 @@ export function AppShell({
         id="app-desktop-sidebar"
         className={`app-sidebar ${sidebarThemeClass}`}
         aria-label={profile.panelTitle}
+        {...(drawerOpen ? ({ inert: true } as React.HTMLAttributes<HTMLElement>) : {})}
       >
         <div className="app-sidebar-header">
           <Link
@@ -363,7 +352,7 @@ export function AppShell({
                 onClick={closeDrawer}
                 aria-label="Fechar menu"
               >
-                ✕
+                <PanelIcon name="close" />
               </button>
             </div>
 

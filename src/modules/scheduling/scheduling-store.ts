@@ -830,7 +830,9 @@ export async function rescheduleStaffAppointment(
         | "CLINIC_DOCTOR_UNAVAILABLE"
         | "NOT_FOUND"
         | "VERSION_CONFLICT"
-        | "SLOT_CONFLICT";
+        | "SLOT_CONFLICT"
+        | "APPOINTMENT_FINALIZED"
+        | "INVALID_STATUS";
     }
 > {
   const prisma = getPrisma();
@@ -866,8 +868,12 @@ export async function rescheduleStaffAppointment(
         return { ok: false as const, code: "VERSION_CONFLICT" as const };
       }
 
+      if (existing.status === "COMPLETED" || existing.status === "NO_SHOW") {
+        return { ok: false as const, code: "APPOINTMENT_FINALIZED" as const };
+      }
+
       if (existing.status !== "CONFIRMED") {
-        return { ok: false as const, code: "SLOT_CONFLICT" as const };
+        return { ok: false as const, code: "INVALID_STATUS" as const };
       }
 
       const startsAtUtc = new Date(input.startsAt);

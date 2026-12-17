@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArticleStatusBadge } from "@/components/editorial/status-badge";
@@ -106,13 +106,6 @@ export function ArticleEditorForm({
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const errorRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (errorMessage) {
-      errorRef.current?.scrollIntoView({ block: "nearest" });
-    }
-  }, [errorMessage]);
 
   const [pendingTransition, setPendingTransition] =
     useState<EditorialActionName | null>(null);
@@ -417,12 +410,7 @@ export function ArticleEditorForm({
       )}
 
       {errorMessage && (
-        <div
-          ref={errorRef}
-          id="editorial-form-error"
-          className="context-notice context-notice-danger"
-          role="alert"
-        >
+        <div id="editorial-form-error" className="context-notice context-notice-danger" role="alert">
           <p className="form-error">{errorMessage}</p>
         </div>
       )}
@@ -581,8 +569,7 @@ export function ArticleEditorForm({
                       onChange={(e) =>
                         updateBlock(index, { kind: e.target.value as StaticBlockKind })
                       }
-                      className="field-select"
-                      style={{ width: "auto", minWidth: "min(200px, 100%)", maxWidth: "100%" }}
+                      className="field-select block-editor-select"
                       disabled={!isEditableDraft || saving}
                     >
                       {(Object.keys(BLOCK_KIND_LABELS) as StaticBlockKind[]).map((k) => (

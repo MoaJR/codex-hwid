@@ -309,6 +309,38 @@ test("security guards on scheduling & patient pages: server-only guards, strict 
   assert.match(outcomeRoute, /AppointmentOutcomeSchema/);
   assert.match(schedulingSchemas, /AppointmentOutcomeSchema[\s\S]*\.strict\(\)/);
   assert.match(schedulingStore, /recordStaffAppointmentOutcome[\s\S]*pg_advisory_xact_lock[\s\S]*recordAuditEvent/);
+
+  // Reschedule distinguishes finalized and non-confirmed appointments instead of masquerading as SLOT_CONFLICT
+  const appointmentPatchRoute = fs.readFileSync(
+    path.join(ROOT, "src/app/api/medico/appointments/[id]/route.ts"),
+    "utf8"
+  );
+  assert.match(
+    schedulingStore,
+    /rescheduleStaffAppointment[\s\S]*APPOINTMENT_FINALIZED[\s\S]*INVALID_STATUS/
+  );
+  assert.match(appointmentPatchRoute, /APPOINTMENT_FINALIZED/);
+  assert.match(appointmentPatchRoute, /INVALID_STATUS/);
+
+  // Dynamic GET route handlers opt out of Next static caching
+  for (const relRoute of [
+    "src/app/api/medico/agenda/route.ts",
+    "src/app/api/medico/appointment-requests/route.ts",
+    "src/app/api/articles/route.ts",
+    "src/app/api/admin/articles/route.ts",
+    "src/app/api/admin/articles/[id]/route.ts",
+  ]) {
+    const src = fs.readFileSync(path.join(ROOT, relRoute), "utf8");
+    assert.match(src, /export const dynamic = "force-dynamic";/, `Missing force-dynamic in ${relRoute}`);
+  }
+
+  // Staff workspace exposes inline patient provisioning validation & filter reset action
+  const staffWorkspace = fs.readFileSync(
+    path.join(ROOT, "src/components/scheduling/staff-agenda-workspace.tsx"),
+    "utf8"
+  );
+  assert.match(staffWorkspace, /id="novo-paciente-erro"/);
+  assert.match(staffWorkspace, /Limpar filtros/);
 });
 
 test("patient booking guards block overlapping own appointments and scheduling read APIs force dynamic", () => {

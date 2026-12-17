@@ -145,3 +145,33 @@ test("all static CSS className tokens in src/ are defined in globals.css without
     `Found static className values missing from globals.css: ${missing.join(", ")}`
   );
 });
+
+test("globals.css supports 320px mobile viewports and components avoid obsolete alert-banner classes", () => {
+  assert.match(globalsCss, /\.kpi-grid\s*\{[\s\S]*grid-template-columns:\s*1fr;/);
+  assert.match(globalsCss, /@media\s*\(min-width:\s*420px\)\s*\{[\s\S]*\.kpi-grid/);
+  assert.match(globalsCss, /\.block-editor-select\s*\{/);
+  assert.match(globalsCss, /code\s*\{[^}]*overflow-wrap:\s*anywhere;/);
+  assert.match(globalsCss, /\.field\s*\{[^}]*min-width:\s*0;/);
+
+  const srcFiles = [];
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry.name)) {
+        srcFiles.push(fullPath);
+      }
+    }
+  }
+  walk(path.join(ROOT, "src"));
+
+  for (const file of srcFiles) {
+    const content = fs.readFileSync(file, "utf8");
+    assert.doesNotMatch(
+      content,
+      /alert-banner/,
+      `Obsolete unstyled class alert-banner found in ${path.relative(ROOT, file)}`
+    );
+  }
+});

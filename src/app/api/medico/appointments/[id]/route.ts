@@ -77,6 +77,24 @@ export async function PATCH(
           { status: 409 }
         );
       }
+      if (res.code === "APPOINTMENT_FINALIZED") {
+        return NextResponse.json(
+          {
+            error: "APPOINTMENT_FINALIZED",
+            message: "Não é possível reagendar um atendimento já finalizado.",
+          },
+          { status: 409 }
+        );
+      }
+      if (res.code === "INVALID_STATUS") {
+        return NextResponse.json(
+          {
+            error: "INVALID_STATUS",
+            message: "Somente consultas confirmadas podem ser reagendadas.",
+          },
+          { status: 409 }
+        );
+      }
       if (res.code === "SLOT_CONFLICT") {
         return NextResponse.json(
           {

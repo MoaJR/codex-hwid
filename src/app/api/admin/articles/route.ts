@@ -18,6 +18,8 @@ export const dynamic = "force-dynamic";
 
 const VALID_STATUS_FILTERS = new Set(["DRAFT", "IN_REVIEW", "PUBLISHED", "ARCHIVED"]);
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: Request) {
   const actor = await getVerifiedActor(request.headers);
   if (!actor) {

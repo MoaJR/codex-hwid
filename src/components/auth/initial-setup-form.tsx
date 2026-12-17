@@ -22,12 +22,15 @@ export function InitialSetupForm({
     if (loading) return;
     setErrorMsg(null);
 
-    if (name.trim().length < 2) {
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim();
+    const trimmedSetupCode = setupCode.trim();
+
+    if (trimmedName.length < 2) {
       setErrorMsg("Informe o nome profissional do titular (mínimo de 2 caracteres).");
       return;
     }
-    const cleanEmail = email.trim();
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       setErrorMsg("Informe um e-mail institucional válido.");
       return;
     }
@@ -39,7 +42,7 @@ export function InitialSetupForm({
       setErrorMsg("A confirmação não coincide com a senha informada.");
       return;
     }
-    if (setupCode.trim().length < 16) {
+    if (trimmedSetupCode.length < 16) {
       setErrorMsg("Informe a chave de autorização do ambiente (mínimo de 16 caracteres).");
       return;
     }
@@ -50,11 +53,11 @@ export function InitialSetupForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: name.trim(),
-          email: cleanEmail,
+          name: trimmedName,
+          email: trimmedEmail,
           password,
           confirmPassword,
-          setupCode: setupCode.trim(),
+          setupCode: trimmedSetupCode,
         }),
       });
 
@@ -132,7 +135,6 @@ export function InitialSetupForm({
           type="text"
           required
           maxLength={120}
-          autoComplete="name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           className="field-input"
