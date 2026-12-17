@@ -8,15 +8,17 @@ import {
 } from "@/components/site/site-illustrations";
 import { DOCTOR_CONFIG } from "@/config/doctor";
 import { TREATMENTS } from "@/content/treatments";
-import { SEED_ARTICLES } from "@/content/articles";
-import { filterPublicArticles } from "@/modules/content/publication.mjs";
+import { listPublicArticles } from "@/modules/content/repository";
 import { getPublicInstitutionalSettings } from "@/modules/settings/settings-store";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const featuredArticles = filterPublicArticles(SEED_ARTICLES).slice(0, 3);
-  const institutional = await getPublicInstitutionalSettings();
+  // Fonte única de conteúdo público: a mesma do blog, do sitemap e de /api/articles.
+  const [featuredArticles, institutional] = await Promise.all([
+    listPublicArticles().then((articles) => articles.slice(0, 3)),
+    getPublicInstitutionalSettings(),
+  ]);
 
   return (
     <SiteShell
@@ -225,32 +227,41 @@ export default async function HomePage() {
             <h2>Artigos sobre saúde mental e qualidade de vida</h2>
           </div>
 
-          <div className="cards-grid cards-grid-3">
-            {featuredArticles.map((article) => (
-              <article key={article.slug} className="feature-card feature-card-interactive">
-                <div className="feature-card-top">
-                  <span className="eyebrow">{article.category}</span>
-                  <span className="icon-chip icon-chip-serene">
-                    <SiteIcon name="book" />
-                  </span>
-                </div>
-                <h3>{article.title}</h3>
-                <p style={{ color: "var(--color-ink-secondary)" }}>{article.summary}</p>
-                <div className="feature-card-footer">
-                  <span className="feature-card-meta" style={{ marginBottom: "var(--space-2)" }}>
-                    <SiteIcon name="clock" className="site-icon-sm" />
-                    <span>Leitura de {article.readingMinutes} min</span>
-                  </span>
-                  <div>
-                    <Link href={`/blog/${article.slug}`} className="inline-action-link">
-                      <span>Ler artigo educativo</span>
-                      <SiteIcon name="arrow-right" className="inline-action-arrow" />
-                    </Link>
+          {featuredArticles.length === 0 ? (
+            <div className="panel" role="status">
+              <h3 style={{ fontSize: "var(--text-lg)" }}>Nenhum conteúdo publicado no momento</h3>
+              <p style={{ color: "var(--color-ink-secondary)", marginTop: "var(--space-2)" }}>
+                Os artigos educativos aparecem aqui assim que forem publicados pelo consultório.
+              </p>
+            </div>
+          ) : (
+            <div className="cards-grid cards-grid-3">
+              {featuredArticles.map((article) => (
+                <article key={article.slug} className="feature-card feature-card-interactive">
+                  <div className="feature-card-top">
+                    <span className="eyebrow">{article.category}</span>
+                    <span className="icon-chip icon-chip-serene">
+                      <SiteIcon name="book" />
+                    </span>
                   </div>
-                </div>
-              </article>
-            ))}
-          </div>
+                  <h3>{article.title}</h3>
+                  <p style={{ color: "var(--color-ink-secondary)" }}>{article.summary}</p>
+                  <div className="feature-card-footer">
+                    <span className="feature-card-meta" style={{ marginBottom: "var(--space-2)" }}>
+                      <SiteIcon name="clock" className="site-icon-sm" />
+                      <span>Leitura de {article.readingMinutes} min</span>
+                    </span>
+                    <div>
+                      <Link href={`/blog/${article.slug}`} className="inline-action-link">
+                        <span>Ler artigo educativo</span>
+                        <SiteIcon name="arrow-right" className="inline-action-arrow" />
+                      </Link>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
 
           <div style={{ marginTop: "var(--space-6)" }}>
             <Link href="/blog" className="button button-secondary">

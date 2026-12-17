@@ -4,7 +4,7 @@
 
 | Rota | Estado |
 | --- | --- |
-| / | Home React |
+| / | Home dinâmica (`force-dynamic`); os artigos da seção “Leituras educativas” vêm de `listPublicArticles()` (mesma fonte de `/blog`, do sitemap e de `/api/articles`), com estado vazio explícito quando não há publicação |
 | /sobre | Apresentação dinâmica (`force-dynamic`); exibe titulação (`Psiquiatra` / `Pós Graduado em Psiquiatria`), CRM/RQE e minibiografia configurados no painel ou aviso transparente quando em branco |
 | /tratamentos | Hub educativo |
 | /tratamentos/ansiedade | Conteúdo educativo |

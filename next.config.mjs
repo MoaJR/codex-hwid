@@ -1,34 +1,15 @@
+import { buildSecurityHeaders } from "./src/modules/site/security-headers.mjs";
+
 /** @type {import('next').NextConfig} */
 const isDev = process.env.NODE_ENV !== "production";
 const useWebpackDev = isDev && process.env.DEV_BUNDLER === "webpack";
 const customDistDir = process.env.NEXT_DIST_DIR?.trim();
 
-const cspDirectives = [
-  "default-src 'self'",
-  isDev
-    ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
-    : "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "font-src 'self' data:",
-  "img-src 'self' data: blob:",
-  isDev ? "connect-src 'self' ws: wss:" : "connect-src 'self'",
-  "frame-ancestors 'none'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-].join("; ");
-
-const securityHeaders = [
-  { key: "Content-Security-Policy", value: cspDirectives },
-  { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "X-Frame-Options", value: "DENY" },
-  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-  {
-    key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
-  },
-];
+// HSTS apenas em deploy de produção da Vercel (nunca em localhost/preview).
+const securityHeaders = buildSecurityHeaders({
+  isDev,
+  isProductionDeployment: process.env.VERCEL_ENV === "production",
+});
 
 const nextConfig = {
   ...(customDistDir ? { distDir: customDistDir } : {}),

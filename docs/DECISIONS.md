@@ -263,3 +263,29 @@ Esta decisão atualiza a apresentação e a organização de navegação; não a
 
 **Consequências.** Todas as rotas do painel que consultam dados agora têm carregamento explícito e anunciado, com a casca preservada. O route group é a forma segura de escopar um `loading.tsx` sem atingir rotas irmãs; mover novamente essas páginas para fora do grupo anula o skeleton e reintroduz o risco de `200` em artigo inexistente. Nenhum gate foi fechado e nenhum escopo clínico foi criado.
 
+
+---
+
+## 2026-12-17 — Home pública lê artigos pelo repositório público (fonte única de conteúdo)
+
+**Contexto.** `src/app/page.tsx` selecionava os três artigos da seção “Leituras educativas” direto de `SEED_ARTICLES` + `filterPublicArticles`, enquanto `/blog`, `/blog/[slug]`, `/sitemap.xml` e `/api/articles` usam `listPublicArticles()` (`src/modules/content/repository.ts`), que lê o banco e só cai para os seeds quando o banco está vazio ou indisponível. Com o CMS em uso, a home ficava defasada: artigo editado ou despublicado no painel continuava na home, artigo novo nunca aparecia e um slug do seed ausente no banco gerava card apontando para `404`. Além disso, com zero artigos publicados a seção ficava com `h2` + botão e grade vazia, sem estado vazio anunciado.
+
+**Escolha.**
+1. A home passou a chamar `listPublicArticles()` (em `Promise.all` com `getPublicInstitutionalSettings()`) e a manter `slice(0, 3)`; `SEED_ARTICLES`/`filterPublicArticles` deixaram de ser importados pela página. A allowlist de campos, o filtro de publicação e o fallback para seeds continuam concentrados no repositório.
+2. Quando não há artigo publicado, a seção mostra um `div.panel` com `role="status"` e o texto “Nenhum conteúdo publicado no momento”, reutilizando classes e tokens existentes — nenhum CSS novo.
+3. `tests/site-states-and-discovery.test.mjs` passou a exigir o repositório público, a ausência dos seeds diretos, o limite de três e o estado vazio; `tests/e2e/public-and-identity.spec.ts` compara os cards da home com os três primeiros itens de `/api/articles`, confirma que cada link `/blog/<slug>` responde `200` e cobre o estado vazio quando a lista vem vazia.
+
+**Consequências.** A home, o blog, o sitemap e a API pública passam a compartilhar a mesma fonte de verdade editorial: publicar, editar ou despublicar no painel reflete em todos eles sem alterar código. Nenhuma rota, API, permissão, migration ou model mudou; os gates clínicos continuam **Abertos**.
+
+---
+
+## 2026-12-17 — Cabeçalhos de segurança em módulo puro com HSTS apenas em produção
+
+**Contexto.** `next.config.mjs` montava CSP e cabeçalhos de hardening inline e não enviava `Strict-Transport-Security`. O repositório já gateia comportamento de produção por `VERCEL_ENV === "production"` (build, migrations, seeds, live reload), mas a política de cabeçalhos não era testável fora do Next.
+
+**Escolha.**
+1. A política foi extraída para `src/modules/site/security-headers.mjs` (`buildContentSecurityPolicy`, `buildSecurityHeaders`, `HSTS_MAX_AGE_SECONDS`, `HSTS_HEADER_VALUE`), reproduzindo exatamente os seis cabeçalhos atuais e a CSP de desenvolvimento (que libera `'unsafe-eval'` e WebSocket só para o hot reload).
+2. `next.config.mjs` importa o módulo e passa `isProductionDeployment: process.env.VERCEL_ENV === "production"`. O HSTS (`max-age=63072000`) só é acrescentado nesse caso, **sem** `includeSubDomains` e **sem** `preload` para não criar efeito irreversível em subdomínios/domínio personalizado; em `localhost` e preview o cabeçalho não é enviado.
+3. `tests/site-states-and-discovery.test.mjs` valida a política pura nos três cenários (desenvolvimento, preview, produção), garante que a CSP de produção não tem `'unsafe-eval'` nem `ws:` e que o config não duplica o cabeçalho. O novo caso Playwright em `tests/e2e/public-and-identity.spec.ts` confere os cabeçalhos na resposta de `/` e a ausência de HSTS no servidor local.
+
+**Consequências.** A superfície de segurança HTTP ganha HSTS em produção sem alterar CSP, isolamento de origem ou permissões, e a política passa a ser verificável por teste unitário. Nenhuma dependência nova; nenhum gate clínico foi fechado.

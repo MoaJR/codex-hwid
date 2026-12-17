@@ -81,6 +81,63 @@ test.describe("Site institucional público e identidade visual oficial", () => {
     expect(sitemapXml).not.toContain("/primeiro-acesso");
   });
 
+  test("home pública reflete os artigos publicados de /api/articles, com links válidos e cabeçalhos de segurança", async ({
+    page,
+    request,
+  }) => {
+    const apiResponse = await request.get("/api/articles");
+    expect(apiResponse.status()).toBe(200);
+    const payload = (await apiResponse.json()) as {
+      items: Array<{ slug: string; title: string }>;
+      total: number;
+    };
+    const expected = payload.items.slice(0, 3);
+
+    const response = await page.goto("/");
+    expect(response?.status()).toBe(200);
+
+    const headers = response?.headers() ?? {};
+    expect(headers["content-security-policy"]).toContain("default-src 'self'");
+    expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["x-frame-options"]).toBe("DENY");
+    expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(headers["permissions-policy"]).toContain("camera=()");
+    expect(
+      headers["strict-transport-security"],
+      "HSTS só deve ser enviado em deploy de produção da Vercel"
+    ).toBeUndefined();
+
+    const editorialSection = page
+      .locator("main section")
+      .filter({ has: page.getByRole("heading", { name: "Artigos sobre saúde mental e qualidade de vida" }) });
+    await expect(editorialSection).toHaveCount(1);
+
+    if (expected.length === 0) {
+      await expect(editorialSection.getByRole("status")).toContainText(
+        "Nenhum conteúdo publicado no momento"
+      );
+      return;
+    }
+
+    const cards = editorialSection.locator("article.feature-card");
+    await expect(cards).toHaveCount(expected.length);
+
+    for (let index = 0; index < expected.length; index += 1) {
+      const article = expected[index];
+      if (!article) continue;
+      const card = cards.nth(index);
+      await expect(card.locator("h3")).toHaveText(article.title);
+      await expect(card.locator(`a[href="/blog/${article.slug}"]`)).toBeVisible();
+
+      const articleResponse = await request.get(`/blog/${article.slug}`);
+      expect(
+        articleResponse.status(),
+        `Artigo publicado na home precisa responder 200: ${article.slug}`
+      ).toBe(200);
+    }
+  });
+
   test("invariantes da identidade visual oficial: cores computadas, piso de 12px, alvo >=44px e foco visível", async ({
     page,
   }) => {

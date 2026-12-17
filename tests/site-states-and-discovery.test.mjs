@@ -10,6 +10,12 @@ import {
   normalizeSiteOrigin,
   resolvePublicSiteOrigin,
 } from "../src/modules/site/public-discovery.mjs";
+import {
+  HSTS_HEADER_VALUE,
+  HSTS_MAX_AGE_SECONDS,
+  buildContentSecurityPolicy,
+  buildSecurityHeaders,
+} from "../src/modules/site/security-headers.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -128,6 +134,115 @@ test("robots.txt e sitemap.xml usam a política pura e nunca acessam Prisma dire
     sitemapSource,
     /prisma/i,
     "sitemap usa o repositório público, não Prisma direto"
+  );
+});
+
+test("home pública usa a mesma fonte de conteúdo do blog e tem estado vazio explícito", () => {
+  const home = read("src/app/page.tsx");
+
+  assert.match(home, /export const dynamic = "force-dynamic"/);
+  assert.match(
+    home,
+    /import \{ listPublicArticles \} from "@\/modules\/content\/repository"/,
+    "home deve ler os artigos pelo repositório público (mesma fonte de /blog, sitemap e /api/articles)"
+  );
+  assert.match(home, /listPublicArticles\(\)/);
+  assert.match(home, /\.slice\(0, 3\)/, "home exibe no máximo três artigos em destaque");
+  assert.doesNotMatch(
+    home,
+    /SEED_ARTICLES|filterPublicArticles/,
+    "home não pode voltar a ler os seeds estáticos direto, ignorando o CMS"
+  );
+  assert.doesNotMatch(home, /prisma/i, "home usa o repositório público, não Prisma direto");
+  assert.match(
+    home,
+    /featuredArticles\.length === 0/,
+    "home precisa de estado vazio explícito quando não há artigo publicado"
+  );
+  assert.match(home, /role="status"/);
+  assert.match(home, /Nenhum conteúdo publicado no momento/);
+});
+
+test("cabeçalhos de segurança preservam CSP/isolamento e só enviam HSTS em produção", () => {
+  const toMap = (headers) => Object.fromEntries(headers.map((header) => [header.key, header.value]));
+
+  const devMap = toMap(buildSecurityHeaders({ isDev: true, isProductionDeployment: false }));
+  const previewMap = toMap(buildSecurityHeaders({ isDev: false, isProductionDeployment: false }));
+  const prodMap = toMap(buildSecurityHeaders({ isDev: false, isProductionDeployment: true }));
+
+  for (const [label, map] of [
+    ["desenvolvimento", devMap],
+    ["preview", previewMap],
+    ["produção", prodMap],
+  ]) {
+    for (const key of [
+      "Content-Security-Policy",
+      "X-Content-Type-Options",
+      "X-Frame-Options",
+      "Referrer-Policy",
+      "Cross-Origin-Opener-Policy",
+      "Permissions-Policy",
+    ]) {
+      assert.ok(map[key], `cabeçalho ${key} ausente em ${label}`);
+    }
+    assert.equal(map["X-Content-Type-Options"], "nosniff");
+    assert.equal(map["X-Frame-Options"], "DENY");
+    assert.equal(map["Referrer-Policy"], "strict-origin-when-cross-origin");
+    assert.match(map["Content-Security-Policy"], /default-src 'self'/);
+    assert.match(map["Content-Security-Policy"], /frame-ancestors 'none'/);
+    assert.match(map["Permissions-Policy"], /camera=\(\), microphone=\(\), geolocation=\(\)/);
+  }
+
+  assert.equal(
+    devMap["Strict-Transport-Security"],
+    undefined,
+    "HSTS não pode ser enviado em desenvolvimento (prenderia o navegador ao localhost)"
+  );
+  assert.equal(
+    previewMap["Strict-Transport-Security"],
+    undefined,
+    "HSTS não pode ser enviado em preview"
+  );
+  assert.equal(prodMap["Strict-Transport-Security"], HSTS_HEADER_VALUE);
+  assert.match(prodMap["Strict-Transport-Security"], /^max-age=\d+$/);
+  assert.doesNotMatch(
+    prodMap["Strict-Transport-Security"],
+    /includeSubDomains|preload/i,
+    "HSTS sem includeSubDomains/preload para não ser irreversível"
+  );
+  assert.ok(
+    HSTS_MAX_AGE_SECONDS >= 31_536_000,
+    "HSTS deve cobrir ao menos um ano"
+  );
+  assert.equal(buildSecurityHeaders({ isDev: false, isProductionDeployment: true }).length, 7);
+
+  // CSP: desenvolvimento libera unsafe-eval/WebSocket; produção não.
+  assert.match(devMap["Content-Security-Policy"], /'unsafe-eval'/);
+  assert.match(devMap["Content-Security-Policy"], /connect-src 'self' ws: wss:/);
+  assert.doesNotMatch(prodMap["Content-Security-Policy"], /unsafe-eval/);
+  assert.match(prodMap["Content-Security-Policy"], /connect-src 'self'(;|$)/);
+  assert.equal(
+    buildContentSecurityPolicy({ isDev: false }),
+    prodMap["Content-Security-Policy"]
+  );
+});
+
+test("next.config.mjs aplica o módulo puro e gateia HSTS por VERCEL_ENV de produção", () => {
+  const nextConfig = read("next.config.mjs");
+
+  assert.match(
+    nextConfig,
+    /import \{ buildSecurityHeaders \} from "\.\/src\/modules\/site\/security-headers\.mjs"/
+  );
+  assert.match(
+    nextConfig,
+    /isProductionDeployment:\s*process\.env\.VERCEL_ENV === "production"/,
+    "HSTS depende do deploy de produção da Vercel"
+  );
+  assert.doesNotMatch(
+    nextConfig,
+    /Strict-Transport-Security/,
+    "o cabeçalho HSTS vive no módulo puro, sem duplicação no config"
   );
 });
 
