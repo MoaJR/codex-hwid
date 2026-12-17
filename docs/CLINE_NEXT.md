@@ -24,37 +24,39 @@ Não apague o histórico útil deste arquivo: substitua apenas o registro da ses
 
 ---
 
-## Registro da sessão atual — 17/12/2026 (Hardening de Estado da Agenda Gráfica, Guardas *No-op* de Exceções, A11y e Testes de Contrato — 53/53 Pure-Node Unit Pass; Bloqueio Offline para `npm ci`/TS/Playwright nesta VM)
+## Registro da sessão atual — 17/12/2026 (Consolidação PRs #6 e #7: Hardening de Estado, Foco em Modais, Rolagem Touch, A11y Slider/Botões e Preservação de Janela Remota)
 
-1. **Correções de estado e UX nos diálogos e ações da agenda (`src/components/scheduling/staff-agenda-dialogs.tsx`, `src/components/scheduling/staff-agenda-workspace.tsx`)**:
-   - `NewAppointmentDialog`: `useEffect` passa a redefinir `patientId`, `serviceCode` e `slotIso` de forma limpa na abertura quando `initialServiceCode`/`initialSlotIso` vêm vazios, e removeu `patientId` das dependências do efeito (corrigindo o bug em que trocar o paciente no `<select>` revertia para `initialPatientId`).
+1. **Correções de estado em diálogos e ações da agenda (PR #6 — `src/components/scheduling/staff-agenda-dialogs.tsx`, `staff-agenda-workspace.tsx`)**:
+   - `NewAppointmentDialog`: `useEffect` redefine `patientId`, `serviceCode` e `slotIso` na abertura quando `initialServiceCode`/`initialSlotIso` vêm vazios e removeu `patientId` das dependências do efeito (evitando reversão ao trocar paciente no `<select>`).
    - `NewPatientDialog`: limpa `name`, `email`, `password`, `submitting` e `errorMsg` nas transições de abertura/fechamento.
-   - `RescheduleAppointmentDialog`: zera `selectedSlot` sempre que `appointment?.id` muda, evitando reuso acidental do slot selecionado em consulta anterior.
-   - `StaffAgendaWorkspace`: converteu `handleQuickBlockSlot` para função assíncrona sem closure obsoleta (`useCallback(..., [])`) sobre `handleAddException`, e limpou `newApptServiceCode`, `newApptSlotIso`, `clickedSlotLabel` e `clickedSlotStartsAt` nos acionadores `+ Agendar` (lista/cards de pacientes e `onOpenNewAppointmentForPatient` no drawer).
+   - `RescheduleAppointmentDialog`: zera `selectedSlot` sempre que `appointment?.id` muda.
+   - `StaffAgendaWorkspace`: `handleQuickBlockSlot` convertido em função assíncrona regular (sem closure obsoleta sobre `handleAddException`), e ações `+ Agendar` (lista/cards de pacientes e `onOpenNewAppointmentForPatient`) limpam `newApptServiceCode`, `newApptSlotIso`, `clickedSlotLabel` e `clickedSlotStartsAt`.
+   - `AgendaCalendarView`: botões inline `.agenda-band-block-remove` receberam `aria-label` descritivo (`"Liberar bloqueio de horário"` / `"Remover turno extra de horário"`).
 
-2. **Guardas de rede e acessibilidade na grade (`src/components/scheduling/agenda-calendar-view.tsx`)**:
-   - `executeLaneDrop` e `onEndResize` passam a ignorar solturas/redimensionamentos *no-op* de exceções (`startsAt` e `endsAt` inalterados, com checagem *null-safe* de `rawEx`), evitando requisições redundantes `PATCH /api/medico/availability/[id]`, consumo de `ApiRateLimit` e auditorias desnecessárias.
-   - Botões inline `.agenda-band-block-remove` receberam `aria-label` explícito (`"Liberar bloqueio de horário"` / `"Remover turno extra de horário"`).
+2. **Estabilidade de foco no `PanelDialog` (PR #7 — `src/components/dashboard/panel-dialog.tsx`)**:
+   - `onClose` movido para `onCloseRef` atualizado via `useEffect`, removendo `onClose` das dependências do efeito de foco/teclado (`[open]`). Elimina perda/roubo de foco durante re-renderizações periódicas do pai (ex.: ticker de 30s em `StaffAgendaWorkspace`).
 
-3. **Cobertura de testes de contrato (`tests/agenda-contracts.test.mjs`)**:
-   - Adicionados 3 testes puros Node verificando os resets dos três diálogos, remoção da closure obsoleta de `handleQuickBlockSlot`, limpeza do estado de slot clicado nas ações de paciente, segurança de `rawEx` nulo, guarda *no-op* em ambos os fluxos de exceção e `aria-label` nos botões de bloqueio/abertura extra.
+3. **Rolagem touch vertical, controle slider por teclado e guarda anti-*PATCH* no-op (PRs #6 e #7 — `src/modules/scheduling/calendar-layout.mjs`, `calendar-layout.d.mts`, `src/components/scheduling/agenda-calendar-view.tsx`, `src/app/globals.css`)**:
+   - Criado `computeSteppedExceptionBounds` para ajuste incremental seguro de duração de exceções (`changed` booleano + limites configuráveis).
+   - Em `.agenda-day-lane`, interações com `e.pointerType === "touch"` não capturam ponteiro nem acionam seleção por arraste ao rolar a grade; toques curtos sem deslocamento continuam abrindo agendamento no slot, mantendo `drag-to-create` completo em mouse/caneta.
+   - Alça `.agenda-band-resize-handle` passou a expor `role="slider"`, `tabIndex={0}`, `aria-orientation="vertical"`, `aria-valuetext` e ajuste por setas (`ArrowUp`/`ArrowDown`/`ArrowLeft`/`ArrowRight`), com foco visível via token em `src/app/globals.css` (zero hex literal).
+   - Soltura (`executeLaneDrop`) e fim de redimensionamento (`onEndResize`) verificam alteração efetiva de timestamp (`unchanged`, null-safe) antes de chamar `onUpdateException`.
 
-4. **Contexto consolidado (sessão anterior de 17/12/2026 e produção, mantido)**:
-   - Agenda Gráfica Interativa Avançada com Drag-and-Drop (`src/modules/scheduling/calendar-layout.mjs`, `PATCH /api/medico/availability/[id]`, dock de pacientes, alternância 5d/7d, passo `15m/30m/60m`, barra de ocupação, `Semana`/`Dia`/`Mês`, janela navegável `?from=&to=` até 93 dias) e Roadmap Clínico Fase 6 (`docs/ROADMAP_CLINICAL.md`, Fases 6A–6F com *Gates* G1–G4) permanecem vigentes; escopo clínico continua estritamente bloqueado até o fechamento dos *Gates*.
-   - Produção (`https://drdouglasvaz.vercel.app`) verificada em sessão anterior (somente leitura): `/primeiro-acesso` encerrado com conta titular única ativada; `/sobre` e `/privacidade` com `"Pós Graduado em Psiquiatria"` dinâmico; resta ao titular preencher `/painel/administracao/configuracoes` (CRM/RQE, canais e e-mail LGPD **D1**).
+4. **Acessibilidade por teclado/toque e consistência de janela remota (PR #7 — `src/components/scheduling/staff-agenda-workspace.tsx`, `src/components/scheduling/staff-availability-tab.tsx`)**:
+   - `StaffAvailabilityTab` passou a oferecer botões `-30 min` e `+30 min` (`onUpdateException`) tanto na tabela desktop quanto nos cards mobile.
+   - Adicionados botões focáveis `Detalhes` (consultas, incluindo mobile para todos os status) e `Ficha` (solicitações e pacientes) em desktop e mobile.
+   - `handleAddException` memoizado com `useCallback` e `activeRemoteRangeRef` preservando/ressincronizando a janela remota navegada (`?from=&to=`) após `router.refresh()`.
 
-5. **Checks validados em 17/12/2026 (fatos observados nesta VM)**:
-   - `node --test` nos 11 arquivos de teste puros Node (`tests/agenda-contracts.test.mjs`, `calendar-layout`, `design-tokens`, `dev-live-reload`, `editorial-workflow`, `institutional-settings`, `panel-access`, `publication`, `role-matrix`, `scheduling-engine`, `web-provisioning`): **53/53 aprovados (`fail 0`)**, incluindo verificação de tokens visuais (`tokens.css` oficial, zero hex em `globals.css`, classes CSS e suporte `320px`).
-   - `prettier --check` nos 3 arquivos `.tsx` editados: parsing sintático válido sem erros JSX/TSX.
-   - `npm run services:check` e `npm run auth:check -- --report-only`: executados (`AUTH_ENABLED=false`, `DATABASE_URL` ausente).
-   - **Limitações de ambiente não validadas nesta VM**: `registry.npmjs.org` inacessível (`EAI_AGAIN`), portanto `npm ci`, `tests/privacy-and-retention.test.mjs` e `tests/security-contracts.test.mjs` (`ERR_MODULE_NOT_FOUND: @prisma/client`, resultando em `53 pass / 2 fail` no `npm test` geral), `npm run typecheck`, `npm run build:next`, PostgreSQL local (`db:inspect:schema`/`scheduling:check`/`privacy:check`) e `npm run e2e:frontend` (Playwright desktop/mobile) **não puderam ser executados aqui** e devem rodar antes da liberação final.
+5. **Contexto consolidado (mantido para continuidade)**:
+   - Produção (`https://drdouglasvaz.vercel.app`) verificada anteriormente em leitura: `/api/health` `200`, `/api/auth/get-session` `200`, `/primeiro-acesso` encerrado com conta titular única ativada; `/sobre` e `/privacidade` com `"Pós Graduado em Psiquiatria"` dinâmico; resta ao titular preencher `/painel/administracao/configuracoes` (CRM/RQE, canais e e-mail LGPD **D1**).
+   - Agenda Gráfica base (`Semana`/`Dia`/`Mês`, `TimeGrid`, drag-and-drop avançado, `PATCH /api/medico/availability/[id]`) e Roadmap Clínico Fase 6 (`docs/ROADMAP_CLINICAL.md`, Fases 6A–6F com *Gates* G1–G4) vigentes; escopo clínico permanece bloqueado até o fechamento dos Gates.
 
 ---
 
-## Próxima tarefa — Validação completa em ambiente online (`typecheck`/`build`/Playwright) e Fechamento dos Gates G1–G4 (`docs/ROADMAP_CLINICAL.md`)
+## Próxima tarefa — Validação Online Completa das Melhorias + Fechamento dos Gates G1–G4 (`docs/ROADMAP_CLINICAL.md`)
 
-1. **Validação obrigatória das alterações recentes em ambiente com npm registry + PostgreSQL 17 local**:
-   - Executar `npm ci`, `npm test`, `npm run typecheck`, `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next` (restaurando `tsconfig.json` se alterado) e a suíte Playwright em `desktop-chromium` e `mobile-chromium` (`E2E_CONFIRM=E2E npm run e2e:frontend`) para confirmar visualmente em `1280px`/`768px`/`375px`/`320px` e adicionar testes E2E interativos dos fluxos de reset de diálogo, `handleQuickBlockSlot` e soltura *no-op* de exceções em `tests/e2e/scheduling-and-portal.spec.ts`.
+1. **Executar suíte completa em ambiente com dependências e Postgres (`E2E_CONFIRM=E2E`)**:
+   - Rodar `npm ci`, `npm test`, `npm run typecheck`, `NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next` e `npm run e2e:frontend` (desktop e mobile no Playwright para resets de diálogos, `PanelDialog`, rolagem touch na grade, slider por setas e botões `-30 min`/`+30 min` / `Detalhes` / `Ficha`).
 2. **Fechamento dos Gates G1–G4 antes de abrir tabelas de saúde (`docs/ROADMAP_CLINICAL.md` §2)**:
    - Preencher em Produção (`/painel/administracao/configuracoes`) os dados institucionais confirmados pelo Dr. Douglas Vaz e o e-mail oficial LGPD (**D1**);
    - Obter aprovação formal para a política **D7** (retenção de 5 anos para `AppointmentRequest` decididas em `docs/PRIVACY.md` e `docs/DECISIONS.md`);

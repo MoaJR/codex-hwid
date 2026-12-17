@@ -251,6 +251,21 @@ export function computeResizedExceptionRange(params: {
   timezone?: string;
 }): DraggedRangeResult;
 
+export interface SteppedExceptionBoundsResult {
+  startsAtIso: string;
+  endsAtIso: string;
+  durationMinutes: number;
+  changed: boolean;
+}
+
+export function computeSteppedExceptionBounds(params: {
+  startsAtIso: string;
+  endsAtIso: string;
+  deltaEndMinutes: number;
+  minDurationMinutes?: number;
+  maxDurationMinutes?: number;
+}): SteppedExceptionBoundsResult;
+
 export function computeDayOccupancy(params: {
   dateKey: string;
   timezone?: string;

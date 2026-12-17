@@ -601,6 +601,41 @@ export function computeResizedExceptionRange({
   };
 }
 
+export function computeSteppedExceptionBounds({
+  startsAtIso,
+  endsAtIso,
+  deltaEndMinutes,
+  minDurationMinutes = 15,
+  maxDurationMinutes = 24 * 60,
+}) {
+  const startMs = Date.parse(startsAtIso);
+  const endMs = Date.parse(endsAtIso);
+  if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) {
+    return {
+      startsAtIso,
+      endsAtIso,
+      durationMinutes: 0,
+      changed: false,
+    };
+  }
+
+  const minDur = Math.max(5, minDurationMinutes);
+  const maxDur = Math.max(minDur, maxDurationMinutes);
+  const currentDurationMinutes = Math.round((endMs - startMs) / 60_000);
+  const nextDurationMinutes = Math.min(
+    maxDur,
+    Math.max(minDur, currentDurationMinutes + deltaEndMinutes)
+  );
+  const nextEndsAtIso = new Date(startMs + nextDurationMinutes * 60_000).toISOString();
+
+  return {
+    startsAtIso: new Date(startMs).toISOString(),
+    endsAtIso: nextEndsAtIso,
+    durationMinutes: nextDurationMinutes,
+    changed: nextDurationMinutes !== currentDurationMinutes,
+  };
+}
+
 export function computeDayOccupancy({
   dateKey,
   timezone = "America/Sao_Paulo",

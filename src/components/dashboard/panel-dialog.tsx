@@ -30,6 +30,11 @@ export function PanelDialog({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const previousActiveRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -64,7 +69,7 @@ export function PanelDialog({
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -98,14 +103,14 @@ export function PanelDialog({
         window.requestAnimationFrame(() => restoreEl.focus());
       }
     };
-  }, [open, onClose]);
+  }, [open]);
 
   const handleDrawerDragEnd = (
     _event: MouseEvent | TouchEvent | PointerEvent,
     info: PanInfo
   ) => {
     if (info.offset.x > 95 || info.velocity.x > 480) {
-      onClose();
+      onCloseRef.current();
     }
   };
 
@@ -122,7 +127,7 @@ export function PanelDialog({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            onClick={onClose}
+            onClick={() => onCloseRef.current()}
             aria-hidden="true"
           />
 
