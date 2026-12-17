@@ -216,12 +216,45 @@ test("contratos do PEP: DOCTOR exclusivo, step-up, imutabilidade e auditoria sem
   assert.doesNotMatch(migration, /DROP |TRUNCATE|DELETE FROM|ALTER COLUMN .* NOT NULL/i);
 });
 
-test("PEP ainda não expõe tela nem anuncia dados de saúde: UI e /privacidade ficam para a entrega seguinte", () => {
+test("Fase 6A expõe a UI do prontuário apenas para DOCTOR, com reforço de autenticação e D8 publicada em /privacidade", () => {
   const privacyPage = read("src/app/privacidade/page.tsx");
-  const panelAccess = read("src/modules/account/panel-access.mjs");
+  const listPage = read("src/app/painel/prontuarios/(lista)/page.tsx");
+  const detailPage = read("src/app/painel/prontuarios/[id]/page.tsx");
+  const stepUpForm = read("src/components/clinical/clinical-step-up-form.tsx");
+  const editor = read("src/components/clinical/encounter-editor.tsx");
+  const drawer = read("src/components/scheduling/staff-appointment-drawer.tsx");
 
-  assert.match(privacyPage, /Sem prontuário eletrônico neste marco/i);
-  assert.doesNotMatch(panelAccess, /prontuarios/i);
-  assert.equal(fs.existsSync(path.join(ROOT, "src/app/painel/prontuarios")), false);
+  // Páginas protegidas no servidor por clinical.read (exclusivo de DOCTOR)
+  assert.match(listPage, /requirePermissionPage\(PERMISSIONS\.CLINICAL_READ\)/);
+  assert.match(detailPage, /requirePermissionPage\(PERMISSIONS\.CLINICAL_READ\)/);
+  assert.match(detailPage, /openClinicalEncounter\(actor, id\)/);
+  assert.match(detailPage, /STEP_UP_REQUIRED/);
+
+  // Fluxo de UI consome apenas as rotas do PEP e pede reautenticação (G4-A)
+  assert.match(stepUpForm, /\/api\/clinical\/step-up/);
+  assert.match(editor, /\/api\/clinical\/encounters\/\$\{initial\.id\}/);
+  assert.match(editor, /\/finalize`/);
+  assert.match(editor, /\/addendums`/);
+  assert.match(editor, /STEP_UP_REQUIRED/);
+
+  // Loading escopado nunca acima do editor [id] (preserva o 404 real de notFound)
+  assert.equal(
+    fs.existsSync(path.join(ROOT, "src/app/painel/prontuarios/(lista)/loading.tsx")),
+    true
+  );
+  assert.equal(fs.existsSync(path.join(ROOT, "src/app/painel/prontuarios/loading.tsx")), false);
+  assert.equal(
+    fs.existsSync(path.join(ROOT, "src/app/painel/prontuarios/[id]/loading.tsx")),
+    false
+  );
+
+  // Atalho contextual na agenda só é renderizado quando o ator é médico
+  assert.match(drawer, /canOpenClinicalRecord/);
+  assert.match(drawer, /\/painel\/prontuarios\?paciente=/);
+
+  // D8 publicada em /privacidade quando a Fase 6A passa a existir no código
+  assert.match(privacyPage, /Art\. 11,\s*II/i);
+  assert.match(privacyPage, /tutela da saúde/i);
+  assert.doesNotMatch(privacyPage, /Sem prontuário eletrônico neste marco/i);
 });
 
