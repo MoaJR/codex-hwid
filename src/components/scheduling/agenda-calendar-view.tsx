@@ -288,6 +288,11 @@ function CalendarBackgroundBand({
             <button
               type="button"
               className="agenda-band-block-remove"
+              aria-label={
+                band.kind === "BLOCK"
+                  ? "Liberar bloqueio de horário"
+                  : "Remover turno extra de horário"
+              }
               disabled={busy}
               onClick={(ev) => {
                 ev.stopPropagation();
@@ -918,7 +923,8 @@ export function AgendaCalendarView({
         Date.parse(preview.startsAtIso) === Date.parse(payload.exception.startsAt);
       const sameEnd =
         Date.parse(preview.endsAtIso) === Date.parse(payload.exception.endsAt);
-      if (!sameStart || !sameEnd) {
+      const unchanged = sameStart && sameEnd;
+      if (!unchanged) {
         onUpdateException(payload.exception.id, preview.startsAtIso, preview.endsAtIso);
       }
     }
@@ -1464,15 +1470,14 @@ export function AgendaCalendarView({
                               if (!resizingEx || resizingEx.pointerId !== pid) return;
                               const done = resizingEx;
                               setResizingEx(null);
-                              const sameStart =
-                                done.originalStartsAt !== "" &&
-                                Date.parse(done.preview.startsAtIso) ===
-                                  Date.parse(done.originalStartsAt);
-                              const sameEnd =
-                                done.originalEndsAt !== "" &&
-                                Date.parse(done.preview.endsAtIso) ===
-                                  Date.parse(done.originalEndsAt);
-                              if (!sameStart || !sameEnd) {
+                              const unchanged = Boolean(
+                                rawEx &&
+                                  Date.parse(done.preview.startsAtIso) ===
+                                    Date.parse(done.originalStartsAt || rawEx.startsAt) &&
+                                  Date.parse(done.preview.endsAtIso) ===
+                                    Date.parse(done.originalEndsAt || rawEx.endsAt)
+                              );
+                              if (!unchanged) {
                                 onUpdateException?.(
                                   done.exceptionId,
                                   done.preview.startsAtIso,

@@ -496,3 +496,24 @@ Não usar dados pessoais ou de saúde reais até os controles operacionais e a p
   - Builds de preview da Vercel (`prisma generate` + `next build` + TypeScript strict) aprovados nos PRs #4, #3 e #2, e verificado novamente no PR #5 antes do merge.
   - **Limitação offline desta VM**: `tests/privacy-and-retention.test.mjs`, `tests/security-contracts.test.mjs` (importam `@prisma/client`) e Playwright (`npm run e2e:frontend`) aguardam execução em ambiente com dependências npm e PostgreSQL 17 local.
 
+
+---
+
+## Correções de estado da Agenda Gráfica, guardas de PATCH no-op, A11y e testes de contrato — 17/12/2026
+
+- **Diálogos operacionais da agenda (`src/components/scheduling/staff-agenda-dialogs.tsx`)**:
+  - `NewAppointmentDialog`: corrigida a sincronização de estado ao abrir para limpar `serviceCode` e `slotIso` quando `initialServiceCode`/`initialSlotIso` não são informados e removido `patientId` da lista de dependências do `useEffect` (evitando reversão automática ao trocar o paciente no `<select>`).
+  - `NewPatientDialog`: adicionada limpeza explícita de `name`, `email`, `password`, `submitting` e `errorMsg` nas transições de abertura/fechamento.
+  - `RescheduleAppointmentDialog`: adicionado `useEffect` para zerar `selectedSlot` quando `appointment?.id` muda, evitando herança de horário selecionado em outra consulta.
+- **Estado do workspace e grade interativa (`src/components/scheduling/staff-agenda-workspace.tsx`, `src/components/scheduling/agenda-calendar-view.tsx`)**:
+  - `handleQuickBlockSlot` convertido em função assíncrona regular para eliminar closure obsoleta de `useCallback(..., [])` sobre `handleAddException`.
+  - Ações `+ Agendar` (lista/cards de pacientes e `onOpenNewAppointmentForPatient` do drawer) agora limpam `newApptServiceCode`, `newApptSlotIso`, `clickedSlotLabel` e `clickedSlotStartsAt` ao abrir o diálogo.
+  - `AgendaCalendarView`: `executeLaneDrop` e `onEndResize` passam a ignorar operações *no-op* quando `startsAt` e `endsAt` da exceção permanecem inalterados (com verificação *null-safe* em `rawEx`), evitando chamadas redundantes `PATCH /api/medico/availability/[id]` e consumo de cota/auditoria; botões `.agenda-band-block-remove` receberam `aria-label` descritivo (`"Liberar bloqueio de horário"` / `"Remover turno extra de horário"`).
+- **Novos testes de contrato (`tests/agenda-contracts.test.mjs`)**:
+  - Adicionados 3 testes de contrato cobrindo reset de diálogos, remoção de closure obsoleta, limpeza do estado de slot clicado, segurança contra `rawEx` nulo, guarda *no-op* de exceções e `aria-label` nas faixas de bloqueio/abertura extra.
+- **Verificações executadas neste ambiente**:
+  - **11 arquivos Node puros** (`node --test tests/agenda-contracts.test.mjs tests/calendar-layout.test.mjs tests/design-tokens.test.mjs tests/dev-live-reload.test.mjs tests/editorial-workflow.test.mjs tests/institutional-settings.test.mjs tests/panel-access.test.mjs tests/publication.test.mjs tests/role-matrix.test.mjs tests/scheduling-engine.test.mjs tests/web-provisioning.test.mjs`): **53/53** aprovados (`fail 0`).
+  - `npm run services:check` e `npm run auth:check -- --report-only`: executados com saída limpa (`AUTH_ENABLED=false`, sem `DATABASE_URL`).
+  - `prettier --check` nos 3 arquivos `.tsx` modificados: parse sintático válido (sem erros de sintaxe JSX/TSX).
+  - `npm test` completo: **53/55** aprovados; `tests/privacy-and-retention.test.mjs` e `tests/security-contracts.test.mjs` falharam apenas por ausência de `@prisma/client` sem `node_modules`.
+  - **Bloqueio de ambiente nesta VM**: `registry.npmjs.org` indisponível (`getaddrinfo EAI_AGAIN`), impedindo `npm ci`, `npm run typecheck`, `npm run build:next`, Docker PostgreSQL e Playwright E2E (`desktop-chromium` / `mobile-chromium`) neste ambiente; permanecem pendentes de validação em ambiente com dependências instaladas e PostgreSQL 17.

@@ -383,7 +383,7 @@ test("calendar view preserves touch vertical scrolling, slider keyboard controls
   assert.match(calendarSrc, /role="slider"/);
   assert.match(calendarSrc, /aria-orientation="vertical"/);
   assert.match(calendarSrc, /computeSteppedExceptionBounds/);
-  assert.match(calendarSrc, /if \(!sameStart \|\| !sameEnd\)/);
+  assert.match(calendarSrc, /if \(!unchanged\)/);
 
   assert.match(availTabSrc, /computeSteppedExceptionBounds/);
   assert.match(availTabSrc, /-30 min/);
