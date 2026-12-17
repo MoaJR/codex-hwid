@@ -50,6 +50,8 @@
 | /api/paciente/appointment-requests/[id]/withdraw | POST protegido de retirada da própria pendência, com versão |
 | /api/paciente/appointments/[id]/cancel | POST protegido de cancelamento do próprio atendimento confirmado |
 | /api/medico/appointment-requests | GET protegido da fila de solicitações pendentes |
+| /api/paciente/documents | GET protegido (lista os próprios documentos do paciente) e POST protegido (`multipart/form-data`, origem canônica, limite de 10 MiB, MIME + magic bytes `application/pdf`/`image/jpeg`/`image/png`, rate limit, allowlist de resposta) — Fase 6C, branch `feat/fase6-onda1` |
+| /api/paciente/documents/[id]/download | GET protegido do próprio documento (anexo, `nosniff`, `private, no-store`, auditoria `PRIVATE_DOCUMENT_DOWNLOADED`); documento de terceiro responde 404 — Fase 6C |
 | /api/medico/appointment-requests/[id]/approve | POST protegido; aprova e cria a consulta na mesma transação |
 | /api/medico/appointment-requests/[id]/reject | POST protegido; recusa a solicitação preservando o registro |
 | /api/health | Saúde da aplicação, não verifica banco |

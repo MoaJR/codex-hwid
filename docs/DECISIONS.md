@@ -309,3 +309,20 @@ Esta decisão atualiza a apresentação e a organização de navegação; não a
 
 **Consequências.** Os Gates G1–G4 deixam de bloquear o desenvolvimento; a Onda 1 (6C fundação + 6A PEP + 6B documentos) começa na branch `feat/fase6-onda1`. Nenhuma migration, model ou rota clínica foi criada nesta entrada — apenas o registro das decisões e os ajustes de guarda.
 
+
+---
+
+## 2026-12-17 — Fase 6C (fundação): cofre privado de documentos, criptografia de envelope e storage privado
+
+**Contexto.** Com G3 decidido (PDF/A próprio + certificado em nuvem Vidaas/BirdID; storage privado Vercel Blob) e a Onda 1 autorizada em branch/PR, a fundação da Fase 6C precisava existir antes do prontuário: validação de arquivo confiável, armazenamento 100% privado sem URL pública, criptografia de envelope para narrativas e política de acesso estrita (paciente só nos próprios documentos; `SECRETARY`/`ADMIN` isolado sem acesso).
+
+**Escolhas.**
+1. **Criptografia** em `src/modules/clinical/crypto.mjs` (puro, `node:crypto`): `AES-256-GCM` com IV aleatório de 12 bytes, AAD canônico por recurso/campo (`buildClinicalEnvelopeAad`), `keyVersion` para rotação, `sha256Hex`/`sha256HexBytes` e leitura fail-closed de chave (32 bytes base64). Falhas usam códigos (`CLINICAL_DECRYPT_FAILED`, `CLINICAL_KEY_INVALID`), nunca ecoam texto claro ou a chave.
+2. **Validação de arquivo** em `src/modules/clinical/document-files.mjs`: allowlist `application/pdf`, `image/jpeg`, `image/png`; detecção por *magic bytes*; rejeição de HTML/SVG/executável; limite de 10 MiB; MIME declarado precisa bater com o detectado; chave de storage opaca `private-documents/<uuid>.<ext>` (sem nome de arquivo original, sem PII).
+3. **Storage** em `src/providers/storage/private-storage.ts` (server-only) + `src/modules/clinical/storage-config.mjs`: provedor `vercel-blob` com `access: "private"` exige `BLOB_READ_WRITE_TOKEN` (ou `BLOB_STORE_ID` + `VERCEL_OIDC_TOKEN`) apenas do ambiente; `local` é aceito somente fora de produção (`CLINICAL_STORAGE_DIR` ou diretório privado do sistema); produção sem credencial falha fechado (`503`). Nenhuma URL pública é emitida — a entrega é streaming autenticado com `Content-Disposition: attachment`, `nosniff` e `Cache-Control: private, no-store`.
+4. **Persistência** aditiva (`20261217190000_add_private_document`): `PrivateDocument` + enum `PrivateDocumentKind`, FKs `Restrict` para `Patient` e `User`, checks de tamanho, MIME e formato do `sha256` (21 tabelas, 11 enums, 16 checks; `db:inspect:schema` atualizado e validado localmente).
+5. **Autorização e API**: `patient.document` para o próprio paciente (nunca equipe), `clinical.read`/`clinical.write` exclusivos de `DOCTOR`; `POST /api/paciente/documents` (multipart, origem canônica, rate limit por usuário, allowlist) e `GET /api/paciente/documents/[id]/download` (documento de terceiro responde 404); transação com auditoria `PRIVATE_DOCUMENT_UPLOADED`/`DOWNLOADED`/`DOWNLOAD_DENIED` sem PII; remoção best-effort do objeto se a gravação falhar.
+6. **Dependência nova**: `@vercel/blob@^2.9.0` (aprovada por G3), com credencial somente em segredo de ambiente e nunca no banco ou no cliente.
+
+**Consequências.** O cofre privado está pronto para receber a Fase 6A (prontuário) e 6B (documentos assinados) sem nova infraestrutura. A UI do paciente para `/painel/documentos` (módulo do portal) fica para a entrega seguinte, junto do PEP. Nada foi publicado: a branch `feat/fase6-onda1` não foi mesclada em `main`, não há deploy e a produção continua sem escopo clínico ativo. Guardas: `tests/clinical-foundation.test.mjs` (7 casos) e `tests/role-matrix.test.mjs` (escopo clínico e documentos privados).
+

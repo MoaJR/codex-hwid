@@ -20,6 +20,9 @@ export const PERMISSIONS = Object.freeze({
   APPOINTMENT_REQUEST: "appointment.request",
   APPOINTMENT_REQUEST_CANCEL: "appointment.request.cancel",
   APPOINTMENT_CANCEL: "appointment.cancel",
+  CLINICAL_READ: "clinical.read",
+  CLINICAL_WRITE: "clinical.write",
+  PATIENT_DOCUMENT: "patient.document",
 });
 
 /**
@@ -150,6 +153,26 @@ export function evaluateAccess(actor, permission, scope = {}) {
         return { allowed: false, reason: "PATIENT_OWNERSHIP_REQUIRED" };
       }
       return { allowed: true, reason: "PATIENT_OWN_ACTION" };
+    }
+
+    // Escopo clínico (Fases 6A/6C, Gates G1–G4 liberados em 17/12/2026):
+    // exclusivo de DOCTOR. Nunca é herdado por ADMIN isolado, SECRETARY ou PATIENT.
+    case PERMISSIONS.CLINICAL_READ:
+    case PERMISSIONS.CLINICAL_WRITE:
+      return hasRole(ROLES.DOCTOR)
+        ? { allowed: true, reason: "DOCTOR_CLINICAL_SCOPE" }
+        : { allowed: false, reason: "DOCTOR_REQUIRED" };
+
+    // Documentos do próprio paciente (Fase 6C): somente PATIENT, nunca equipe,
+    // e somente quando o titular derivado no servidor coincide com o ator.
+    case PERMISSIONS.PATIENT_DOCUMENT: {
+      if (!hasRole(ROLES.PATIENT) || isStaff) {
+        return { allowed: false, reason: "PATIENT_ROLE_REQUIRED" };
+      }
+      if (typeof scope.patientUserId !== "string" || scope.patientUserId !== actor.userId) {
+        return { allowed: false, reason: "PATIENT_OWNERSHIP_REQUIRED" };
+      }
+      return { allowed: true, reason: "PATIENT_OWN_DOCUMENT_ACTION" };
     }
 
     default:
