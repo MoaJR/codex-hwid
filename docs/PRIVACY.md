@@ -114,6 +114,7 @@ As seis decisões abaixo foram aprovadas pelo responsável em 10/11/2026 com os 
 **Proposta.** Manter por 5 anos após a decisão as solicitações recusadas, retiradas e expiradas, alinhadas à trilha de auditoria; a solicitação aprovada permanece vinculada à consulta, que segue a retenção de 20 anos. Pendências vencidas são apenas transicionadas para `EXPIRED`; nenhuma linha é apagada por `npm run retention:apply` nesta fase.
 **Impacto técnico.** `scripts/apply-retention.mjs` contabiliza pendências expiradas e publica a política; a exclusão física exigiria aprovação explícita e procedimento próprio por causa das FKs `Restrict`.
 **Status.** Proposta registrada em 10/11/2026 com a implementação da 5B; **sem aprovação** até decisão do responsável.
+**Dossiê de fechamento (17/12/2026).** O texto proposto de registro de D7, o checklist de D1, o rascunho do aditivo de dados sensíveis de saúde (Art. 11, II, "f"), os comparativos dos Gates G3/G4 e o formulário de decisão estão em `docs/GATES_G1_G4.md`. Nenhum item desse dossiê está aprovado e o rascunho do aditivo não substitui revisão jurídica nem descreve tratamento já existente.
 
 ## 6. Critérios para liberar a Fase 5B
 

@@ -41,6 +41,8 @@ Antes de aplicar a primeira migration da Fase 6A em Produção e operar com dado
 | **G4** | **Aberto** | Estratégia de reforço de autenticação clínica. **Nota técnica:** Better Auth instalado `1.7.30` traz `two-factor` (TOTP) e **não** traz plugin de *passkey* (`better-auth/plugins/passkey` não resolve); reautenticação recente (*fresh session*) ou step-up TOTP são viáveis sem nova dependência; passkey exigiria pacote adicional | Responsável escolhe entre *fresh session*, TOTP ou passkey |
 
 > **Regra de avanço (registrada em `docs/DECISIONS.md`, 17/12/2026):** nenhuma migration, permissão `clinical.*`/`prescription.*`, rota, API ou tela de saúde é criada enquanto G1–G3 estiverem abertos. Estado atual do código verificado no mesmo dia: 20 models operacionais (zero tabelas de saúde), 12 permissões sem escopo clínico, `PANEL_MODULES` com 6 módulos `implemented: true` e `/privacidade` declarando ausência de prontuário neste marco.
+>
+> **Dossiê operacional (17/12/2026):** `docs/GATES_G1_G4.md` concentra a linha de base técnica verificada, o passo a passo de D1, o texto proposto de D7, o rascunho do aditivo LGPD (Art. 11, II, “f”), os comparativos de G3 e G4, os critérios de evidência e o formulário de decisão. Nenhum item do dossiê está aprovado. A regra de avanço é verificada por `tests/clinical-gates.test.mjs`, que falha se qualquer gate estiver **Aberto** e o código contiver permissão, modelo, módulo ou rota clínica.
 
 ---
 

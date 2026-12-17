@@ -219,3 +219,16 @@ Esta decisão atualiza a apresentação e a organização de navegação; não a
 
 **Consequências.** O produto permanece sem dados de saúde e sem exposição regulatória até que o responsável aprove formalmente D7, informe D1/CRM/RQE, aprove o aditivo LGPD do Art. 11 e defina a modalidade de assinatura ICP-Brasil e o storage privado. O status e o item exato de decisão de cada gate estão em `docs/ROADMAP_CLINICAL.md` §2.1.
 
+---
+
+## 2026-12-17 — Dossiê de fechamento dos Gates G1–G4 e guarda automatizada de escopo clínico
+
+**Contexto.** A Etapa Preliminar de `docs/ROADMAP_CLINICAL.md` §5 depende de decisões do responsável (D7, D1, G2, G3 e G4), mas os itens estavam espalhados entre `ROADMAP_CLINICAL.md`, `PRIVACY.md`, `DECISIONS.md`, o código de retenção e o pacote instalado do Better Auth. Além disso, a “regra de avanço” de 17/12/2026 (não criar escopo clínico com gates abertos) existia apenas como texto, sem verificação automatizada.
+
+**Escolha.**
+1. Criado `docs/GATES_G1_G4.md`, dossiê operacional com a linha de base técnica verificada em 17/12/2026, o passo a passo de D1, o texto proposto de D7, o rascunho do aditivo LGPD de dados sensíveis (Art. 11, II, “f”) para `docs/PRIVACY.md` e `/privacidade`, o comparativo das opções de assinatura ICP-Brasil e de storage privado (G3), o comparativo das opções de reforço de autenticação verificadas contra o Better Auth 1.7.30 (G4), os critérios de evidência de fechamento e um formulário de decisão em branco.
+2. Criada a guarda `tests/clinical-gates.test.mjs`: enquanto qualquer gate estiver declarado **Aberto** em `docs/ROADMAP_CLINICAL.md` §2.1, o teste falha se existir permissão, modelo Prisma planejado da Fase 6, módulo implementado no painel, rota clínica em `src/app` ou remoção da declaração de ausência de prontuário em `/privacidade`; também impede que o formulário de decisão do dossiê seja preenchido sem decisão real e mantém D7 marcada como sem aprovação enquanto G1 estiver aberto.
+3. Nenhum gate foi declarado fechado e nenhuma aprovação, data ou evidência foi registrada em nome do responsável. Nenhuma linha de código clínico, migration, permissão, rota ou tela foi criada.
+
+**Consequências.** O fechamento dos gates passa a ter um caminho operacional único e verificável; o dossiê não substitui a decisão do responsável nem parecer jurídico. Quando o responsável decidir, a mesma alteração deve atualizar `docs/DECISIONS.md`, `docs/PRIVACY.md` §8, `scripts/apply-retention.mjs` (D7) e a linha de status em `docs/ROADMAP_CLINICAL.md` §2.1 — o que, por consequência, relaxa a guarda de escopo clínico de forma deliberada e rastreável.
+
