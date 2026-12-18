@@ -7,6 +7,7 @@ import {
   PRIVATE_DOCUMENT_MAX_BYTES,
   PRIVATE_DOCUMENT_MIME_TYPES,
 } from "@/modules/clinical/document-files.mjs";
+import { ISSUED_DOCUMENT_TYPE_LABELS } from "@/modules/clinical/issued-document-content.mjs";
 
 /**
  * Cofre privado do paciente (Fase 6C) — `/painel/documentos`.
@@ -22,6 +23,13 @@ export interface PatientDocumentItem {
   kind: "EXAM_UPLOAD" | "ISSUED_DOCUMENT";
   mimeType: string;
   sizeBytes: number;
+  createdAt: string;
+}
+
+/** Documento emitido pelo consultório para impressão (Fase 6B) — metadados apenas. */
+export interface PatientIssuedDocumentItem {
+  id: string;
+  type: string;
   createdAt: string;
 }
 
@@ -100,6 +108,20 @@ function downloadStampSp(iso: string, mimeType: string): string {
   return `${stamp}.${extensionLabel(mimeType)}`;
 }
 
+function issuedDownloadName(iso: string): string {
+  try {
+    const day = new Intl.DateTimeFormat("en-CA", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      timeZone: "America/Sao_Paulo",
+    }).format(new Date(iso));
+    return `documento-emitido-${day}.html`;
+  } catch {
+    return "documento-emitido.html";
+  }
+}
+
 function uploadErrorMessage(status: number, code?: string): string {
   if (status === 401) return "Sua sessão expirou. Entre novamente para enviar o documento.";
   if (status === 403) return "Apenas o próprio paciente pode enviar documentos.";
@@ -127,8 +149,10 @@ function downloadErrorMessage(status: number): string {
 
 export function PatientDocumentsWorkspace({
   initialItems,
+  initialIssuedItems = [],
 }: {
   initialItems: PatientDocumentItem[];
+  initialIssuedItems?: PatientIssuedDocumentItem[];
 }) {
   const router = useRouter();
   // IDs estáticos (sem `useId`) para que o HTML da SSR e a hidratação coincidam:
@@ -139,10 +163,22 @@ export function PatientDocumentsWorkspace({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [items, setItems] = useState<PatientDocumentItem[]>(initialItems);
+  const [issuedItems, setIssuedItems] =
+    useState<PatientIssuedDocumentItem[]>(initialIssuedItems);
   const [busy, setBusy] = useState<"upload" | string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [issuedDownloadError, setIssuedDownloadError] = useState<string | null>(null);
+
+  const orderedIssuedItems = useMemo(
+    () =>
+      [...issuedItems].sort((a, b) => {
+        const diff = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        return Number.isNaN(diff) ? 0 : diff;
+      }),
+    [issuedItems]
+  );
 
   const orderedItems = useMemo(
     () =>
@@ -252,6 +288,46 @@ export function PatientDocumentsWorkspace({
       setNotice("Download iniciado.");
     } catch {
       setDownloadError("Não foi possível baixar o documento agora. Tente novamente.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleIssuedDownload(item: PatientIssuedDocumentItem) {
+    if (busy !== null) return;
+    setIssuedDownloadError(null);
+    setNotice(null);
+    setBusy(item.id);
+    try {
+      const response = await fetch(`/api/paciente/issued-documents/${item.id}/download`, {
+        method: "GET",
+        cache: "no-store",
+      });
+
+      if (!response.ok) {
+        setIssuedDownloadError(
+          response.status === 404
+            ? "Documento não encontrado."
+            : response.status === 401
+              ? "Sua sessão expirou. Entre novamente para baixar o documento."
+              : "Não foi possível baixar o documento emitido agora. Tente novamente."
+        );
+        return;
+      }
+
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = issuedDownloadName(item.createdAt);
+      anchor.rel = "noopener";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      setNotice("Download iniciado.");
+    } catch {
+      setIssuedDownloadError("Não foi possível baixar o documento emitido agora. Tente novamente.");
     } finally {
       setBusy(null);
     }
@@ -434,6 +510,100 @@ export function PatientDocumentsWorkspace({
                     disabled={busy !== null}
                     aria-busy={isDownloading}
                     aria-label={`Baixar documento de ${dateLabel}`}
+                  >
+                    <Download className="site-icon-sm" aria-hidden="true" focusable="false" />
+                    <span>{isDownloading ? "Baixando..." : "Baixar"}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section
+        className="panel"
+        aria-labelledby="titulo-documentos-emitidos-paciente"
+        style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
+          <span className="eyebrow">Emitidos pelo consultório</span>
+          <h2 id="titulo-documentos-emitidos-paciente" style={{ fontSize: "var(--text-lg)" }}>
+            Documentos emitidos pelo consultório
+          </h2>
+          <p className="muted">
+            Receitas, atestados, pedidos de exames e laudos emitidos pelo médico responsável.
+            Baixe o arquivo para imprimir; a via física é assinada e carimbada no consultório.
+          </p>
+        </div>
+
+        {issuedDownloadError && (
+          <div className="context-notice context-notice-danger" role="alert">
+            <p>{issuedDownloadError}</p>
+          </div>
+        )}
+
+        {orderedIssuedItems.length === 0 ? (
+          <div className="soft-panel">
+            <p className="muted">
+              Nenhum documento emitido pelo consultório até agora. Quando houver, ele aparecerá
+              aqui para download.
+            </p>
+          </div>
+        ) : (
+          <ul
+            aria-label="Documentos emitidos pelo consultório"
+            style={{
+              listStyle: "none",
+              padding: 0,
+              margin: 0,
+              display: "flex",
+              flexDirection: "column",
+              gap: "var(--space-3)",
+            }}
+          >
+            {orderedIssuedItems.map((item) => {
+              const dateLabel = formatDateTimeSp(item.createdAt);
+              const isDownloading = busy === item.id;
+              const label =
+                (ISSUED_DOCUMENT_TYPE_LABELS as Record<string, string | undefined>)[item.type] ??
+                "Documento";
+              return (
+                <li
+                  key={item.id}
+                  className="soft-panel"
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "var(--space-3)",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "var(--space-1)",
+                      minWidth: 0,
+                      flex: "1 1 220px",
+                    }}
+                  >
+                    <strong style={{ color: "var(--brand-deep)", overflowWrap: "anywhere" }}>
+                      {label}
+                    </strong>
+                    <span className="muted" style={{ fontSize: "var(--text-sm)" }}>
+                      Emitido em {dateLabel}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() => void handleIssuedDownload(item)}
+                    disabled={busy !== null}
+                    aria-busy={isDownloading}
+                    aria-label={`Baixar ${label} de ${dateLabel}`}
                   >
                     <Download className="site-icon-sm" aria-hidden="true" focusable="false" />
                     <span>{isDownloading ? "Baixando..." : "Baixar"}</span>
