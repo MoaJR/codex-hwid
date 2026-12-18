@@ -114,7 +114,8 @@ test.describe("PEP local — fluxo autenticado completo (6A)", () => {
       );
     expect(optionValues.length).toBeGreaterThan(0);
 
-    await patientSelect.selectOption(optionValues[0]!);
+    const patientId = optionValues[0]!;
+    await patientSelect.selectOption(patientId);
     await page.getByRole("button", { name: "Ver prontuários do paciente" }).click();
     await expect(page).toHaveURL(/\/painel\/prontuarios\?paciente=/);
 
@@ -218,12 +219,144 @@ test.describe("PEP local — fluxo autenticado completo (6A)", () => {
     expect(patchOutcome.status).toBe(409);
     expect(patchOutcome.error).toBe("IMMUTABLE_ENCOUNTER");
 
+    // Resumo clínico longitudinal (Fase 6A): leitura sob demanda, versão otimista e persistência
+    await page.goto(`/painel/prontuarios?paciente=${patientId}`);
+    const summarySection = page.locator("section", {
+      has: page.getByRole("heading", { name: "Resumo clínico do paciente" }),
+    });
+    await expect(summarySection).toBeVisible();
+
+    const openSummaryPromise = page.waitForResponse(
+      (r) =>
+        r.url().includes(`/api/clinical/patients/${patientId}/summary`) &&
+        r.request().method() === "GET"
+    );
+    await summarySection
+      .getByRole("button", { name: "Abrir resumo clínico do paciente" })
+      .click();
+
+    const summaryGateHeading = summarySection.getByRole("heading", {
+      name: "Reforço de autenticação",
+    });
+    const alergiasField = summarySection.getByLabel("Alergias medicamentosas");
+    await expect(alergiasField.or(summaryGateHeading)).toBeVisible({ timeout: 20_000 });
+
+    let summaryGateConsoleEntry: string | null = null;
+    let summaryVersionBefore = 0;
+    const firstSummaryResponse = await openSummaryPromise;
+    if (firstSummaryResponse.status() === 403) {
+      summaryGateConsoleEntry =
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)";
+      const retrySummaryPromise = page.waitForResponse(
+        (r) =>
+          r.url().includes(`/api/clinical/patients/${patientId}/summary`) &&
+          r.request().method() === "GET" &&
+          r.status() === 200
+      );
+      await confirmStepUp(page, accounts.titular.password, "Confirmar e abrir resumo");
+      const retry = await retrySummaryPromise;
+      const retryBody = (await retry.json()) as { summary?: { version?: number } };
+      summaryVersionBefore = retryBody.summary?.version ?? 0;
+    } else {
+      expect(firstSummaryResponse.status()).toBe(200);
+      const body = (await firstSummaryResponse.json()) as {
+        summary?: { version?: number };
+      };
+      summaryVersionBefore = body.summary?.version ?? 0;
+    }
+    await expect(alergiasField).toBeVisible({ timeout: 20_000 });
+
+    await alergiasField.fill("Registro fictício: alergia a dipirona.");
+    const [saveSummaryResponse] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.url().includes(`/api/clinical/patients/${patientId}/summary`) &&
+          r.request().method() === "PATCH"
+      ),
+      summarySection.getByRole("button", { name: "Salvar resumo clínico" }).click(),
+    ]);
+    expect(saveSummaryResponse.status()).toBe(200);
+    const savedSummary = (await saveSummaryResponse.json()) as {
+      summary: { version: number };
+    };
+    expect(savedSummary.summary.version).toBe(summaryVersionBefore + 1);
+    await expect(summarySection.getByRole("status")).toContainText("Resumo clínico salvo");
+
+    // Persistência real: recarregar a página e reabrir o resumo traz conteúdo e versão
+    await page.reload();
+    const summarySectionAfterReload = page.locator("section", {
+      has: page.getByRole("heading", { name: "Resumo clínico do paciente" }),
+    });
+    await summarySectionAfterReload
+      .getByRole("button", { name: "Abrir resumo clínico do paciente" })
+      .click();
+    await expect(
+      summarySectionAfterReload.getByLabel("Alergias medicamentosas")
+    ).toHaveValue("Registro fictício: alergia a dipirona.", { timeout: 20_000 });
+    await expect(
+      summarySectionAfterReload.getByText(`Versão ${savedSummary.summary.version}`)
+    ).toBeVisible();
+
+    // Vínculo prontuário ↔ consulta: um prontuário por consulta, reaproveitado de forma idempotente
+    const linked = await page.evaluate(async () => {
+      const agendaRes = await fetch("/api/medico/agenda");
+      if (!agendaRes.ok) return null;
+      const agenda = (await agendaRes.json().catch(() => null)) as {
+        workspace?: { appointments?: Array<{ id?: string; patientId?: string }> };
+      } | null;
+      const appointment = agenda?.workspace?.appointments?.find(
+        (entry) => entry.id && entry.patientId
+      );
+      if (!appointment?.id || !appointment.patientId) return null;
+
+      const post = async () => {
+        const res = await fetch("/api/clinical/encounters", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            patientId: appointment.patientId,
+            appointmentId: appointment.id,
+          }),
+        });
+        const body = (await res.json().catch(() => null)) as {
+          encounter?: { id?: string; appointmentId?: string | null };
+          reused?: boolean;
+          error?: string;
+        } | null;
+        return {
+          status: res.status,
+          id: body?.encounter?.id ?? null,
+          appointmentId: body?.encounter?.appointmentId ?? null,
+          reused: body?.reused === true,
+          error: body?.error ?? null,
+        };
+      };
+
+      return {
+        appointmentId: appointment.id,
+        first: await post(),
+        second: await post(),
+      };
+    });
+
+    expect(linked).not.toBeNull();
+    if (linked) {
+      expect([200, 201]).toContain(linked.first.status);
+      expect(linked.first.appointmentId).toBe(linked.appointmentId);
+      expect(linked.second.status).toBe(200);
+      expect(linked.second.reused).toBe(true);
+      expect(linked.second.id).toBe(linked.first.id);
+    }
+
+
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth
     );
     expect(overflow).toBe(false);
     const unexpectedConsoleErrors = consoleErrors.filter(
-      (message) => !message.includes("status of 409")
+      (message) =>
+        !message.includes("status of 409") &&
+        !(summaryGateConsoleEntry !== null && message.includes(summaryGateConsoleEntry))
     );
     expect(unexpectedConsoleErrors).toEqual([]);
 

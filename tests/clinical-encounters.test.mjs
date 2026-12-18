@@ -258,3 +258,43 @@ test("Fase 6A expõe a UI do prontuário apenas para DOCTOR, com reforço de aut
   assert.doesNotMatch(privacyPage, /Sem prontuário eletrônico neste marco/i);
 });
 
+test("prontuário pode ser vinculado à consulta da agenda com reaproveitamento idempotente", () => {
+  const store = read("src/modules/clinical/encounters-store.ts");
+  const route = read("src/app/api/clinical/encounters/route.ts");
+  const helper = read("src/server/http/clinical-route.ts");
+  const drawer = read("src/components/scheduling/staff-appointment-drawer.tsx");
+  const page = read("src/app/painel/prontuarios/(lista)/page.tsx");
+  const button = read("src/components/clinical/new-encounter-button.tsx");
+  const recordsUi = read("src/modules/clinical/records-ui.ts");
+
+  // Domínio: consulta validada contra paciente e médico da sessão; um prontuário por consulta
+  assert.match(store, /input: \{ patientId: string; appointmentId\?: string \| null \}/);
+  assert.match(store, /where: \{ id: appointmentId, patientId: patient\.id, doctorId \}/);
+  assert.match(store, /where: \{ appointmentId: appointment\.id \}/);
+  assert.match(store, /reused: true/);
+  assert.match(store, /APPOINTMENT_NOT_FOUND/);
+  assert.match(store, /APPOINTMENT_CONFLICT/);
+  assert.match(store, /appointmentId: row\.appointmentId/);
+  assert.doesNotMatch(store, /console\.(log|error|warn)/);
+
+  // Rota: appointmentId opcional e estrito, sem autoridade de paciente vinda do corpo
+  assert.match(route, /appointmentId: z\.string\(\)\.uuid\(\)\.optional\(\)/);
+  assert.match(route, /appointmentId: parsed\.data\.appointmentId \?\? null/);
+  assert.match(route, /reused \? 200 : 201/);
+  assert.match(helper, /case "APPOINTMENT_NOT_FOUND":/);
+  assert.match(helper, /case "APPOINTMENT_CONFLICT":/);
+
+  // Atalho da agenda e UI da lista apontam para a consulta selecionada
+  assert.match(recordsUi, /export async function getClinicalAppointmentOption/);
+  assert.match(
+    recordsUi,
+    /where: \{\s*id: cleanAppointmentId,\s*patientId: cleanPatientId,\s*doctorId: doctor\.id,\s*\}/
+  );
+  assert.match(drawer, /&consulta=\$\{encodeURIComponent\(appointment\.id\)\}/);
+  assert.match(page, /getClinicalAppointmentOption\(actor, \{/);
+  assert.match(page, /linkedEncounter/);
+  assert.match(page, /consulta\?: string/);
+  assert.match(button, /appointmentId\?: string \| null/);
+  assert.match(button, /payload\.appointmentId = appointmentId/);
+  assert.match(button, /res\.status === 201 \|\| res\.status === 200/);
+});

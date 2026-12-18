@@ -136,11 +136,27 @@ test.describe("Prontuário eletrônico (Fase 6A) — acesso exclusivo do médico
     await expect(page.getByLabel("Senha atual")).toBeVisible();
     await expect(page.getByLabel("Anamnese e evolução longitudinal")).toHaveCount(0);
 
+    // Resumo clínico: sem sessão fresca o conteúdo também não é exibido (Gate G4-A)
+    await page.goto(`/painel/prontuarios?paciente=${optionValues[0]}`);
+    const summarySection = page.locator("section", {
+      has: page.getByRole("heading", { name: "Resumo clínico do paciente" }),
+    });
+    await expect(summarySection).toBeVisible();
+    await summarySection
+      .getByRole("button", { name: "Abrir resumo clínico do paciente" })
+      .click();
+    await expect(
+      summarySection.getByRole("heading", { name: "Reforço de autenticação" })
+    ).toBeVisible();
+    await expect(summarySection.getByLabel("Alergias medicamentosas")).toHaveCount(0);
+    const gateConsoleEntry =
+      "Failed to load resource: the server responded with a status of 403 (Forbidden)";
+
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth
     );
     expect(overflow).toBe(false);
-    expect(consoleErrors).toEqual([]);
+    expect(consoleErrors.filter((entry) => !entry.includes(gateConsoleEntry))).toEqual([]);
 
     await context.close();
   });
@@ -174,6 +190,19 @@ test.describe("Prontuário eletrônico (Fase 6A) — acesso exclusivo do médico
       return res.status;
     });
     expect(secPostStatus).toBe(403);
+
+    const secSummaryStatuses = await secPage.evaluate(async (id) => {
+      const [read, write] = await Promise.all([
+        fetch(`/api/clinical/patients/${id}/summary`),
+        fetch(`/api/clinical/patients/${id}/summary`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content: { alergias: "x" }, version: 0 }),
+        }),
+      ]);
+      return { read: read.status, write: write.status };
+    }, "00000000-0000-4000-8000-000000000000");
+    expect(secSummaryStatuses).toEqual({ read: 403, write: 403 });
     await secContext.close();
 
     const patContext = await browser.newContext({
@@ -191,6 +220,12 @@ test.describe("Prontuário eletrônico (Fase 6A) — acesso exclusivo do médico
       return res.status;
     });
     expect(patGetStatus).toBe(403);
+
+    const patSummaryStatus = await patPage.evaluate(async (id) => {
+      const res = await fetch(`/api/clinical/patients/${id}/summary`);
+      return res.status;
+    }, "00000000-0000-4000-8000-000000000000");
+    expect(patSummaryStatus).toBe(403);
     await patContext.close();
   });
 });
