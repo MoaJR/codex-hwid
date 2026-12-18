@@ -82,6 +82,15 @@ enum ClinicalEncounterStatus {
   FINALIZED
 }
 
+/// Tipos do documento clínico emitido para impressão (Fase 6B). Sem assinatura
+/// eletrônica: o médico imprime, assina e carimba fisicamente o papel.
+enum IssuedClinicalDocumentType {
+  SIMPLE_PRESCRIPTION
+  MEDICAL_CERTIFICATE
+  EXAM_REQUEST
+  CLINICAL_REPORT
+}
+
 model User {
   id            String   @id @default(uuid())
   email         String   @unique
@@ -207,6 +216,7 @@ model Doctor {
   appointments           Appointment[]
   appointmentRequests    AppointmentRequest[]
   clinicalEncounters     ClinicalEncounter[]
+  issuedDocuments        IssuedClinicalDocument[]
 }
 
 model Patient {
@@ -223,6 +233,7 @@ model Patient {
   clinicalSummary     PatientClinicalSummary?
   clinicalEncounters  ClinicalEncounter[]
   supportContacts     PatientSupportContact[]
+  issuedDocuments     IssuedClinicalDocument[]
 }
 
 model CareAssignment {
@@ -383,6 +394,7 @@ model Appointment {
   events            AppointmentEvent[]
   originatingReq    AppointmentRequest?
   clinicalEncounter ClinicalEncounter?
+  issuedDocuments   IssuedClinicalDocument[]
 
   @@index([doctorId, startsAt])
   @@index([patientId, startsAt])
@@ -573,4 +585,30 @@ model PatientSupportContact {
   @@index([patientId, createdAt])
   @@index([createdByUserId])
   @@index([revokedByUserId])
+}
+
+/// Documento clínico emitido para impressão (Fase 6B). Sem assinatura eletrônica:
+/// o médico imprime, assina e carimba fisicamente. O conteúdo existe apenas como
+/// envelope AES-256-GCM (sem texto clínico legível no banco) e o emitido é imutável:
+/// não há função de edição nem de exclusão.
+model IssuedClinicalDocument {
+  id                String                      @id @default(uuid())
+  patientId         String
+  doctorId          String
+  appointmentId     String?
+  type              IssuedClinicalDocumentType
+  contentCiphertext String
+  contentIv         String
+  contentAuthTag    String
+  contentKeyVersion Int
+  contentSha256     String
+  createdAt         DateTime                    @default(now()) @db.Timestamptz(6)
+
+  patient     Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctor      Doctor       @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+
+  @@index([patientId, createdAt])
+  @@index([doctorId, createdAt])
+  @@index([appointmentId])
 }
