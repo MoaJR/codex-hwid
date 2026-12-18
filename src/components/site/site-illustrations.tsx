@@ -61,6 +61,48 @@ export function PortraitAuraVector() {
   );
 }
 
+export function HomeAboutRingsVector() {
+  return (
+    <svg
+      className="home-about-rings"
+      viewBox="0 0 420 300"
+      fill="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle
+        cx="336"
+        cy="150"
+        r="118"
+        stroke="var(--brand-primary)"
+        strokeOpacity="0.12"
+        strokeWidth="1.25"
+      />
+      <g className="home-orbit-slow">
+        <circle
+          cx="336"
+          cy="150"
+          r="82"
+          stroke="var(--brand-light)"
+          strokeOpacity="0.24"
+          strokeWidth="1.25"
+          strokeDasharray="4 8"
+        />
+      </g>
+      <path
+        d="M36 238C112 196 192 190 268 210C326 226 372 214 404 180"
+        stroke="var(--brand-primary)"
+        strokeOpacity="0.16"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      <g className="home-float-a">
+        <circle cx="176" cy="112" r="5" fill="var(--brand-light)" fillOpacity="0.45" />
+      </g>
+    </svg>
+  );
+}
+
 export function SubtleHorizonVector() {
   return (
     <svg
