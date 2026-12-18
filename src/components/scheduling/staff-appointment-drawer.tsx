@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { CalendarPlus, CheckCircle2, FileText, RefreshCw, UserX, XCircle } from "lucide-react";
+import { CalendarPlus, CheckCircle2, FilePlus2, FileText, RefreshCw, UserX, XCircle } from "lucide-react";
 import {
   canRecordAppointmentOutcome,
   getStaffAppointmentStatusMeta,
@@ -70,6 +70,11 @@ export function AppointmentInspectDrawer({
   const clinicalRecordHref = appointment
     ? `/painel/prontuarios?paciente=${encodeURIComponent(targetPatientId)}&consulta=${encodeURIComponent(appointment.id)}`
     : `/painel/prontuarios?paciente=${encodeURIComponent(targetPatientId)}`;
+  // Atalho de emissão: leva ao módulo Documentos emitidos já com o paciente (e a consulta,
+  // quando houver) selecionado, para emitir e imprimir durante ou logo após o atendimento.
+  const issuedDocumentHref = appointment
+    ? `/painel/documentos-emitidos?paciente=${encodeURIComponent(targetPatientId)}&consulta=${encodeURIComponent(appointment.id)}`
+    : `/painel/documentos-emitidos?paciente=${encodeURIComponent(targetPatientId)}`;
   const displayName = appointment?.patientName ?? patient?.name ?? "Paciente";
 
   return (
@@ -95,6 +100,16 @@ export function AppointmentInspectDrawer({
               >
                 <FileText className="site-icon-sm" aria-hidden="true" focusable="false" />
                 <span>Abrir prontuário</span>
+              </Link>
+            )}
+            {canOpenClinicalRecord && (
+              <Link
+                href={issuedDocumentHref}
+                className="button button-secondary"
+                prefetch={false}
+              >
+                <FilePlus2 className="site-icon-sm" aria-hidden="true" focusable="false" />
+                <span>Emitir documento</span>
               </Link>
             )}
             <button

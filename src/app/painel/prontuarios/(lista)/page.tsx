@@ -18,16 +18,11 @@ import {
   listPatientDocumentsForDoctor,
   type PrivateDocumentDto,
 } from "@/modules/clinical/documents-store";
-import {
-  listIssuedDocumentsForPatient,
-  type IssuedClinicalDocumentDto,
-} from "@/modules/clinical/issued-documents-store";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { NewEncounterButton } from "@/components/clinical/new-encounter-button";
 import { DoctorPatientDocuments } from "@/components/clinical/doctor-patient-documents";
 import { PatientClinicalSummary } from "@/components/clinical/patient-clinical-summary";
 import { RecordExportButton } from "@/components/clinical/record-export-button";
-import { IssuedDocumentWorkspace } from "@/components/clinical/issued-document-workspace";
 
 export const metadata: Metadata = {
   title: "Prontuários",
@@ -92,15 +87,13 @@ export default async function PainelProntuariosPage({
   let encountersUnavailable = false;
   let patientDocuments: PrivateDocumentDto[] = [];
   let documentsUnavailable = false;
-  let issuedDocuments: IssuedClinicalDocumentDto[] = [];
-  let issuedDocumentsUnavailable = false;
   let selectedAppointment: ClinicalAppointmentOption | null = null;
 
   if (requestedPatientId.length > 0) {
     const patientRes = await getClinicalPatientOption(actor, requestedPatientId);
     if (patientRes.ok) {
       selectedPatient = patientRes.patient;
-      const [listRes, documentsRes, appointmentRes, issuedRes] = await Promise.all([
+      const [listRes, documentsRes, appointmentRes] = await Promise.all([
         listClinicalEncountersForPatient(actor, {
           patientId: patientRes.patient.id,
         }),
@@ -113,9 +106,6 @@ export default async function PainelProntuariosPage({
               appointmentId: requestedAppointmentId,
             })
           : Promise.resolve({ ok: false as const, code: "NOT_FOUND" as const }),
-        listIssuedDocumentsForPatient(actor, {
-          patientId: patientRes.patient.id,
-        }),
       ]);
       if (appointmentRes.ok) {
         selectedAppointment = appointmentRes.appointment;
@@ -129,11 +119,6 @@ export default async function PainelProntuariosPage({
         patientDocuments = documentsRes.data;
       } else {
         documentsUnavailable = true;
-      }
-      if (issuedRes.ok) {
-        issuedDocuments = issuedRes.data;
-      } else {
-        issuedDocumentsUnavailable = true;
       }
     } else {
       patientNotFound = true;
@@ -338,12 +323,36 @@ export default async function PainelProntuariosPage({
       )}
 
       {selectedPatient && (
-        <IssuedDocumentWorkspace
-          patientId={selectedPatient.id}
-          patientName={selectedPatient.name}
-          initialItems={issuedDocuments}
-          unavailable={issuedDocumentsUnavailable}
-        />
+        <section
+          className="panel"
+          aria-labelledby="titulo-documentos-emitidos"
+          style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
+            <span className="eyebrow">Documentos para impressão</span>
+            <h2 id="titulo-documentos-emitidos" style={{ fontSize: "var(--text-lg)" }}>
+              Documentos emitidos
+            </h2>
+            <p className="muted">
+              Receita simples, atestado médico, pedido de exames e laudo/relatório são preenchidos
+              e impressos no módulo Documentos emitidos. O sistema não realiza assinatura
+              eletrônica: a via física é assinada e carimbada por você.
+            </p>
+          </div>
+          <div className="action-cluster" style={{ flexWrap: "wrap" }}>
+            <Link
+              href={`/painel/documentos-emitidos?paciente=${encodeURIComponent(selectedPatient.id)}${
+                selectedAppointment
+                  ? `&consulta=${encodeURIComponent(selectedAppointment.id)}`
+                  : ""
+              }`}
+              className="button button-secondary"
+              prefetch={false}
+            >
+              Emitir documento para este paciente
+            </Link>
+          </div>
+        </section>
       )}
 
       {!selectedPatient && !patientNotFound && patientsRes.patients.length > 0 && (

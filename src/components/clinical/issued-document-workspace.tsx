@@ -192,11 +192,13 @@ export function IssuedDocumentWorkspace({
   patientName,
   initialItems,
   unavailable = false,
+  appointmentId = null,
 }: {
   patientId: string;
   patientName: string;
   initialItems: IssuedDocumentItem[];
   unavailable?: boolean;
+  appointmentId?: string | null;
 }) {
   const [type, setType] = useState<IssuedDocumentType>("SIMPLE_PRESCRIPTION");
   const [form, setForm] = useState<FormState>(INITIAL_FORM);
@@ -246,7 +248,12 @@ export function IssuedDocumentWorkspace({
       const res = await fetch("/api/clinical/issued-documents", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ patientId, type, content: built.content }),
+        body: JSON.stringify({
+          patientId,
+          type,
+          content: built.content,
+          ...(appointmentId ? { appointmentId } : {}),
+        }),
       });
       const data = (await res.json().catch(() => null)) as
         | { ok?: boolean; error?: string; document?: IssuedDocumentItem }

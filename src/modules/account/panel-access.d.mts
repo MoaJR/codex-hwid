@@ -3,6 +3,7 @@ export type PanelIconName =
   | "home"
   | "calendar"
   | "record"
+  | "prescription"
   | "documents"
   | "support"
   | "article"
