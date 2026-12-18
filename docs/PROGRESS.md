@@ -1,6 +1,6 @@
 # Progresso — atualizado em 18/12/2026
 
-## Fase 6A — contatos de apoio autorizados pelo paciente, com consentimento no portal (branch `feat/contatos-apoio`) — 18/12/2026
+## Fase 6A — contatos de apoio autorizados pelo paciente, com consentimento no portal (em produção, merge `488f5da`) — 18/12/2026
 
 - **Por que esta sessão:** com 6A/6C já em produção, o responsável autorizou o item 1.7 — “contatos de apoio autorizados pelo paciente” (modelagem da Fase 6A adiada em 18/12 por envolver dado pessoal de terceiro e exigir consentimento do titular no portal). Implementação em fatia vertical completa, em branch própria, sem dependência nova e com migration aditiva.
 - **Módulo puro (`src/modules/clinical/support-contact-content.mjs` + `.d.mts`):** três campos fixos (`name` obrigatório ≤ 120, `relationship` opcional ≤ 60, `phone` obrigatório 8–20 dígitos com `+`, dígitos, parênteses, hífen, ponto e espaço), canonização JSON de ordem fixa, rejeição de campo desconhecido/texto livre/HTML, `SUPPORT_CONTACT_CONSENT_VERSION = "1"`, `SUPPORT_CONTACT_CONSENT_TEXT`, `SUPPORT_CONTACT_MAX_ACTIVE = 5`, e `parseSupportContactCanonicalContent`.
