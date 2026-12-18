@@ -144,4 +144,23 @@
   --motion-fast: 150ms;
   --motion-base: 200ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* 11. Home pública v3 — derivados exclusivos da paleta oficial */
+  --text-display: clamp(2.5rem, 5.2vw, 3.9rem);
+  --radius-2xl: 26px;
+  --shadow-home-card: 0 6px 24px rgba(2, 56, 89, 0.06), 0 1px 3px rgba(2, 56, 89, 0.04);
+  --shadow-home-card-hover: 0 18px 44px rgba(2, 56, 89, 0.12), 0 4px 12px rgba(2, 56, 89, 0.05);
+  --gradient-home-hero:
+    radial-gradient(circle at 84% 12%, rgba(227, 241, 247, 0.9) 0%, rgba(227, 241, 247, 0) 48%),
+    radial-gradient(circle at 6% 96%, rgba(234, 242, 248, 0.9) 0%, rgba(234, 242, 248, 0) 46%),
+    linear-gradient(180deg, #FFFFFF 0%, #F8FBFD 58%, #F1F7FB 100%);
+  --gradient-home-band: linear-gradient(135deg, #FFFFFF 0%, #F6FAFD 52%, #EAF2F8 100%);
+  --gradient-home-line: linear-gradient(
+    90deg,
+    var(--color-info-border) 0%,
+    var(--brand-primary) 52%,
+    var(--color-info-border) 100%
+  );
+  --motion-reveal: 700ms;
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }

@@ -61,6 +61,111 @@ export function PortraitAuraVector() {
   );
 }
 
+export function HomeHeroContourVector() {
+  return (
+    <svg
+      className="home-hero-contour"
+      viewBox="0 0 640 640"
+      fill="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle
+        cx="420"
+        cy="268"
+        r="246"
+        stroke="var(--brand-primary)"
+        strokeOpacity="0.1"
+        strokeWidth="1.25"
+      />
+      <g className="home-orbit-slow">
+        <circle
+          cx="420"
+          cy="268"
+          r="204"
+          stroke="var(--brand-serene)"
+          strokeOpacity="0.22"
+          strokeWidth="1.25"
+          strokeDasharray="3 9"
+          strokeLinecap="round"
+        />
+      </g>
+      <circle
+        cx="420"
+        cy="268"
+        r="152"
+        stroke="var(--brand-light)"
+        strokeOpacity="0.2"
+        strokeWidth="1.25"
+      />
+      <path
+        d="M92 486C188 420 288 408 392 438C474 462 544 444 612 384"
+        stroke="var(--brand-primary)"
+        strokeOpacity="0.14"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      <path
+        d="M140 546C232 486 326 478 418 502C498 522 558 506 618 458"
+        stroke="var(--brand-light)"
+        strokeOpacity="0.22"
+        strokeWidth="1.35"
+        strokeLinecap="round"
+      />
+      <g className="home-float-a">
+        <circle cx="176" cy="148" r="6" fill="var(--brand-light)" fillOpacity="0.45" />
+        <circle cx="106" cy="336" r="3.5" fill="var(--brand-serene)" fillOpacity="0.4" />
+      </g>
+      <g className="home-float-b">
+        <circle cx="566" cy="112" r="4.5" fill="var(--brand-primary)" fillOpacity="0.32" />
+        <circle cx="600" cy="324" r="3.5" fill="var(--brand-light)" fillOpacity="0.5" />
+      </g>
+    </svg>
+  );
+}
+
+export function HomeAboutRingsVector() {
+  return (
+    <svg
+      className="home-about-rings"
+      viewBox="0 0 420 300"
+      fill="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle
+        cx="336"
+        cy="150"
+        r="118"
+        stroke="var(--brand-primary)"
+        strokeOpacity="0.12"
+        strokeWidth="1.25"
+      />
+      <g className="home-orbit-slow">
+        <circle
+          cx="336"
+          cy="150"
+          r="82"
+          stroke="var(--brand-light)"
+          strokeOpacity="0.24"
+          strokeWidth="1.25"
+          strokeDasharray="4 8"
+        />
+      </g>
+      <path
+        d="M36 238C112 196 192 190 268 210C326 226 372 214 404 180"
+        stroke="var(--brand-primary)"
+        strokeOpacity="0.16"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      <g className="home-float-a">
+        <circle cx="176" cy="112" r="5" fill="var(--brand-light)" fillOpacity="0.45" />
+      </g>
+    </svg>
+  );
+}
+
 export function SubtleHorizonVector() {
   return (
     <svg
