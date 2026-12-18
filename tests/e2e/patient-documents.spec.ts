@@ -93,6 +93,26 @@ async function uploadPdf(page: Page): Promise<{ status: number; id: string | nul
   throw new Error("Upload permaneceu limitado por rate limit após esperas");
 }
 
+/** Gate G4-A: confirma a senha atual do titular, respeitando o rate limit de step-up. */
+async function confirmStepUp(page: Page, password: string, submitLabel: string) {
+  await page.getByLabel("Senha atual").fill(password);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const [res] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith("/api/clinical/step-up")),
+      page.getByRole("button", { name: submitLabel }).click(),
+    ]);
+    if (res.status() === 200) return;
+    if (res.status() === 429) {
+      const retryAfter = Number(res.headers()["retry-after"] ?? "60");
+      await page.waitForTimeout(Math.min(45_000, Math.max(2000, retryAfter * 1000 + 500)));
+      await page.getByLabel("Senha atual").fill(password);
+      continue;
+    }
+    throw new Error(`Step-up recusado com status ${res.status()}`);
+  }
+  throw new Error("Step-up permaneceu limitado por rate limit");
+}
+
 test.describe("Cofre privado do paciente (Fase 6C) — /painel/documentos", () => {
   test("paciente envia, lista e baixa o próprio documento sem URL pública", async ({
     browser,
@@ -212,6 +232,177 @@ test.describe("Cofre privado do paciente (Fase 6C) — /painel/documentos", () =
     expect(consoleErrors).toEqual([]);
 
     await context.close();
+  });
+
+  test("médico lista e baixa documento do paciente pelo prontuário, com step-up quando a sessão não está fresca", async ({
+    browser,
+    viewport,
+  }) => {
+    if (!accounts?.patient || !accounts?.titular) {
+      throw new Error("Contas fictícias de paciente e titular ausentes.");
+    }
+
+    // Paciente envia um PDF fictício pelo próprio cofre
+    const patientState = await ensureRoleStorageState(browser, "patient", accounts.patient);
+    const patientContext = await browser.newContext({
+      storageState: patientState,
+      viewport: { width: 1280, height: 800 },
+    });
+    const patientPage = await patientContext.newPage();
+    await patientPage.goto("/painel/documentos");
+    const uploaded = await uploadPdf(patientPage);
+    expect(uploaded.status).toBe(201);
+    expect(uploaded.id).toBeTruthy();
+
+    const patientName = await patientPage.evaluate(async () => {
+      const res = await fetch("/api/auth/get-session");
+      const data = (await res.json().catch(() => null)) as
+        | { user?: { name?: string } }
+        | null;
+      return typeof data?.user?.name === "string" ? data.user.name : null;
+    });
+    await patientContext.close();
+    expect(patientName).toBeTruthy();
+
+    // Médico responsável abre o prontuário do paciente e vê a seção de documentos privados
+    const titularState = await ensureRoleStorageState(browser, "titular", accounts.titular);
+    const context = await browser.newContext({
+      storageState: titularState,
+      viewport: viewport ?? { width: 1280, height: 800 },
+    });
+    const page = await context.newPage();
+    const consoleErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+    page.on("pageerror", (err) => consoleErrors.push(err.message));
+
+    await page.goto("/painel/prontuarios");
+    const patientSelect = page.getByLabel("Paciente", { exact: true });
+    await expect(patientSelect).toBeVisible();
+    const optionValue = await patientSelect.locator("option").evaluateAll(
+      (options, target) => {
+        const match = options.find(
+          (option) => (option.textContent ?? "").trim() === (target as string)
+        ) as HTMLOptionElement | undefined;
+        return match ? match.value : null;
+      },
+      patientName
+    );
+    expect(optionValue).toBeTruthy();
+
+    await patientSelect.selectOption(optionValue as string);
+    await page.getByRole("button", { name: "Ver prontuários do paciente" }).click();
+    await expect(page).toHaveURL(new RegExp(`paciente=${optionValue}`));
+    await expect(
+      page.getByRole("heading", { name: "Documentos privados do paciente" })
+    ).toBeVisible();
+
+    const bodyText = await page.locator("body").innerText();
+    expect(bodyText).not.toContain(uploaded.id as string);
+
+    const downloadButton = page
+      .getByRole("button", { name: /Baixar documento de/ })
+      .first();
+    await expect(downloadButton).toBeVisible();
+
+    // O navegador registra no console o 403 esperado do gate de step-up; só esse registro é tolerado.
+    let allowedGateConsoleEntry: string | null = null;
+
+    // Download: exige sessão fresca (G4-A); sem ela responde 403 STEP_UP_REQUIRED
+    const downloadEventPromise = page.waitForEvent("download", { timeout: 60_000 });
+    const firstResponsePromise = page.waitForResponse(
+      (res) =>
+        res.url().includes("/api/clinical/documents/") &&
+        res.url().endsWith("/download") &&
+        res.request().method() === "GET",
+      { timeout: 30_000 }
+    );
+    await downloadButton.click();
+    const firstResponse = await firstResponsePromise;
+
+    let finalResponse = firstResponse;
+    if (firstResponse.status() === 403) {
+      const firstBody = (await firstResponse.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      expect(firstBody?.error).toBe("STEP_UP_REQUIRED");
+      allowedGateConsoleEntry =
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)";
+      await expect(
+        page.getByRole("heading", { name: "Reforço de autenticação" })
+      ).toBeVisible();
+      await expect(page.getByLabel("Senha atual")).toBeVisible();
+
+      const retryResponsePromise = page.waitForResponse(
+        (res) =>
+          res.url().includes("/api/clinical/documents/") &&
+          res.url().endsWith("/download") &&
+          res.status() === 200,
+        { timeout: 60_000 }
+      );
+      await confirmStepUp(page, accounts.titular.password, "Confirmar e baixar documento");
+      finalResponse = await retryResponsePromise;
+    }
+
+    expect(finalResponse.status()).toBe(200);
+    expect(finalResponse.headers()["content-type"]).toContain("application/pdf");
+    expect(finalResponse.headers()["content-disposition"]).toContain("attachment");
+    expect(finalResponse.headers()["x-content-type-options"]).toBe("nosniff");
+    expect(finalResponse.headers()["cache-control"]).toContain("private");
+    expect(finalResponse.headers()["cache-control"]).toContain("no-store");
+
+    const download = await downloadEventPromise;
+    expect(download.suggestedFilename()).toMatch(
+      /^documento-\d{4}-\d{2}-\d{2}-\d{4}\.pdf$/
+    );
+    const downloadedPath = await download.path();
+    expect(downloadedPath).toBeTruthy();
+    const downloadedBytes = fs.readFileSync(downloadedPath as string);
+    expect(downloadedBytes.subarray(0, 5).toString("utf8")).toBe("%PDF-");
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(overflow).toBe(false);
+    const unexpectedConsoleErrors = allowedGateConsoleEntry
+      ? consoleErrors.filter((entry) => !entry.includes(allowedGateConsoleEntry as string))
+      : consoleErrors;
+    expect(unexpectedConsoleErrors).toEqual([]);
+
+    await context.close();
+  });
+
+  test("secretaria e paciente não acessam o cofre clínico do médico (API)", async ({
+    browser,
+  }) => {
+    if (!accounts?.secretary || !accounts?.patient) {
+      throw new Error("Contas fictícias de secretaria e paciente ausentes.");
+    }
+
+    const secState = await ensureRoleStorageState(browser, "secretary", accounts.secretary);
+    const patState = await ensureRoleStorageState(browser, "patient", accounts.patient);
+    const emptyId = "00000000-0000-4000-8000-000000000000";
+
+    for (const storageState of [secState, patState]) {
+      const context = await browser.newContext({
+        storageState,
+        viewport: { width: 1280, height: 800 },
+      });
+      const page = await context.newPage();
+      await page.goto("/painel");
+
+      const statuses = await page.evaluate(async (id) => {
+        const [list, download] = await Promise.all([
+          fetch(`/api/clinical/patients/${id}/documents`),
+          fetch(`/api/clinical/documents/${id}/download`),
+        ]);
+        return { list: list.status, download: download.status };
+      }, emptyId);
+      expect(statuses).toEqual({ list: 403, download: 403 });
+
+      await context.close();
+    }
   });
 
   test("equipe e titular não recebem o cofre do paciente (navegação, página e API)", async ({
