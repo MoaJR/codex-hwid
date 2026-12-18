@@ -37,7 +37,7 @@ test("Dr. Douglas Vaz (DOCTOR + ADMIN) receives unified 6-module Professional Pa
   assert.equal(activeMobile.items.some((m) => m.id === "admin"), false);
 });
 
-test("Patient receives dedicated 4-module Patient Portal isolated from professional modules", () => {
+test("Patient receives dedicated 5-module Patient Portal isolated from professional modules", () => {
   const roles = [ROLES.PATIENT];
   assert.equal(experienceForRoles(roles), "patient");
 
@@ -48,13 +48,16 @@ test("Patient receives dedicated 4-module Patient Portal isolated from professio
   const active = modulesForRoles(roles);
   assert.deepEqual(
     active.map((m) => m.id),
-    ["overview", "patient", "documents", "account"]
+    ["overview", "patient", "documents", "support-contacts", "account"]
   );
   assert.equal(active[0]?.title, "Início");
   assert.equal(active[1]?.title, "Meus atendimentos");
   assert.equal(active[2]?.title, "Meus documentos");
   assert.equal(active[2]?.href, "/painel/documentos");
   assert.equal(active[2]?.implemented, true);
+  assert.equal(active[3]?.title, "Contatos de apoio");
+  assert.equal(active[3]?.href, "/painel/contatos-apoio");
+  assert.equal(active[3]?.implemented, true);
 
   const mobile = mobileNavigationForRoles(roles);
   assert.deepEqual(
