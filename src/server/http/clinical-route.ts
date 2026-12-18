@@ -6,6 +6,7 @@ import { consumeApiRateLimit } from "@/server/http/request-guards";
 import { canAccess, PERMISSIONS } from "@/modules/access/policy.mjs";
 import type { ClinicalEncounterResult } from "@/modules/clinical/encounters-store";
 import type { ClinicalSummaryResult } from "@/modules/clinical/summary-store";
+import type { ClinicalRecordExportResult } from "@/modules/clinical/record-export";
 
 /**
  * Respostas e guardas compartilhadas pelas rotas HTTP do Prontuário Eletrônico (Fase 6A).
@@ -325,6 +326,58 @@ export function clinicalErrorResponse(code: ClinicalErrorCode): NextResponse {
     default:
       return clinicalJson(
         { error: "INTERNAL_ERROR", message: "Não foi possível concluir a operação." },
+        500
+      );
+  }
+}
+
+type ClinicalExportErrorCode = Extract<ClinicalRecordExportResult<unknown>, { ok: false }>["code"];
+
+/**
+ * Traduz erros da cópia integral do prontuário (Fase 6A) para respostas estáveis,
+ * sem stack, SQL, nome de tabela ou detalhe interno e sem texto clínico.
+ */
+export function clinicalExportErrorResponse(code: ClinicalExportErrorCode): NextResponse {
+  switch (code) {
+    case "FORBIDDEN":
+      return clinicalJson(
+        { error: "FORBIDDEN", message: "Operação restrita ao médico responsável." },
+        403
+      );
+    case "NOT_FOUND":
+    case "PATIENT_NOT_FOUND":
+      return clinicalJson(
+        { error: "PATIENT_NOT_FOUND", message: "Paciente não encontrado." },
+        404
+      );
+    case "STEP_UP_REQUIRED":
+      return clinicalJson(
+        {
+          error: "STEP_UP_REQUIRED",
+          message: "Confirme sua senha atual para gerar a cópia integral do prontuário.",
+        },
+        403
+      );
+    case "ENCRYPTION_UNAVAILABLE":
+      return clinicalJson(
+        {
+          error: "ENCRYPTION_UNAVAILABLE",
+          message: "Cópia integral indisponível neste ambiente no momento.",
+        },
+        503
+      );
+    case "INTEGRITY_MISMATCH":
+      return clinicalJson(
+        {
+          error: "INTEGRITY_MISMATCH",
+          message:
+            "Não foi possível confirmar a integridade do prontuário. Nenhum dado foi gerado.",
+        },
+        409
+      );
+    default:
+      return clinicalJson(
+        { error: "INTERNAL_ERROR", message: "Não foi possível gerar a cópia integral agora." },
         500
       );
   }

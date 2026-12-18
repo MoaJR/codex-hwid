@@ -22,6 +22,7 @@ import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { NewEncounterButton } from "@/components/clinical/new-encounter-button";
 import { DoctorPatientDocuments } from "@/components/clinical/doctor-patient-documents";
 import { PatientClinicalSummary } from "@/components/clinical/patient-clinical-summary";
+import { RecordExportButton } from "@/components/clinical/record-export-button";
 
 export const metadata: Metadata = {
   title: "Prontuários",
@@ -315,6 +316,10 @@ export default async function PainelProntuariosPage({
           initialItems={patientDocuments}
           unavailable={documentsUnavailable}
         />
+      )}
+
+      {selectedPatient && (
+        <RecordExportButton patientId={selectedPatient.id} patientName={selectedPatient.name} />
       )}
 
       {!selectedPatient && !patientNotFound && patientsRes.patients.length > 0 && (
