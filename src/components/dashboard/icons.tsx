@@ -34,6 +34,15 @@ export function PanelIcon({ name }: { name: PanelIconName | "menu" | "collapse" 
           <circle cx="15.5" cy="14" r="1" fill="currentColor" stroke="none" />
         </svg>
       );
+    case "patients":
+      return (
+        <svg {...shared}>
+          <circle cx="9" cy="8.25" r="3" fill="currentColor" fillOpacity="0.08" />
+          <path d="M3.75 19.5c0-2.9 2.35-5.25 5.25-5.25s5.25 2.35 5.25 5.25" />
+          <path d="M15.5 5.9a2.75 2.75 0 0 1 0 5.2" />
+          <path d="M17 14.5c2.05.35 3.5 1.9 3.5 4" />
+        </svg>
+      );
     case "record":
       return (
         <svg {...shared}>

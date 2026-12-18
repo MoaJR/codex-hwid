@@ -40,6 +40,20 @@ export const PANEL_MODULES = Object.freeze([
     implemented: true,
   },
   {
+    id: "patients",
+    experience: "professional",
+    group: "Atendimento",
+    title: "Pacientes",
+    shortTitle: "Pacientes",
+    description:
+      "Cadastro, busca, ficha operacional, histórico de consultas e agendamento do paciente.",
+    href: "/painel/pacientes",
+    icon: "patients",
+    roles: [ROLES.DOCTOR, ROLES.SECRETARY],
+    mobilePriority: 3,
+    implemented: true,
+  },
+  {
     id: "records",
     experience: "professional",
     group: "Atendimento",
@@ -77,7 +91,7 @@ export const PANEL_MODULES = Object.freeze([
     href: "/painel/conteudos",
     icon: "article",
     roles: [ROLES.DOCTOR, ROLES.ADMIN],
-    mobilePriority: 3,
+    mobilePriority: 4,
     implemented: true,
   },
   {

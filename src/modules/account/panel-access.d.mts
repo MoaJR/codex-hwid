@@ -2,6 +2,7 @@ export type ExperienceKind = "professional" | "patient";
 export type PanelIconName =
   | "home"
   | "calendar"
+  | "patients"
   | "record"
   | "prescription"
   | "documents"

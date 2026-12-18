@@ -19,6 +19,10 @@ import {
   type PrivateDocumentDto,
 } from "@/modules/clinical/documents-store";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
+import { PanelIcon } from "@/components/dashboard/icons";
+import { PanelSection } from "@/components/dashboard/panel-section";
+import { PanelList, PanelListItem } from "@/components/dashboard/panel-list";
+import { PatientPicker } from "@/components/patients/patient-picker";
 import { NewEncounterButton } from "@/components/clinical/new-encounter-button";
 import { DoctorPatientDocuments } from "@/components/clinical/doctor-patient-documents";
 import { PatientClinicalSummary } from "@/components/clinical/patient-clinical-summary";
@@ -138,60 +142,35 @@ export default async function PainelProntuariosPage({
         description="Registro clínico longitudinal exclusivo do médico responsável. O conteúdo é cifrado antes da gravação, a finalização torna o prontuário imutável e cada acesso exige confirmação recente da sua senha."
       />
 
-      <section
-        className="panel"
-        aria-labelledby="titulo-prontuarios-paciente"
-        style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}
+      <PanelSection
+        id="titulo-prontuarios-paciente"
+        title="Escolher paciente"
+        subtitle="O prontuário é vinculado ao paciente cadastrado na agenda. Dados de saúde não são exibidos em listas, notificações ou logs."
+        icon={<PanelIcon name="patients" />}
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
-          <h2 id="titulo-prontuarios-paciente" style={{ fontSize: "var(--text-lg)" }}>
-            Escolher paciente
-          </h2>
-          <p className="muted">
-            O prontuário é vinculado ao paciente cadastrado na agenda. Dados de saúde não são
-            exibidos em listas, notificações ou logs.
-          </p>
-        </div>
-
         {patientsRes.patients.length === 0 ? (
           <div className="context-notice">
             <p>
-              Nenhum paciente cadastrado ainda. Cadastre pacientes pela{" "}
-              <Link href="/painel/agenda" className="inline-action-link">
-                Agenda
+              Nenhum paciente cadastrado ainda. Cadastre pacientes em{" "}
+              <Link href="/painel/pacientes" className="inline-action-link">
+                Pacientes
               </Link>{" "}
               para abrir prontuários.
             </p>
           </div>
         ) : (
-          <form method="get" action="/painel/prontuarios" className="form-stack">
-            <div className="field">
-              <label className="field-label" htmlFor="prontuario-paciente">
-                Paciente
-              </label>
-              <select
-                id="prontuario-paciente"
-                name="paciente"
-                className="field-select"
-                defaultValue={selectedPatient?.id ?? ""}
-                required
-              >
-                <option value="">Selecione um paciente</option>
-                {patientsRes.patients.map((patient) => (
-                  <option key={patient.id} value={patient.id}>
-                    {patient.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="action-cluster">
-              <button type="submit" className="button">
-                Ver prontuários do paciente
-              </button>
-            </div>
-          </form>
+          <PatientPicker
+            action="/painel/prontuarios"
+            patients={patientsRes.patients}
+            selectedId={selectedPatient?.id ?? ""}
+            label="Paciente"
+            hint="Digite parte do nome para filtrar e escolha o paciente para abrir o histórico. Cada acesso ao conteúdo exige confirmação recente da sua senha."
+            placeholder="Buscar paciente por nome..."
+            submitLabel="Ver prontuários do paciente"
+            hiddenFields={{ consulta: requestedAppointmentId }}
+          />
         )}
-      </section>
+      </PanelSection>
 
       {patientNotFound && (
         <div className="context-notice context-notice-warning" role="status">
@@ -268,43 +247,39 @@ export default async function PainelProntuariosPage({
               </p>
             </div>
           ) : (
-            <ul className="editorial-list" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+            <PanelList ariaLabel="Prontuários do paciente">
               {encounters.map((encounter) => (
-                <li key={encounter.id} className="editorial-row">
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "var(--space-1)",
-                      minWidth: 0,
-                    }}
-                  >
-                    <div className="action-cluster">
+                <PanelListItem
+                  key={encounter.id}
+                  href={`/painel/prontuarios/${encounter.id}`}
+                  title={
+                    <span className="action-cluster">
                       <EncounterStatusBadge status={encounter.status} />
-                      {selectedAppointment && encounter.appointmentId === selectedAppointment.id && (
-                        <span className="eyebrow">Consulta selecionada</span>
-                      )}
-                      <span className="muted" style={{ fontSize: "var(--text-xs)" }}>
-                        Versão {encounter.version}
+                      <span>
+                        {encounter.status === "FINALIZED"
+                          ? "Abrir prontuário"
+                          : "Continuar rascunho"}{" "}
+                        · v{encounter.version}
                       </span>
-                    </div>
-                    <span className="muted" style={{ fontSize: "var(--text-sm)" }}>
-                      Criado em {formatDateTimeSp(encounter.createdAt)}
-                      {encounter.finalizedAt
-                        ? ` · Finalizado em ${formatDateTimeSp(encounter.finalizedAt)}`
-                        : ""}
                     </span>
-                  </div>
-                  <Link
-                    href={`/painel/prontuarios/${encounter.id}`}
-                    className="button button-secondary button-sm"
-                    prefetch={false}
-                  >
-                    {encounter.status === "FINALIZED" ? "Abrir prontuário" : "Continuar rascunho"}
-                  </Link>
-                </li>
+                  }
+                  meta={`Criado em ${formatDateTimeSp(encounter.createdAt)}${
+                    encounter.finalizedAt
+                      ? ` · Finalizado em ${formatDateTimeSp(encounter.finalizedAt)}`
+                      : ""
+                  }${
+                    selectedAppointment && encounter.appointmentId === selectedAppointment.id
+                      ? " · Consulta selecionada"
+                      : ""
+                  }`}
+                  trailing={
+                    <span className="status-badge status-info">
+                      {encounter.status === "FINALIZED" ? "Finalizado" : "Rascunho"}
+                    </span>
+                  }
+                />
               ))}
-            </ul>
+            </PanelList>
           )}
         </section>
       )}

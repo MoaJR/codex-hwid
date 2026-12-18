@@ -9,6 +9,7 @@ import {
 } from "@/server/http/request-guards";
 import { canAccess, PERMISSIONS, ROLES } from "@/modules/access/policy.mjs";
 import { provisionPatientAccount } from "@/modules/account/provisioning";
+import { searchPatientsForPalette } from "@/modules/patients/patient-directory-store";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,84 @@ const ProvisionPatientSchema = z
       .max(128),
   })
   .strict();
+
+/**
+ * Busca curta de pacientes para a paleta ⌘K do painel (nome ou e-mail).
+ * Equipe operacional (DOCTOR/SECRETARY) apenas; projeta id, nome e e-mail; `no-store`.
+ */
+export async function GET(request: Request) {
+  const actor = await getVerifiedActor(request.headers);
+  if (!actor) {
+    return NextResponse.json(
+      { error: "UNAUTHENTICATED", message: "Sessão expirada ou ausente." },
+      { status: 401 }
+    );
+  }
+
+  const isDoctor = actor.roles.includes(ROLES.DOCTOR);
+  const allowed = isDoctor
+    ? canAccess(actor, PERMISSIONS.APPOINTMENT_WRITE, { doctorUserId: actor.userId })
+    : canAccess(actor, PERMISSIONS.APPOINTMENT_WRITE, { clinicOperation: true });
+
+  if (!allowed) {
+    return NextResponse.json(
+      { error: "FORBIDDEN", message: "Permissão de agenda clínica obrigatória." },
+      { status: 403 }
+    );
+  }
+
+  try {
+    const prisma = getPrisma();
+    const rate = await consumeApiRateLimit(
+      prisma,
+      "scheduling:patient-search",
+      actor.userId,
+      120,
+      60_000
+    );
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: "RATE_LIMITED", message: "Muitas buscas em sequência. Aguarde um instante." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(rate.retryAfterSeconds), "Cache-Control": "no-store" },
+        }
+      );
+    }
+
+    const rawQuery = (new URL(request.url).searchParams.get("q") ?? "").trim();
+    if (rawQuery.length === 1) {
+      return NextResponse.json(
+        { ok: true, items: [] },
+        { status: 200, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    const res = await searchPatientsForPalette(actor, rawQuery);
+    if (!res.ok) {
+      if (res.code === "FORBIDDEN") {
+        return NextResponse.json(
+          { error: "FORBIDDEN", message: "Sem permissão para consultar pacientes." },
+          { status: 403, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+      return NextResponse.json(
+        { error: "UNAVAILABLE", message: "Não foi possível buscar pacientes agora." },
+        { status: 503, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    return NextResponse.json(
+      { ok: true, items: res.items },
+      { status: 200, headers: { "Cache-Control": "no-store" } }
+    );
+  } catch {
+    return NextResponse.json(
+      { error: "INTERNAL_ERROR", message: "Não foi possível buscar pacientes agora." },
+      { status: 500 }
+    );
+  }
+}
 
 export async function POST(request: Request) {
   const originCheck = validateCanonicalOrigin(request);

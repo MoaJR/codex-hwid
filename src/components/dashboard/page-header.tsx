@@ -5,24 +5,30 @@ export function DashboardPageHeader({
   title,
   description,
   actions,
+  meta,
 }: {
   eyebrow?: string;
   title: string;
   description?: string;
   actions?: React.ReactNode;
+  meta?: React.ReactNode;
 }) {
   return (
-    <header
-      className={`dashboard-page-header ${actions ? "dashboard-page-header-row" : ""}`}
-    >
-      <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-        {eyebrow && <span className="eyebrow">{eyebrow}</span>}
-        <h1>{title}</h1>
-        {description && (
-          <p style={{ color: "var(--color-ink-secondary)", maxWidth: "680px" }}>{description}</p>
-        )}
+    <header className="dashboard-hero">
+      <div className="dashboard-hero-row">
+        <div className="dashboard-hero-body">
+          {eyebrow && (
+            <span className="eyebrow eyebrow-pill">
+              <span className="eyebrow-dot" aria-hidden="true" />
+              {eyebrow}
+            </span>
+          )}
+          <h1 className="dashboard-hero-title">{title}</h1>
+          {description && <p className="dashboard-hero-description">{description}</p>}
+        </div>
+        {actions && <div className="dashboard-hero-actions">{actions}</div>}
       </div>
-      {actions && <div>{actions}</div>}
+      {meta && <div className="dashboard-hero-meta">{meta}</div>}
     </header>
   );
 }

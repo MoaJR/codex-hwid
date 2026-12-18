@@ -17,6 +17,14 @@ import {
 import { requirePanelPage } from "@/server/auth/guards";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { PanelIcon } from "@/components/dashboard/icons";
+import { PanelSection } from "@/components/dashboard/panel-section";
+import { PanelKpi } from "@/components/dashboard/panel-kpi";
+import { PanelList, PanelListItem } from "@/components/dashboard/panel-list";
+import { PanelAvatar } from "@/components/dashboard/panel-avatar";
+import {
+  AppointmentsChart,
+  type AppointmentChartDay,
+} from "@/components/dashboard/appointments-chart";
 import { ArticleStatusBadge } from "@/components/editorial/status-badge";
 import { getAuthenticatedOverviewData } from "@/modules/account/overview-summary";
 import { modulesForRoles, profileForRoles } from "@/modules/account/panel-access.mjs";
@@ -40,12 +48,56 @@ function formatDateTimePt(iso: string, timezone = "America/Sao_Paulo"): string {
   }
 }
 
+function buildUpcomingChart(
+  appointments: Array<{ startsAt: string; modality: "IN_PERSON" | "ONLINE" }>,
+  timezone: string
+): AppointmentChartDay[] {
+  const dayKeyFormatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const labelFormatter = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: timezone,
+    weekday: "short",
+    day: "2-digit",
+  });
+
+  const buckets = new Map<string, AppointmentChartDay>();
+  const now = Date.now();
+  for (let index = 0; index < 7; index += 1) {
+    const date = new Date(now + index * 24 * 60 * 60_000);
+    const key = dayKeyFormatter.format(date);
+    buckets.set(key, {
+      day: key,
+      label: labelFormatter.format(date),
+      presencial: 0,
+      online: 0,
+    });
+  }
+
+  for (const appointment of appointments) {
+    const key = dayKeyFormatter.format(new Date(appointment.startsAt));
+    const bucket = buckets.get(key);
+    if (!bucket) continue;
+    if (appointment.modality === "ONLINE") bucket.online += 1;
+    else bucket.presencial += 1;
+  }
+
+  return Array.from(buckets.values());
+}
+
 export default async function PainelOverviewPage() {
   const actor = await requirePanelPage();
   const profile = profileForRoles(actor.roles);
-  const activeModules = modulesForRoles(actor.roles).filter((m) => m.id !== "overview");
+  const activeModules = modulesForRoles(actor.roles).filter((mod) => mod.id !== "overview");
   const isPatient = profile?.experience === "patient";
   const overview = await getAuthenticatedOverviewData(actor);
+  const canOpenPatients = activeModules.some((mod) => mod.id === "patients");
+  const chartDays = overview.scheduling
+    ? buildUpcomingChart(overview.scheduling.upcomingAppointments, overview.scheduling.timezone)
+    : [];
 
   return (
     <>
@@ -71,10 +123,12 @@ export default async function PainelOverviewPage() {
                 <CalendarPlus className="site-icon-sm" aria-hidden="true" focusable="false" />
                 <span>Agendar consulta</span>
               </Link>
-              <Link href="/painel/agenda?acao=novo-paciente" className="button button-secondary">
-                <UserPlus className="site-icon-sm" aria-hidden="true" focusable="false" />
-                <span>Cadastrar paciente</span>
-              </Link>
+              {canOpenPatients && (
+                <Link href="/painel/pacientes?acao=novo-paciente" className="button button-secondary">
+                  <UserPlus className="site-icon-sm" aria-hidden="true" focusable="false" />
+                  <span>Cadastrar paciente</span>
+                </Link>
+              )}
             </div>
           ) : undefined
         }
@@ -83,17 +137,17 @@ export default async function PainelOverviewPage() {
       {isPatient ? (
         <div className="workspace-split">
           <div className="workspace-main">
-            <section className="panel" aria-labelledby="titulo-resumo-paciente" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
-                <h2 id="titulo-resumo-paciente" style={{ fontSize: "var(--text-lg)" }}>
-                  Seu próximo atendimento
-                </h2>
+            <PanelSection
+              title="Seu próximo atendimento"
+              subtitle="Horário de Brasília"
+              icon={<CalendarCheck2 className="site-icon" aria-hidden="true" focusable="false" />}
+              actions={
                 <Link href="/painel/acompanhamento" className="inline-action-link">
                   Abrir meus atendimentos
                   <ArrowRight className="site-icon-sm" aria-hidden="true" focusable="false" />
                 </Link>
-              </div>
-
+              }
+            >
               {overview.patientPortal?.nextAppointment ? (
                 <div className="tinted-panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
                   <div className="action-cluster">
@@ -158,176 +212,158 @@ export default async function PainelOverviewPage() {
                   </p>
                 </div>
               )}
-            </section>
+            </PanelSection>
           </div>
 
           <div className="workspace-aside">
-            <section className="panel" aria-labelledby="titulo-atalhos-paciente" style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-              <h2 id="titulo-atalhos-paciente" style={{ fontSize: "var(--text-lg)" }}>
-                Acesso rápido
-              </h2>
-              {activeModules.map((mod) => (
-                <Link key={mod.id} href={mod.href} className="quick-action-tile">
-                  <span className="icon-chip">
-                    <PanelIcon name={mod.icon} />
-                  </span>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0, flex: 1 }}>
-                    <strong style={{ color: "var(--brand-deep)", fontSize: "var(--text-sm)" }}>
-                      {mod.title}
-                    </strong>
-                    <span className="muted" style={{ fontSize: "var(--text-xs)" }}>
-                      {mod.description}
-                    </span>
-                  </div>
-                  <ArrowRight className="site-icon-sm" style={{ color: "var(--brand-primary)" }} aria-hidden="true" focusable="false" />
-                </Link>
-              ))}
-            </section>
+            <PanelSection title="Acesso rápido" icon={<PanelIcon name="home" />}>
+              <PanelList ariaLabel="Atalhos do portal do paciente">
+                {activeModules.map((mod) => (
+                  <PanelListItem
+                    key={mod.id}
+                    href={mod.href}
+                    leading={
+                      <span className="icon-chip" aria-hidden="true">
+                        <PanelIcon name={mod.icon} />
+                      </span>
+                    }
+                    title={mod.title}
+                    meta={mod.description}
+                    trailing={
+                      <ArrowRight
+                        className="site-icon-sm"
+                        style={{ color: "var(--brand-primary)" }}
+                        aria-hidden="true"
+                        focusable="false"
+                      />
+                    }
+                  />
+                ))}
+              </PanelList>
+            </PanelSection>
           </div>
         </div>
       ) : (
         <>
           <section aria-label="Indicadores operacionais">
-            <div className="stat-grid stat-grid-4">
+            <div className="panel-kpi-grid panel-kpi-grid-four">
               {overview.scheduling && (
                 <>
-                  <Link href="/painel/agenda?tab=solicitacoes" className="stat-card stat-card-interactive">
-                    <div className="stat-card-top">
-                      <span className="stat-card-label">Fila de solicitações</span>
-                      <span className="icon-chip">
-                        <CalendarClock className="site-icon" aria-hidden="true" focusable="false" />
-                      </span>
-                    </div>
-                    <strong className="stat-card-value">
-                      {overview.scheduling.counts.pendingRequests}
-                    </strong>
-                    <div className="stat-card-footer">
-                      <span>Aguardando decisão</span>
-                      <ArrowRight className="site-icon-sm" aria-hidden="true" focusable="false" />
-                    </div>
-                  </Link>
-
-                  <Link href="/painel/agenda?tab=consultas&status=CONFIRMED" className="stat-card stat-card-interactive">
-                    <div className="stat-card-top">
-                      <span className="stat-card-label">Consultas confirmadas</span>
-                      <span className="icon-chip">
-                        <CalendarCheck2 className="site-icon" aria-hidden="true" focusable="false" />
-                      </span>
-                    </div>
-                    <strong className="stat-card-value">
-                      {overview.scheduling.counts.upcomingConfirmed}
-                    </strong>
-                    <div className="stat-card-footer">
-                      <span>{overview.scheduling.counts.todayConfirmed} hoje</span>
-                      <ArrowRight className="site-icon-sm" aria-hidden="true" focusable="false" />
-                    </div>
-                  </Link>
-
-                  <Link href="/painel/agenda?tab=pacientes" className="stat-card stat-card-interactive">
-                    <div className="stat-card-top">
-                      <span className="stat-card-label">Pacientes cadastrados</span>
-                      <span className="icon-chip">
-                        <Users className="site-icon" aria-hidden="true" focusable="false" />
-                      </span>
-                    </div>
-                    <strong className="stat-card-value">
-                      {overview.scheduling.counts.totalPatients}
-                    </strong>
-                    <div className="stat-card-footer">
-                      <span>Abrir diretório</span>
-                      <ArrowRight className="site-icon-sm" aria-hidden="true" focusable="false" />
-                    </div>
-                  </Link>
+                  <PanelKpi
+                    href="/painel/agenda?tab=solicitacoes"
+                    label="Fila de solicitações"
+                    value={overview.scheduling.counts.pendingRequests}
+                    icon={<CalendarClock className="site-icon" aria-hidden="true" focusable="false" />}
+                    meta={
+                      <>
+                        <span>Aguardando decisão</span>
+                        <ArrowRight className="site-icon-sm" aria-hidden="true" focusable="false" />
+                      </>
+                    }
+                  />
+                  <PanelKpi
+                    href="/painel/agenda?tab=consultas&status=CONFIRMED"
+                    label="Consultas confirmadas"
+                    value={overview.scheduling.counts.upcomingConfirmed}
+                    icon={<CalendarCheck2 className="site-icon" aria-hidden="true" focusable="false" />}
+                    meta={
+                      <>
+                        <span>{overview.scheduling.counts.todayConfirmed} hoje</span>
+                        <ArrowRight className="site-icon-sm" aria-hidden="true" focusable="false" />
+                      </>
+                    }
+                  />
+                  <PanelKpi
+                    href={canOpenPatients ? "/painel/pacientes" : "/painel/agenda?tab=pacientes"}
+                    label="Pacientes cadastrados"
+                    value={overview.scheduling.counts.totalPatients}
+                    icon={<Users className="site-icon" aria-hidden="true" focusable="false" />}
+                    meta={
+                      <>
+                        <span>{canOpenPatients ? "Abrir diretório" : "Abrir na agenda"}</span>
+                        <ArrowRight className="site-icon-sm" aria-hidden="true" focusable="false" />
+                      </>
+                    }
+                  />
                 </>
               )}
 
               {overview.editorial && (
-                <Link href="/painel/conteudos" className="stat-card stat-card-interactive">
-                  <div className="stat-card-top">
-                    <span className="stat-card-label">Acervo editorial</span>
-                    <span className="icon-chip">
-                      <FileText className="site-icon" aria-hidden="true" focusable="false" />
-                    </span>
-                  </div>
-                  <strong className="stat-card-value">
-                    {overview.editorial.counts.published}
-                  </strong>
-                  <div className="stat-card-footer">
-                    <span>{overview.editorial.counts.inReview} em revisão</span>
-                    <ArrowRight className="site-icon-sm" aria-hidden="true" focusable="false" />
-                  </div>
-                </Link>
+                <PanelKpi
+                  href="/painel/conteudos"
+                  label="Acervo editorial"
+                  value={overview.editorial.counts.published}
+                  icon={<FileText className="site-icon" aria-hidden="true" focusable="false" />}
+                  meta={
+                    <>
+                      <span>{overview.editorial.counts.inReview} em revisão</span>
+                      <ArrowRight className="site-icon-sm" aria-hidden="true" focusable="false" />
+                    </>
+                  }
+                />
               )}
 
               {!overview.scheduling && overview.secretariesCount !== null && (
-                <Link href="/painel/administracao" className="stat-card stat-card-interactive">
-                  <div className="stat-card-top">
-                    <span className="stat-card-label">Equipe de secretaria</span>
-                    <span className="icon-chip">
-                      <SlidersHorizontal className="site-icon" aria-hidden="true" focusable="false" />
-                    </span>
-                  </div>
-                  <strong className="stat-card-value">{overview.secretariesCount}</strong>
-                  <div className="stat-card-footer">
-                    <span>Acessos operacionais</span>
-                    <ArrowRight className="site-icon-sm" aria-hidden="true" focusable="false" />
-                  </div>
-                </Link>
+                <PanelKpi
+                  href="/painel/administracao"
+                  label="Equipe de secretaria"
+                  value={overview.secretariesCount}
+                  icon={
+                    <SlidersHorizontal className="site-icon" aria-hidden="true" focusable="false" />
+                  }
+                  meta={<span>Acessos operacionais</span>}
+                />
               )}
             </div>
           </section>
 
+
           <div className="workspace-split">
             <div className="workspace-main">
               {overview.scheduling && overview.scheduling.pendingRequests.length > 0 && (
-                <section className="panel" aria-labelledby="titulo-visao-pendencias" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
-                    <div>
-                      <h2 id="titulo-visao-pendencias" style={{ fontSize: "var(--text-lg)" }}>
-                        Solicitações aguardando decisão
-                      </h2>
-                      <p className="muted">Pedidos enviados pelo Portal do paciente.</p>
-                    </div>
+                <PanelSection
+                  title="Solicitações aguardando decisão"
+                  subtitle="Pedidos enviados pelo Portal do paciente."
+                  icon={<CalendarClock className="site-icon" aria-hidden="true" focusable="false" />}
+                  actions={
                     <Link href="/painel/agenda?tab=solicitacoes" className="button button-sm">
                       Analisar fila ({overview.scheduling.counts.pendingRequests})
                     </Link>
-                  </div>
-
-                  <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+                  }
+                >
+                  <PanelList ariaLabel="Solicitações pendentes">
                     {overview.scheduling.pendingRequests.map((req) => (
-                      <div key={req.id} className="soft-panel" style={{ padding: "var(--space-4)", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
-                        <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
-                          <strong style={{ color: "var(--brand-deep)" }}>{req.patientName}</strong>
-                          <span className="muted">
-                            {req.serviceLabel} • {formatDateTimePt(req.startsAt, req.timezone)}
-                          </span>
-                        </div>
-                        <Link href="/painel/agenda?tab=solicitacoes" className="button button-secondary button-sm">
-                          Decidir
-                        </Link>
-                      </div>
+                      <PanelListItem
+                        key={req.id}
+                        leading={<PanelAvatar name={req.patientName} />}
+                        title={req.patientName}
+                        meta={`${req.serviceLabel} • ${formatDateTimePt(req.startsAt, req.timezone)}`}
+                        trailing={
+                          <Link
+                            href="/painel/agenda?tab=solicitacoes"
+                            className="button button-secondary button-sm"
+                          >
+                            Decidir
+                          </Link>
+                        }
+                      />
                     ))}
-                  </div>
-                </section>
+                  </PanelList>
+                </PanelSection>
               )}
 
               {overview.scheduling && (
-                <section className="panel" aria-labelledby="titulo-visao-proximas" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
-                    <div>
-                      <h2 id="titulo-visao-proximas" style={{ fontSize: "var(--text-lg)" }}>
-                        Próximos atendimentos confirmados
-                      </h2>
-                      <p className="muted">
-                        Agenda de {overview.scheduling.doctorDisplayName} ({overview.scheduling.timezone})
-                      </p>
-                    </div>
+                <PanelSection
+                  title="Próximos atendimentos confirmados"
+                  subtitle={`Agenda de ${overview.scheduling.doctorDisplayName} (${overview.scheduling.timezone})`}
+                  icon={<CalendarCheck2 className="site-icon" aria-hidden="true" focusable="false" />}
+                  actions={
                     <Link href="/painel/agenda?tab=consultas" className="inline-action-link">
                       Abrir tabela da agenda
                       <ArrowRight className="site-icon-sm" aria-hidden="true" focusable="false" />
                     </Link>
-                  </div>
-
+                  }
+                >
                   {overview.scheduling.upcomingAppointments.length === 0 ? (
                     <div className="soft-panel" style={{ padding: "var(--space-5)", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
                       <span className="muted">Nenhuma consulta futura confirmada na janela atual.</span>
@@ -336,149 +372,152 @@ export default async function PainelOverviewPage() {
                       </Link>
                     </div>
                   ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                    <PanelList ariaLabel="Próximos atendimentos confirmados">
                       {overview.scheduling.upcomingAppointments.map((appt) => (
-                        <Link
+                        <PanelListItem
                           key={appt.id}
                           href={`/painel/agenda?tab=consultas&inspect=${appt.id}`}
-                          className="quick-action-tile"
-                        >
-                          <div style={{ display: "flex", flexDirection: "column", gap: "2px", flex: 1, minWidth: 0 }}>
-                            <strong style={{ color: "var(--brand-deep)" }}>{appt.patientName}</strong>
-                            <span className="muted">
-                              {appt.serviceLabel} • {formatDateTimePt(appt.startsAt, appt.timezone)}
+                          leading={<PanelAvatar name={appt.patientName} />}
+                          title={appt.patientName}
+                          meta={`${appt.serviceLabel} • ${formatDateTimePt(appt.startsAt, appt.timezone)}`}
+                          trailing={
+                            <span className="status-badge status-info">
+                              {appt.modality === "ONLINE" ? "Telemedicina" : "Presencial"}
                             </span>
-                          </div>
-                          <span className="status-badge status-info">
-                            {appt.modality === "ONLINE" ? "Telemedicina" : "Presencial"}
-                          </span>
-                        </Link>
+                          }
+                        />
                       ))}
-                    </div>
+                    </PanelList>
                   )}
-                </section>
+                </PanelSection>
               )}
 
+              {overview.scheduling && chartDays.length > 0 && (
+                <PanelSection
+                  title="Agenda dos próximos 7 dias"
+                  subtitle="Consultas confirmadas por modalidade, no fuso de Brasília."
+                  icon={<CalendarCheck2 className="site-icon" aria-hidden="true" focusable="false" />}
+                >
+                  <AppointmentsChart data={chartDays} />
+                  <p className="panel-chart-caption">
+                    Gráfico ilustrativo das consultas confirmadas na janela operacional.
+                  </p>
+                </PanelSection>
+              )}
+
+
               {overview.editorial && (
-                <section className="panel" aria-labelledby="titulo-visao-editorial" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
-                    <h2 id="titulo-visao-editorial" style={{ fontSize: "var(--text-lg)" }}>
-                      Conteúdos recentes do blog
-                    </h2>
+                <PanelSection
+                  title="Conteúdos recentes do blog"
+                  subtitle="Últimas atualizações do acervo educativo."
+                  icon={<FileText className="site-icon" aria-hidden="true" focusable="false" />}
+                  actions={
                     <Link href="/painel/conteudos" className="inline-action-link">
                       Abrir tabela editorial
                       <ArrowRight className="site-icon-sm" aria-hidden="true" focusable="false" />
                     </Link>
-                  </div>
-
+                  }
+                >
                   {overview.editorial.recentArticles.length === 0 ? (
                     <p className="muted">Nenhum artigo cadastrado até o momento.</p>
                   ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                    <PanelList ariaLabel="Conteúdos recentes do blog">
                       {overview.editorial.recentArticles.slice(0, 4).map((art) => (
-                        <Link
+                        <PanelListItem
                           key={art.id}
                           href={`/painel/conteudos/${art.id}`}
-                          className="quick-action-tile"
-                        >
-                          <div style={{ display: "flex", flexDirection: "column", gap: "2px", flex: 1, minWidth: 0 }}>
-                            <strong style={{ color: "var(--brand-deep)" }}>{art.title}</strong>
-                            <span className="muted">
-                              {art.category} • v{art.version}
-                            </span>
-                          </div>
-                          <ArticleStatusBadge status={art.status} />
-                        </Link>
+                          title={art.title}
+                          meta={`${art.category} • v${art.version}`}
+                          trailing={<ArticleStatusBadge status={art.status} />}
+                        />
                       ))}
-                    </div>
+                    </PanelList>
                   )}
-                </section>
+                </PanelSection>
               )}
             </div>
 
             <div className="workspace-aside">
-              <section className="panel" aria-labelledby="titulo-acoes-rapidas" style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-                <h2 id="titulo-acoes-rapidas" style={{ fontSize: "var(--text-lg)" }}>
-                  Ações conectadas
-                </h2>
-                {overview.scheduling && (
-                  <>
-                    <Link href="/painel/agenda?acao=nova-consulta" className="quick-action-tile">
-                      <span className="icon-chip">
-                        <CalendarPlus className="site-icon" aria-hidden="true" focusable="false" />
-                      </span>
-                      <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
-                        <strong style={{ color: "var(--brand-deep)", fontSize: "var(--text-sm)" }}>
-                          Agendar nova consulta
-                        </strong>
-                        <span className="muted" style={{ fontSize: "var(--text-xs)" }}>
-                          Paciente, serviço e horário livre
+              <PanelSection title="Ações conectadas" icon={<PanelIcon name="sliders" />}>
+                <div className="panel-quick-grid">
+                  {overview.scheduling && (
+                    <>
+                      <Link href="/painel/agenda?acao=nova-consulta" className="panel-quick-tile">
+                        <span className="icon-chip" aria-hidden="true">
+                          <CalendarPlus className="site-icon" focusable="false" />
                         </span>
-                      </div>
-                    </Link>
-                    <Link href="/painel/agenda?acao=novo-paciente" className="quick-action-tile">
-                      <span className="icon-chip">
-                        <UserPlus className="site-icon" aria-hidden="true" focusable="false" />
-                      </span>
-                      <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
-                        <strong style={{ color: "var(--brand-deep)", fontSize: "var(--text-sm)" }}>
-                          Cadastrar novo paciente
-                        </strong>
-                        <span className="muted" style={{ fontSize: "var(--text-xs)" }}>
-                          Acesso mínimo ao Portal do paciente
+                        <span style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
+                          <span className="panel-quick-tile-title">Agendar nova consulta</span>
+                          <span className="panel-quick-tile-sub">Paciente, serviço e horário livre</span>
                         </span>
-                      </div>
+                      </Link>
+                      {canOpenPatients && (
+                        <>
+                          <Link href="/painel/pacientes?acao=novo-paciente" className="panel-quick-tile">
+                            <span className="icon-chip" aria-hidden="true">
+                              <UserPlus className="site-icon" focusable="false" />
+                            </span>
+                            <span style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
+                              <span className="panel-quick-tile-title">Cadastrar novo paciente</span>
+                              <span className="panel-quick-tile-sub">Acesso mínimo ao Portal do paciente</span>
+                            </span>
+                          </Link>
+                          <Link href="/painel/pacientes" className="panel-quick-tile">
+                            <span className="icon-chip" aria-hidden="true">
+                              <Users className="site-icon" focusable="false" />
+                            </span>
+                            <span style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
+                              <span className="panel-quick-tile-title">Gestão de pacientes</span>
+                              <span className="panel-quick-tile-sub">Busca, ficha, histórico e agendamento</span>
+                            </span>
+                          </Link>
+                        </>
+                      )}
+                    </>
+                  )}
+                  {overview.editorial && (
+                    <Link href="/painel/conteudos/novo" className="panel-quick-tile">
+                      <span className="icon-chip" aria-hidden="true">
+                        <FilePlus2 className="site-icon" focusable="false" />
+                      </span>
+                      <span style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
+                        <span className="panel-quick-tile-title">Criar rascunho educativo</span>
+                        <span className="panel-quick-tile-sub">Artigo estruturado para o blog</span>
+                      </span>
                     </Link>
-                  </>
-                )}
-                {overview.editorial && (
-                  <Link href="/painel/conteudos/novo" className="quick-action-tile">
-                    <span className="icon-chip">
-                      <FilePlus2 className="site-icon" aria-hidden="true" focusable="false" />
-                    </span>
-                    <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
-                      <strong style={{ color: "var(--brand-deep)", fontSize: "var(--text-sm)" }}>
-                        Criar rascunho educativo
-                      </strong>
-                      <span className="muted" style={{ fontSize: "var(--text-xs)" }}>
-                        Artigo estruturado para o blog
+                  )}
+                  {activeModules.some((mod) => mod.id === "admin") && (
+                    <Link href="/painel/administracao/configuracoes" className="panel-quick-tile">
+                      <span className="icon-chip" aria-hidden="true">
+                        <SlidersHorizontal className="site-icon" focusable="false" />
                       </span>
-                    </div>
-                  </Link>
-                )}
-                {activeModules.some((m) => m.id === "admin") && (
-                  <Link href="/painel/administracao/configuracoes" className="quick-action-tile">
-                    <span className="icon-chip">
-                      <SlidersHorizontal className="site-icon" aria-hidden="true" focusable="false" />
-                    </span>
-                    <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
-                      <strong style={{ color: "var(--brand-deep)", fontSize: "var(--text-sm)" }}>
-                        Configurações institucionais
-                      </strong>
-                      <span className="muted" style={{ fontSize: "var(--text-xs)" }}>
-                        Titulação, CRM/RQE, contato e LGPD
+                      <span style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
+                        <span className="panel-quick-tile-title">Configurações institucionais</span>
+                        <span className="panel-quick-tile-sub">Titulação, CRM/RQE, contato e LGPD</span>
                       </span>
-                    </div>
-                  </Link>
-                )}
-                {activeModules.map((mod) => (
-                  <Link key={mod.id} href={mod.href} className="quick-action-tile">
-                    <span className="icon-chip">
-                      <PanelIcon name={mod.icon} />
-                    </span>
-                    <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
-                      <strong style={{ color: "var(--brand-deep)", fontSize: "var(--text-sm)" }}>
-                        {mod.title}
-                      </strong>
-                      <span className="muted" style={{ fontSize: "var(--text-xs)" }}>
-                        {mod.group}
-                      </span>
-                    </div>
-                  </Link>
-                ))}
-              </section>
+                    </Link>
+                  )}
 
-              <section className="tinted-panel" aria-label="Sessão autenticada" style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+
+                  {activeModules.map((mod) => (
+                    <Link key={mod.id} href={mod.href} className="panel-quick-tile">
+                      <span className="icon-chip" aria-hidden="true">
+                        <PanelIcon name={mod.icon} />
+                      </span>
+                      <span style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
+                        <span className="panel-quick-tile-title">{mod.title}</span>
+                        <span className="panel-quick-tile-sub">{mod.group}</span>
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </PanelSection>
+
+              <section
+                className="tinted-panel"
+                aria-label="Sessão autenticada"
+                style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}
+              >
                 <span className="status-badge status-success" style={{ alignSelf: "flex-start" }}>
                   <ShieldCheck className="site-icon-sm" aria-hidden="true" focusable="false" />
                   Sessão verificada
@@ -495,3 +534,4 @@ export default async function PainelOverviewPage() {
     </>
   );
 }
+

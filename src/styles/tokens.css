@@ -137,6 +137,7 @@
   --z-sidebar: 150;
   --z-overlay: 200;
   --z-drawer: 250;
+  --z-popover: 280;
   --z-modal: 300;
   --z-skip-link: 500;
 
@@ -144,4 +145,14 @@
   --motion-fast: 150ms;
   --motion-base: 200ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* 11. Painel moderno (v2) — derivados exclusivos da paleta oficial */
+  --gradient-panel-hero: linear-gradient(135deg, #FFFFFF 0%, #F4FAFD 58%, #E4F0F8 100%);
+  --gradient-panel-accent: linear-gradient(135deg, #023859 0%, #0367A6 62%, #0378A6 100%);
+  --gradient-sidebar-professional: linear-gradient(180deg, #023859 0%, #02456E 100%);
+  --color-surface-glass: rgba(255, 255, 255, 0.86);
+  --color-panel-hairline: rgba(2, 56, 89, 0.08);
+  --shadow-panel: 0 10px 30px rgba(2, 56, 89, 0.07), 0 2px 6px rgba(2, 56, 89, 0.04);
+  --shadow-panel-hover: 0 18px 40px rgba(2, 56, 89, 0.12), 0 4px 10px rgba(2, 56, 89, 0.05);
+  --radius-2xl: 26px;
 }

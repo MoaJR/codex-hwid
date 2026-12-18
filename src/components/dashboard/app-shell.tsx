@@ -5,9 +5,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion, type PanInfo } from "framer-motion";
-import { CalendarPlus, ChevronRight, ExternalLink, FilePlus2 } from "lucide-react";
+import { CalendarPlus, ChevronRight, ExternalLink, FilePlus2, Search } from "lucide-react";
 import { DOCTOR_CONFIG } from "@/config/doctor";
 import { PanelIcon } from "@/components/dashboard/icons";
+import { CommandPalette } from "@/components/dashboard/command-palette";
+import { PanelToaster } from "@/components/dashboard/panel-toaster";
 import {
   sectionForPath,
   type PanelModuleItem,
@@ -61,6 +63,7 @@ export function AppShell({
   const [collapsed, setCollapsed] = useState(false);
   const [hydratedReady, setHydratedReady] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -89,6 +92,17 @@ export function AppShell({
   useEffect(() => {
     setDrawerOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    const onGlobalKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onGlobalKeyDown);
+    return () => window.removeEventListener("keydown", onGlobalKeyDown);
+  }, []);
 
   useEffect(() => {
     if (!drawerOpen && restoreFocusRef.current) {
@@ -205,6 +219,9 @@ export function AppShell({
     !isPatientPortal && (roles.includes("DOCTOR") || roles.includes("SECRETARY"));
   const canQuickContent =
     !isPatientPortal && (roles.includes("DOCTOR") || roles.includes("ADMIN"));
+  const canSearchPatients = canQuickSchedule;
+  const canCreatePatient = canQuickSchedule;
+  const hasOverlayOpen = drawerOpen || paletteOpen;
 
   const badgeForModule = (moduleId: string): number | undefined => {
     if (!navBadges) return undefined;
@@ -250,7 +267,7 @@ export function AppShell({
         id="app-desktop-sidebar"
         className={`app-sidebar ${sidebarThemeClass}`}
         aria-label={profile.panelTitle}
-        {...(drawerOpen ? ({ inert: true } as React.HTMLAttributes<HTMLElement>) : {})}
+        {...(hasOverlayOpen ? ({ inert: true } as React.HTMLAttributes<HTMLElement>) : {})}
       >
         <div className="app-sidebar-header">
           <Link
@@ -353,7 +370,7 @@ export function AppShell({
       {/* Mobile Topbar (≤ 900px) */}
       <header
         className="app-topbar"
-        {...(drawerOpen ? ({ inert: true } as React.HTMLAttributes<HTMLElement>) : {})}
+        {...(hasOverlayOpen ? ({ inert: true } as React.HTMLAttributes<HTMLElement>) : {})}
       >
         <div className="app-topbar-brand">
           <span className="app-brand-mark" style={{ backgroundColor: "var(--color-surface-tinted)" }}>
@@ -369,17 +386,28 @@ export function AppShell({
           <span className="app-topbar-title">{currentSection.title}</span>
         </div>
 
-        <button
-          ref={drawerTriggerRef}
-          type="button"
-          className="app-drawer-trigger"
-          aria-expanded={drawerOpen}
-          aria-controls="app-mobile-drawer"
-          onClick={() => openDrawerFrom(drawerTriggerRef.current)}
-        >
-          <PanelIcon name="menu" />
-          <span>Abrir menu</span>
-        </button>
+        <div className="app-topbar-actions-mobile">
+          <button
+            type="button"
+            className="app-topbar-search-mobile"
+            aria-label="Abrir busca global"
+            aria-haspopup="dialog"
+            onClick={() => setPaletteOpen(true)}
+          >
+            <Search className="site-icon" aria-hidden="true" focusable="false" />
+          </button>
+          <button
+            ref={drawerTriggerRef}
+            type="button"
+            className="app-drawer-trigger"
+            aria-expanded={drawerOpen}
+            aria-controls="app-mobile-drawer"
+            onClick={() => openDrawerFrom(drawerTriggerRef.current)}
+          >
+            <PanelIcon name="menu" />
+            <span>Abrir menu</span>
+          </button>
+        </div>
       </header>
 
       {/* Mobile Accessible Drawer with Swipe-Left Gesture (≤ 900px) */}
@@ -505,7 +533,7 @@ export function AppShell({
       {/* Main Authenticated Content Area */}
       <div
         className="app-body"
-        {...(drawerOpen ? ({ inert: true } as React.HTMLAttributes<HTMLDivElement>) : {})}
+        {...(hasOverlayOpen ? ({ inert: true } as React.HTMLAttributes<HTMLDivElement>) : {})}
       >
         <div className="app-desktop-topbar">
           <nav className="app-breadcrumb" aria-label="Localização atual">
@@ -531,6 +559,21 @@ export function AppShell({
           </nav>
 
           <div className="app-topbar-actions">
+            <button
+              type="button"
+              className="app-topbar-search"
+              aria-label="Abrir busca global"
+              aria-haspopup="dialog"
+              onClick={() => setPaletteOpen(true)}
+            >
+              <Search className="site-icon-sm" aria-hidden="true" focusable="false" />
+              <span className="app-topbar-search-label">
+                Buscar pacientes, páginas e ações…
+              </span>
+              <span className="app-topbar-kbd" aria-hidden="true">
+                Ctrl K
+              </span>
+            </button>
             {canQuickSchedule && (
               <Link href="/painel/agenda?acao=nova-consulta" className="button button-sm">
                 <CalendarPlus className="site-icon-sm" aria-hidden="true" focusable="false" />
@@ -562,7 +605,7 @@ export function AppShell({
       </div>
 
       {/* Mobile Bottom Navigation Bar (≤ 900px, hidden while drawer is open) */}
-      {!drawerOpen && mobileItems.length > 0 && (
+      {!hasOverlayOpen && mobileItems.length > 0 && (
         <nav className="app-bottom-nav" aria-label={quickNavLabel}>
           <ul className="app-bottom-nav-list">
             {mobileItems.map((item) => {
@@ -601,6 +644,17 @@ export function AppShell({
         </nav>
       )}
       </div>
+
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        groups={navigationGroups}
+        canSearchPatients={canSearchPatients}
+        canCreatePatient={canCreatePatient}
+        canQuickSchedule={canQuickSchedule}
+        canQuickContent={canQuickContent}
+      />
+      <PanelToaster />
     </MotionConfig>
   );
 }

@@ -57,6 +57,24 @@ export async function requireSchedulingPage(): Promise<VerifiedActor> {
 }
 
 /**
+ * Requires operational patient-directory access (DOCTOR on own schedule or SECRETARY on the
+ * single clinic). Isolated ADMIN and PATIENT return to /painel. The directory never exposes
+ * clinical content: `clinical.read` remains exclusive to DOCTOR on its own routes.
+ */
+export async function requirePatientDirectoryPage(): Promise<VerifiedActor> {
+  const actor = await requirePanelPage();
+  const isDoctor = actor.roles.includes(ROLES.DOCTOR);
+  const allowed = isDoctor
+    ? canAccess(actor, PERMISSIONS.APPOINTMENT_WRITE, { doctorUserId: actor.userId })
+    : canAccess(actor, PERMISSIONS.APPOINTMENT_WRITE, { clinicOperation: true });
+
+  if (!allowed) {
+    redirect("/painel");
+  }
+  return actor;
+}
+
+/**
  * Requires the private document vault permission for the own titular.
  * Staff accounts (and any non-patient role) return to /painel without revealing the module.
  */

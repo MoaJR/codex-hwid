@@ -15,6 +15,9 @@ import {
   type IssuedClinicalDocumentDto,
 } from "@/modules/clinical/issued-documents-store";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
+import { PanelIcon } from "@/components/dashboard/icons";
+import { PanelSection } from "@/components/dashboard/panel-section";
+import { PatientPicker } from "@/components/patients/patient-picker";
 import { IssuedDocumentWorkspace } from "@/components/clinical/issued-document-workspace";
 
 export const metadata: Metadata = {
@@ -115,60 +118,35 @@ export default async function PainelDocumentosEmitidosPage({
         description="Preencha, emita e imprima receita simples, atestado médico, pedido de exames ou laudo/relatório. O documento é impresso pelo navegador e assinado/carimbado fisicamente por você — o sistema não realiza assinatura eletrônica."
       />
 
-      <section
-        className="panel"
-        aria-labelledby="titulo-escolher-paciente-documentos"
-        style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}
+      <PanelSection
+        id="titulo-escolher-paciente-documentos"
+        title="Escolher paciente"
+        subtitle="O documento emitido fica vinculado ao paciente escolhido. Dados de saúde não são exibidos em listas, notificações ou logs."
+        icon={<PanelIcon name="prescription" />}
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
-          <h2 id="titulo-escolher-paciente-documentos" style={{ fontSize: "var(--text-lg)" }}>
-            Escolher paciente
-          </h2>
-          <p className="muted">
-            O documento emitido fica vinculado ao paciente escolhido. Dados de saúde não são
-            exibidos em listas, notificações ou logs.
-          </p>
-        </div>
-
         {patientsRes.patients.length === 0 ? (
           <div className="context-notice">
             <p>
-              Nenhum paciente cadastrado ainda. Cadastre pacientes pela{" "}
-              <Link href="/painel/agenda" className="inline-action-link">
-                Agenda
+              Nenhum paciente cadastrado ainda. Cadastre pacientes em{" "}
+              <Link href="/painel/pacientes" className="inline-action-link">
+                Pacientes
               </Link>{" "}
               para emitir documentos.
             </p>
           </div>
         ) : (
-          <form method="get" action="/painel/documentos-emitidos" className="form-stack">
-            <div className="field">
-              <label className="field-label" htmlFor="documento-emitido-paciente">
-                Paciente
-              </label>
-              <select
-                id="documento-emitido-paciente"
-                name="paciente"
-                className="field-select"
-                defaultValue={selectedPatient?.id ?? ""}
-                required
-              >
-                <option value="">Selecione um paciente</option>
-                {patientsRes.patients.map((patient) => (
-                  <option key={patient.id} value={patient.id}>
-                    {patient.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="action-cluster">
-              <button type="submit" className="button">
-                Ver documentos do paciente
-              </button>
-            </div>
-          </form>
+          <PatientPicker
+            action="/painel/documentos-emitidos"
+            patients={patientsRes.patients}
+            selectedId={selectedPatient?.id ?? ""}
+            label="Paciente"
+            hint="Digite parte do nome para filtrar e escolha o paciente para emitir ou consultar documentos emitidos."
+            placeholder="Buscar paciente por nome..."
+            submitLabel="Ver documentos do paciente"
+            hiddenFields={{ consulta: requestedAppointmentId }}
+          />
         )}
-      </section>
+      </PanelSection>
 
       {patientNotFound && (
         <div className="context-notice context-notice-warning" role="status">
