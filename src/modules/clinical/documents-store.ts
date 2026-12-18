@@ -10,6 +10,7 @@ import {
   validatePrivateDocumentUpload,
 } from "@/modules/clinical/document-files.mjs";
 import { sha256HexBytes } from "@/modules/clinical/crypto.mjs";
+import { isClinicalStepUpFresh } from "@/modules/clinical/step-up.mjs";
 import {
   getPrivateStorageProviderName,
   putPrivateObject,
@@ -23,6 +24,8 @@ import {
  * Escopo:
  * - Paciente autenticado envia e baixa apenas os próprios documentos.
  * - Titularidade deriva de `Patient.userId` da sessão; nenhum `patientId` do cliente é aceito.
+ * - Médico responsável (`clinical.read`, exclusivo de `DOCTOR`) lista os documentos de um
+ *   paciente por metadados e baixa o conteúdo somente com sessão fresca (Gate G4-A).
  * - `SECRETARY`, `ADMIN` isolado e `PATIENT` de terceiros são negados pela política.
  * - Arquivo nunca recebe URL pública; entrega somente por endpoint autenticado.
  * - Nenhum texto clínico, nome de arquivo original ou PII vai para auditoria.
@@ -65,6 +68,19 @@ function toDto(row: {
 
 function canUseOwnDocuments(actor: VerifiedActor): boolean {
   return canAccess(actor, PERMISSIONS.PATIENT_DOCUMENT, { patientUserId: actor.userId });
+}
+
+function isClinicalReader(actor: VerifiedActor): boolean {
+  return canAccess(actor, PERMISSIONS.CLINICAL_READ);
+}
+
+async function hasFreshClinicalStepUp(actor: VerifiedActor): Promise<boolean> {
+  const prisma = getPrisma();
+  const session = await prisma.session.findFirst({
+    where: { id: actor.sessionId, userId: actor.userId },
+    select: { clinicalStepUpAt: true },
+  });
+  return isClinicalStepUpFresh(session?.clinicalStepUpAt ?? null);
 }
 
 export type UploadOwnDocumentResult =
@@ -274,6 +290,140 @@ export async function openOwnPatientDocument(
     action: "PRIVATE_DOCUMENT_DOWNLOADED",
     outcome: "ALLOWED",
     source: "PATIENT_DOCUMENT_DOWNLOAD",
+    actorUserId: actor.userId,
+    subjectUserId: row.patient.userId,
+    resourceType: "PrivateDocument",
+    resourceId: row.id,
+  });
+
+  const extension = extensionForPrivateDocumentMimeType(row.mimeType) ?? "bin";
+
+  return {
+    ok: true,
+    document: {
+      id: row.id,
+      mimeType: row.mimeType,
+      sizeBytes: row.sizeBytes,
+      extension,
+    },
+    stream,
+  };
+}
+
+export type DoctorDocumentResult<T> =
+  | { ok: true; data: T }
+  | {
+      ok: false;
+      code: "FORBIDDEN" | "NOT_FOUND" | "STEP_UP_REQUIRED" | "STORAGE_UNAVAILABLE";
+    };
+
+/**
+ * Lista os metadados dos documentos privados de um paciente para o médico
+ * responsável (`clinical.read`, exclusivo de `DOCTOR`). A lista não contém conteúdo
+ * nem `storageKey`; o download do arquivo exige sessão fresca (Gate G4-A).
+ */
+export async function listPatientDocumentsForDoctor(
+  actor: VerifiedActor,
+  input: { patientId: string }
+): Promise<DoctorDocumentResult<PrivateDocumentDto[]>> {
+  if (!isClinicalReader(actor)) {
+    return { ok: false, code: "FORBIDDEN" };
+  }
+
+  const patientId = typeof input?.patientId === "string" ? input.patientId.trim() : "";
+  if (!UUID_PATTERN.test(patientId)) {
+    return { ok: false, code: "NOT_FOUND" };
+  }
+
+  const prisma = getPrisma();
+  const patient = await prisma.patient.findUnique({
+    where: { id: patientId },
+    select: { id: true },
+  });
+  if (!patient) {
+    return { ok: false, code: "NOT_FOUND" };
+  }
+
+  const rows = await prisma.privateDocument.findMany({
+    where: { patientId: patient.id },
+    select: DOCUMENT_SELECT,
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  });
+
+  return { ok: true, data: rows.map(toDto) };
+}
+
+export type OpenDoctorDocumentResult =
+  | {
+      ok: true;
+      document: { id: string; mimeType: string; sizeBytes: number; extension: string };
+      stream: ReadableStream<Uint8Array>;
+    }
+  | {
+      ok: false;
+      code: "FORBIDDEN" | "NOT_FOUND" | "STEP_UP_REQUIRED" | "STORAGE_UNAVAILABLE";
+    };
+
+/**
+ * Entrega o conteúdo de um documento privado ao médico responsável.
+ * Exige `clinical.read` e sessão fresca (Gate G4-A); documento inexistente responde
+ * `NOT_FOUND` sem revelar recurso protegido e cada tentativa é auditada sem PII.
+ */
+export async function openPatientDocumentForDoctor(
+  actor: VerifiedActor,
+  documentId: string
+): Promise<OpenDoctorDocumentResult> {
+  if (!isClinicalReader(actor)) {
+    return { ok: false, code: "FORBIDDEN" };
+  }
+  if (!(await hasFreshClinicalStepUp(actor))) {
+    return { ok: false, code: "STEP_UP_REQUIRED" };
+  }
+
+  const cleanId = typeof documentId === "string" ? documentId.trim() : "";
+  if (!UUID_PATTERN.test(cleanId)) {
+    return { ok: false, code: "NOT_FOUND" };
+  }
+
+  const prisma = getPrisma();
+  const row = await prisma.privateDocument.findUnique({
+    where: { id: cleanId },
+    select: {
+      id: true,
+      mimeType: true,
+      sizeBytes: true,
+      storageKey: true,
+      patient: { select: { userId: true } },
+    },
+  });
+
+  if (!row) {
+    await recordAuditEvent(prisma, {
+      action: "PRIVATE_DOCUMENT_DOWNLOAD_DENIED",
+      outcome: "DENIED",
+      source: "DOCTOR_DOCUMENT_DOWNLOAD",
+      actorUserId: actor.userId,
+      resourceType: "PrivateDocument",
+      resourceId: cleanId,
+    });
+    return { ok: false, code: "NOT_FOUND" };
+  }
+
+  let stream: ReadableStream<Uint8Array> | null;
+  try {
+    stream = await readPrivateObject(row.storageKey);
+  } catch {
+    return { ok: false, code: "STORAGE_UNAVAILABLE" };
+  }
+  if (!stream) {
+    return { ok: false, code: "STORAGE_UNAVAILABLE" };
+  }
+
+  await recordAuditEvent(prisma, {
+    action: "PRIVATE_DOCUMENT_DOWNLOADED",
+    outcome: "ALLOWED",
+    source: "DOCTOR_DOCUMENT_DOWNLOAD",
     actorUserId: actor.userId,
     subjectUserId: row.patient.userId,
     resourceType: "PrivateDocument",

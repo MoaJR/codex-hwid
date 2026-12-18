@@ -82,6 +82,49 @@ export async function enforceClinicalRateLimit(
   };
 }
 
+type ClinicalDocumentErrorCode =
+  | "FORBIDDEN"
+  | "NOT_FOUND"
+  | "STEP_UP_REQUIRED"
+  | "STORAGE_UNAVAILABLE";
+
+/**
+ * Traduz erros do cofre clínico de documentos para respostas estáveis, sem detalhe interno.
+ * O download de documento tem mensagem própria (`STEP_UP_REQUIRED` e `STORAGE_UNAVAILABLE`).
+ */
+export function clinicalDocumentErrorResponse(code: ClinicalDocumentErrorCode): NextResponse {
+  switch (code) {
+    case "FORBIDDEN":
+      return clinicalJson(
+        { error: "FORBIDDEN", message: "Operação restrita ao médico responsável." },
+        403
+      );
+    case "NOT_FOUND":
+      return clinicalJson({ error: "NOT_FOUND", message: "Documento não encontrado." }, 404);
+    case "STEP_UP_REQUIRED":
+      return clinicalJson(
+        {
+          error: "STEP_UP_REQUIRED",
+          message: "Confirme sua senha atual para acessar documentos clínicos.",
+        },
+        403
+      );
+    case "STORAGE_UNAVAILABLE":
+      return clinicalJson(
+        {
+          error: "STORAGE_UNAVAILABLE",
+          message: "Armazenamento privado indisponível no momento. Tente novamente depois.",
+        },
+        503
+      );
+    default:
+      return clinicalJson(
+        { error: "INTERNAL_ERROR", message: "Não foi possível concluir a operação." },
+        500
+      );
+  }
+}
+
 /**
  * Traduz códigos do domínio clínico para respostas HTTP estáveis e sem detalhes internos.
  */

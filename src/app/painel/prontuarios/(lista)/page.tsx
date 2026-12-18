@@ -12,8 +12,13 @@ import {
   listClinicalPatientOptions,
   type ClinicalPatientOption,
 } from "@/modules/clinical/records-ui";
+import {
+  listPatientDocumentsForDoctor,
+  type PrivateDocumentDto,
+} from "@/modules/clinical/documents-store";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { NewEncounterButton } from "@/components/clinical/new-encounter-button";
+import { DoctorPatientDocuments } from "@/components/clinical/doctor-patient-documents";
 
 export const metadata: Metadata = {
   title: "Prontuários",
@@ -75,18 +80,30 @@ export default async function PainelProntuariosPage({
   let patientNotFound = false;
   let encounters: ClinicalEncounterDto[] = [];
   let encountersUnavailable = false;
+  let patientDocuments: PrivateDocumentDto[] = [];
+  let documentsUnavailable = false;
 
   if (requestedPatientId.length > 0) {
     const patientRes = await getClinicalPatientOption(actor, requestedPatientId);
     if (patientRes.ok) {
       selectedPatient = patientRes.patient;
-      const listRes = await listClinicalEncountersForPatient(actor, {
-        patientId: patientRes.patient.id,
-      });
+      const [listRes, documentsRes] = await Promise.all([
+        listClinicalEncountersForPatient(actor, {
+          patientId: patientRes.patient.id,
+        }),
+        listPatientDocumentsForDoctor(actor, {
+          patientId: patientRes.patient.id,
+        }),
+      ]);
       if (listRes.ok) {
         encounters = listRes.data;
       } else {
         encountersUnavailable = true;
+      }
+      if (documentsRes.ok) {
+        patientDocuments = documentsRes.data;
+      } else {
+        documentsUnavailable = true;
       }
     } else {
       patientNotFound = true;
@@ -243,6 +260,13 @@ export default async function PainelProntuariosPage({
             </ul>
           )}
         </section>
+      )}
+
+      {selectedPatient && (
+        <DoctorPatientDocuments
+          initialItems={patientDocuments}
+          unavailable={documentsUnavailable}
+        />
       )}
 
       {!selectedPatient && !patientNotFound && patientsRes.patients.length > 0 && (
