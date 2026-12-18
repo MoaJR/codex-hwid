@@ -203,6 +203,12 @@ test.describe("Prontuário eletrônico (Fase 6A) — acesso exclusivo do médico
       return { read: read.status, write: write.status };
     }, "00000000-0000-4000-8000-000000000000");
     expect(secSummaryStatuses).toEqual({ read: 403, write: 403 });
+
+    const secExportStatus = await secPage.evaluate(async (id) => {
+      const res = await fetch(`/api/clinical/patients/${id}/export`);
+      return res.status;
+    }, "00000000-0000-4000-8000-000000000000");
+    expect(secExportStatus).toBe(403);
     await secContext.close();
 
     const patContext = await browser.newContext({
@@ -226,6 +232,12 @@ test.describe("Prontuário eletrônico (Fase 6A) — acesso exclusivo do médico
       return res.status;
     }, "00000000-0000-4000-8000-000000000000");
     expect(patSummaryStatus).toBe(403);
+
+    const patExportStatus = await patPage.evaluate(async (id) => {
+      const res = await fetch(`/api/clinical/patients/${id}/export`);
+      return res.status;
+    }, "00000000-0000-4000-8000-000000000000");
+    expect(patExportStatus).toBe(403);
     await patContext.close();
   });
 });

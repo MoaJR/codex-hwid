@@ -242,6 +242,7 @@ test.describe("PEP local — fluxo autenticado completo (6A)", () => {
     await expect(alergiasField.or(summaryGateHeading)).toBeVisible({ timeout: 20_000 });
 
     let summaryGateConsoleEntry: string | null = null;
+    let exportGateConsoleEntry: string | null = null;
     let summaryVersionBefore = 0;
     const firstSummaryResponse = await openSummaryPromise;
     if (firstSummaryResponse.status() === 403) {
@@ -296,6 +297,52 @@ test.describe("PEP local — fluxo autenticado completo (6A)", () => {
     await expect(
       summarySectionAfterReload.getByText(`Versão ${savedSummary.summary.version}`)
     ).toBeVisible();
+
+    // Cópia integral do prontuário (Fase 6A): download autenticado em HTML, com step-up
+    const exportSection = page.locator("section", {
+      has: page.getByRole("heading", { name: "Cópia integral do prontuário" }),
+    });
+    await expect(exportSection).toBeVisible();
+    const exportResponsePromise = page.waitForResponse(
+      (r) =>
+        r.url().includes(`/api/clinical/patients/${patientId}/export`) &&
+        r.request().method() === "GET"
+    );
+    await exportSection.getByRole("button", { name: /Baixar cópia integral/ }).click();
+    const firstExportResponse = await exportResponsePromise;
+    let exportResponse = firstExportResponse;
+    if (firstExportResponse.status() === 403) {
+      exportGateConsoleEntry =
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)";
+      await expect(
+        exportSection.getByRole("heading", { name: "Reforço de autenticação" })
+      ).toBeVisible();
+      const retryExportPromise = page.waitForResponse(
+        (r) =>
+          r.url().includes(`/api/clinical/patients/${patientId}/export`) &&
+          r.request().method() === "GET" &&
+          r.status() === 200
+      );
+      await confirmStepUp(page, accounts.titular.password, "Confirmar e baixar cópia");
+      exportResponse = await retryExportPromise;
+    }
+    expect(exportResponse.status()).toBe(200);
+    const exportHeaders = exportResponse.headers();
+    expect(exportHeaders["content-type"]).toContain("text/html");
+    expect(exportHeaders["content-disposition"]).toMatch(
+      /attachment; filename="copia-integral-prontuario-\d{4}-\d{2}-\d{2}\.html"/
+    );
+    expect(exportHeaders["x-content-type-options"]).toContain("nosniff");
+    expect(exportHeaders["cache-control"]).toContain("private, no-store");
+    const exportHtml = await exportResponse.text();
+    expect(exportHtml).toContain("Cópia integral do prontuário");
+    expect(exportHtml).toContain("Resumo clínico longitudinal");
+    expect(exportHtml).toContain("Prontuários");
+    expect(exportHtml).toContain("Registro fictício: alergia a dipirona.");
+    expect(exportHtml).toContain("Registro fictício de teste local");
+    expect(exportHtml).not.toContain("storageKey");
+    expect(exportHtml).not.toContain("private-documents/");
+    await expect(exportSection.getByRole("status")).toContainText("Cópia integral gerada");
 
     // Vínculo prontuário ↔ consulta: um prontuário por consulta, reaproveitado de forma idempotente
     const linked = await page.evaluate(async () => {
@@ -356,7 +403,8 @@ test.describe("PEP local — fluxo autenticado completo (6A)", () => {
     const unexpectedConsoleErrors = consoleErrors.filter(
       (message) =>
         !message.includes("status of 409") &&
-        !(summaryGateConsoleEntry !== null && message.includes(summaryGateConsoleEntry))
+        !(summaryGateConsoleEntry !== null && message.includes(summaryGateConsoleEntry)) &&
+        !(exportGateConsoleEntry !== null && message.includes(exportGateConsoleEntry))
     );
     expect(unexpectedConsoleErrors).toEqual([]);
 
