@@ -92,3 +92,15 @@ Atualizar os testes para confirmar que a conta titular vê uma única navegaçã
 - **Rotas do paciente:** `GET /api/paciente/issued-documents` e `GET /api/paciente/issued-documents/[id]/download` revalidam sessão e `patient.document` e derivam o titular de `Patient.userId = actor.userId`; documento de terceiro responde `404` com auditoria `ISSUED_DOCUMENT_DOWNLOAD_DENIED`, equipe responde `403`. Nenhum `patientId` vem do cliente.
 - **UI:** módulo `issued-documents` (`/painel/documentos-emitidos`, exclusivo de `DOCTOR`, `mobilePriority: null`) com seletor de paciente e a seção “Documentos emitidos” (`src/components/clinical/issued-document-workspace.tsx`), cartão/atalho em `/painel/prontuarios?paciente=<id>` e atalho `Emitir documento` no painel da consulta da Agenda (`AppointmentInspectDrawer`, sob a mesma condição de `DOCTOR`); seção “Documentos emitidos pelo consultório” no portal (`/painel/documentos`, `src/components/clinical/patient-documents-workspace.tsx`). Cobertura: `tests/issued-documents.test.mjs`, `tests/panel-access.test.mjs` e `tests/e2e/issued-documents.spec.ts`.
 
+
+---
+
+## Diretório de pacientes (Fase 7, 18/12/2026 — `main`)
+
+- **Sem permissão nova:** o diretório usa a mesma regra operacional da agenda (`appointment.write` com `doctorUserId` para `DOCTOR` ou `clinicOperation` para `SECRETARY`). `ADMIN` isolado e `PATIENT` nunca operam o diretório; a página redireciona para `/painel` via `requirePatientDirectoryPage()` (`src/server/auth/guards.ts`).
+- **Módulo `patients`:** `/painel/pacientes`, grupo `Atendimento`, `roles: [DOCTOR, SECRETARY]`, `mobilePriority: 3`, ícone `patients`. Entra na sidebar, no drawer mobile e na barra inferior (`Início · Agenda · Pacientes`). Não cria item para `ADMIN` isolado nem para o portal do paciente.
+- **Leitura sem dado clínico:** `listPatientDirectory`, `getPatientDetail` e `searchPatientsForPalette` (`src/modules/patients/patient-directory-store.ts`, `server-only`) projetam apenas identificação mínima, próxima consulta/consultas recentes com status e modalidade, contadores e solicitações pendentes do médico da sessão. Nenhum prontuário, documento, conteúdo criptografado, contato de apoio ou dado de terceiros.
+- **Rotas:** `GET /api/medico/patients?q=` (busca curta da paleta ⌘K; rate limit `scheduling:patient-search` 120/min; allowlist `id`/`name`/`email`; `Cache-Control: no-store`) e `GET /api/medico/patients/[id]` (ficha operacional; `id` UUID; rate limit `scheduling:patient-detail` 120/min; `no-store`; `403` para `ADMIN`/`PATIENT`, `404` para inexistente). O `POST /api/medico/patients` de cadastro permanece inalterado.
+- **Clínico continua exclusivo do médico:** a ficha e a tabela só renderizam atalhos “Ver prontuários”, “Emitir documento” e a seção de metadados de prontuários quando `canReadClinical` (`DOCTOR`); a abertura do prontuário segue exigindo `clinical.read` + reautenticação em `/painel/prontuarios/[id]`, e a lista de metadados usa `GET /api/clinical/encounters` (exclusivo de `DOCTOR`).
+- **Cobertura:** `tests/patient-directory.test.mjs`, `tests/panel-access.test.mjs` e `tests/e2e/patient-directory.spec.ts`.
+

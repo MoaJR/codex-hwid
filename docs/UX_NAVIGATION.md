@@ -73,3 +73,13 @@ A casca real é `src/app/painel/layout.tsx` + `src/components/dashboard/app-shel
 - Não depender de hover, gesto ou cor.
 - Preservar voltar/avançar, deep links e estado de rota.
 - Loading, vazio, erro (`src/app/painel/error.tsx`), sem permissão e sucesso precisam ter estados compreensíveis.
+
+## Gestão de pacientes e Painel moderno v2 (18/12/2026 — `main`)
+
+- **Novo destino `Pacientes` (`/painel/pacientes`)** no grupo `Atendimento`, visível para o titular (`DOCTOR`+`ADMIN` unificados) e para a `Secretaria`. O titular passa a 8 módulos unificados; a secretaria, a 4 (`Visão geral`, `Agenda`, `Pacientes`, `Minha conta`). A barra inferior mobile passa a `Início · Agenda · Pacientes` (+ `Mais`), mantendo `Conteúdos`, `Prontuários`, `Documentos emitidos`, `Administração` e `Conta` no drawer.
+- **Aba `Pacientes` da Agenda permanece** como atalho operacional da grade; o novo módulo é a superfície completa de busca, ficha, cadastro e agendamento. A ficha lateral abre por toque/clique ou por deep link `?paciente=<uuid>`; o cadastro aceita `?acao=novo-paciente`.
+- **Busca global ⌘K (`Ctrl/⌘+K`):** botão na topbar desktop e ícone na topbar mobile abrem a paleta acessível (`cmdk`) com navegação, ações rápidas e busca curta de pacientes (equipe operacional) via `GET /api/medico/patients?q=`. Itens levam à página ou à ficha do paciente (`/painel/pacientes?paciente=<id>`). Fecha com `Escape`, clique no overlay ou seleção.
+- **Painel moderno v2:** hero com gradiente suave e eyebrow em pílula, seções com ícone, KPIs, listas modernas com avatar de iniciais, chips de filtro, `DataTable v2` (filtros em chips, colunas visíveis, densidade, paginação numerada, contagem “Mostrando X–Y de Z”, menu de ações por linha, skeleton, ordenação no mobile), toasts (`sonner`) e gráfico de barras (`recharts`) na visão geral. Todos os tokens são derivados da paleta oficial (`src/styles/tokens.css`), sem hex avulso em `globals.css`.
+- **Seletores de paciente:** `/painel/prontuarios` e `/painel/documentos-emitidos` trocam o `<select>` por um combobox pesquisável (`PatientPicker`) com teclado, `role="combobox"`/`listbox` e o mesmo contrato `?paciente=<id>` via formulário GET.
+- **Acessibilidade preservada:** `aria-current`, landmarks, foco visível, `aria-sort`, `aria-pressed` nos chips, `aria-live` na contagem, `inert` enquanto drawer/paleta estão abertos, `prefers-reduced-motion` respeitado e alvos ≥ 44 px.
+

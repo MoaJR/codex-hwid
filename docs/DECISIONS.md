@@ -479,3 +479,37 @@ Esta decisão atualiza a apresentação e a organização de navegação; não a
 5. **Sem nova permissão, sem nova rota de API e sem alteração de schema:** RBAC, step-up, cifragem, auditoria e o modelo `IssuedClinicalDocument` permanecem exatamente como na entrega anterior.
 
 **Consequências.** A emissão fica a um clique no menu e no atendimento da agenda, sem aumentar a complexidade de RBAC nem duplicar UI. Validação local (loopback, identidades fictícias): `npm test` (ver `docs/PROGRESS.md`), `npx tsc --noEmit`, build seguro, Playwright completo e `db:inspect:schema`. Fora do escopo: merge em `main`, deploy e as fatias seguintes da 6B.
+
+---
+
+## Correção do menu de ações da DataTable (bug visual da página Pacientes) — 18/12/2026
+
+**Contexto.** O responsável reportou, com print da página `/painel/pacientes`, o menu de ações “⋮” recortado no canto inferior da tabela, com faixa vazia no card e barra de rolagem vertical interna mesmo havendo uma única linha; também havia dois botões idênticos na barra de ferramentas (densidade e colunas usavam `Columns3`).
+
+**Causa.** `.data-table-scroll` recebeu `max-height: 620px` na v2 e já tinha `overflow-x: auto` (que força `overflow-y: auto`); o `.data-table-menu-panel` era `position: absolute` dentro de um `<td>` e, ao abrir, ampliava a área rolável e era recortado. `.data-table-card { overflow: hidden }` agravava o recorte vertical. `DataTable` usava `useId()` e gerava avisos de hidratação em dev quando a árvore SSR/cliente divergia.
+
+**Escolhas.**
+1. **Menus em portal**: novo `DataTableMenuButton` interno em `src/components/dashboard/data-table.tsx` renderiza o painel em `document.body` com `position: fixed`, `left/top` calculados pela posição do gatilho, flip para cima, clamp à viewport, reposicionamento em scroll/resize e fechamento por clique fora/`Escape`/`Tab`; foco no primeiro item e retorno ao gatilho.
+2. **CSS**: removidos `max-height` do `.data-table-scroll` e `position: sticky` do `.data-table-th`; nova classe `.data-table-menu-floating` com `z-index: var(--z-popover)` (`--z-popover: 280`).
+3. **Ícones/estado**: densidade usa `AlignJustify` e ganha `.button-icon[aria-pressed="true"]`; colunas mantém `Columns3`.
+4. **IDs determinísticos**: `DataTable` passou a derivar `baseId` de `id`/`caption` e `PatientPicker` de `id`/`action` (sem `useId`).
+5. **Paleta ⌘K**: foco inicial manual após capturar o elemento ativo (para devolver o foco ao gatilho ao fechar); o `getByRole("dialog")` da paleta permanece como já existia.
+6. **Testes visuais**: novo `tests/e2e/visual-audit.spec.ts` audita todas as rotas autenticadas e públicas em 1280/768/375/320 (overflow, texto < 12px, imagens quebradas, token `#0367A6`, erros de console/hidratação, screenshots em `test-results/visual/`) e cobre interações (menu sem recorte, sem scroll interno, foco, colunas, densidade, ⌘K e ficha).
+
+**Consequências.** A página Pacientes e todas as tabelas com `DataTable` deixam de cortar menus; a correção atende o design system (tokens, AA, foco visível) sem alterar permissões, dados ou schema. O `next dev` precisou ser reiniciado para descartar HTML obsoleto de `/privacidade` que gerava falso aviso de hidratação na auditoria.
+
+## Gestão de pacientes (Fase 7) e Painel moderno v2 — 18/12/2026
+
+**Contexto.** O responsável aprovou redesenhar toda a área autenticada com componentes, tabelas e listas modernas, adicionar busca global e uma página dedicada de gestão de pacientes (cadastro, listagem, ficha com acesso a prontuários, agendamento e busca), além de autorizar dependências externas e o merge da Fase 6B em `main`.
+
+**Escolhas.**
+1. **Módulo próprio `Pacientes`** (`/painel/pacientes`) no grupo `Atendimento`, com `roles: [DOCTOR, SECRETARY]`, `mobilePriority: 3`. A aba `Pacientes` da Agenda permanece como atalho da grade; não foi removida para não quebrar fluxos nem testes existentes.
+2. **Nenhuma permissão nova:** o diretório reutiliza a regra operacional da agenda (`appointment.write`). `ADMIN` isolado e `PATIENT` não acessam. Conteúdo clínico continua exclusivo de `clinical.read`/`clinical.write` + reautenticação.
+3. **Ficha operacional sem dado clínico:** a API de detalhe retorna apenas identificação, agenda do médico da sessão e contadores. Prontuários aparecem como metadados (via `GET /api/clinical/encounters`, exclusivo de `DOCTOR`) e atalhos para `/painel/prontuarios` e `/painel/documentos-emitidos`; o conteúdo só abre na rota protegida.
+4. **Busca global em ⌘K** com `cmdk`, sem indexar dados clínicos: navegação, ações rápidas e busca curta de pacientes por nome/e-mail (`GET /api/medico/patients?q=`, até 8 resultados, allowlist).
+5. **Bibliotecas:** `cmdk` (paleta acessível), `sonner` (toasts) e `recharts` (gráfico da visão geral); `@tanstack/react-table`, `framer-motion` e `lucide-react` já existentes foram aprofundados. Nenhuma biblioteca de datas foi adicionada: permanece `Intl`.
+6. **`DataTable v2`:** filtros em chips, colunas visíveis, densidade, paginação numerada, menu de ações por linha, skeleton, ordenação no mobile e linhas clicáveis por teclado, mantendo a API anterior (consumidores existentes continuam compilando).
+7. **Seletores de paciente** em Prontuários/Documentos emitidos trocaram `<select>` por `PatientPicker` (combobox pesquisável), mantendo `?paciente=<id>` e o envio apenas após seleção explícita.
+
+**Consequências.** O painel fica visualmente unificado (hero, KPIs, seções, listas, chips, toasts) e o paciente ganha fluxo completo de gestão. Os testes unitários de módulos/rotas e os E2E que usavam `<select>` nativo foram atualizados para o novo contrato de UI; nenhuma regra de RBAC, cifragem, step-up ou auditoria foi enfraquecida. Sem push ou deploy.
+
