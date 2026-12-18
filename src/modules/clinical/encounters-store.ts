@@ -35,7 +35,7 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type ClinicalEncounterResult<T> =
-  | { ok: true; data: T }
+  | { ok: true; data: T; reused?: boolean }
   | {
       ok: false;
       code:
@@ -52,7 +52,9 @@ export type ClinicalEncounterResult<T> =
         | "CONTENT_FIELD_INVALID"
         | "CONTENT_EMPTY"
         | "ADDENDUM_INVALID"
-        | "INTEGRITY_MISMATCH";
+        | "INTEGRITY_MISMATCH"
+        | "APPOINTMENT_NOT_FOUND"
+        | "APPOINTMENT_CONFLICT";
     };
 
 function isDoctor(actor: VerifiedActor): boolean {
@@ -83,6 +85,7 @@ async function hasFreshClinicalStepUp(actor: VerifiedActor): Promise<boolean> {
 export interface ClinicalEncounterDto {
   id: string;
   patientId: string;
+  appointmentId: string | null;
   status: "IN_PROGRESS" | "FINALIZED";
   version: number;
   finalizedAt: string | null;
@@ -94,9 +97,20 @@ export interface ClinicalEncounterDetailDto extends ClinicalEncounterDto {
   addendums: Array<{ id: string; createdAt: string; text: string }>;
 }
 
+const ENCOUNTER_DTO_SELECT = {
+  id: true,
+  patientId: true,
+  appointmentId: true,
+  status: true,
+  version: true,
+  finalizedAt: true,
+  createdAt: true,
+} as const;
+
 function toEncounterDto(row: {
   id: string;
   patientId: string;
+  appointmentId: string | null;
   status: "IN_PROGRESS" | "FINALIZED";
   version: number;
   finalizedAt: Date | null;
@@ -105,6 +119,7 @@ function toEncounterDto(row: {
   return {
     id: row.id,
     patientId: row.patientId,
+    appointmentId: row.appointmentId,
     status: row.status,
     version: row.version,
     finalizedAt: row.finalizedAt ? row.finalizedAt.toISOString() : null,
@@ -114,12 +129,20 @@ function toEncounterDto(row: {
 
 export async function createClinicalEncounter(
   actor: VerifiedActor,
-  input: { patientId: string }
+  input: { patientId: string; appointmentId?: string | null }
 ): Promise<ClinicalEncounterResult<ClinicalEncounterDto>> {
   if (!isDoctor(actor)) return { ok: false, code: "FORBIDDEN" };
 
   const patientId = typeof input?.patientId === "string" ? input.patientId.trim() : "";
   if (!UUID_PATTERN.test(patientId)) return { ok: false, code: "PATIENT_NOT_FOUND" };
+
+  const rawAppointmentId =
+    typeof input?.appointmentId === "string" ? input.appointmentId.trim() : "";
+  let appointmentId: string | null = null;
+  if (rawAppointmentId.length > 0) {
+    if (!UUID_PATTERN.test(rawAppointmentId)) return { ok: false, code: "APPOINTMENT_NOT_FOUND" };
+    appointmentId = rawAppointmentId;
+  }
 
   const prisma = getPrisma();
   const doctorId = await resolveOwnDoctorId(actor);
@@ -131,37 +154,63 @@ export async function createClinicalEncounter(
   });
   if (!patient) return { ok: false, code: "PATIENT_NOT_FOUND" };
 
-  const created = await prisma.$transaction(async (tx) => {
-    const row = await tx.clinicalEncounter.create({
-      data: {
-        patientId: patient.id,
-        doctorId,
-        status: "IN_PROGRESS",
-      },
-      select: {
-        id: true,
-        patientId: true,
-        status: true,
-        version: true,
-        finalizedAt: true,
-        createdAt: true,
-      },
+  if (appointmentId) {
+    // A consulta precisa existir, ser do paciente selecionado e da agenda do médico da sessão.
+    const appointment = await prisma.appointment.findFirst({
+      where: { id: appointmentId, patientId: patient.id, doctorId },
+      select: { id: true },
+    });
+    if (!appointment) return { ok: false, code: "APPOINTMENT_NOT_FOUND" };
+
+    // Vínculo idempotente: uma consulta nunca gera dois prontuários.
+    const linked = await prisma.clinicalEncounter.findUnique({
+      where: { appointmentId: appointment.id },
+      select: ENCOUNTER_DTO_SELECT,
+    });
+    if (linked) {
+      if (linked.patientId !== patient.id) return { ok: false, code: "APPOINTMENT_NOT_FOUND" };
+      return { ok: true, data: toEncounterDto(linked), reused: true };
+    }
+  }
+
+  try {
+    const created = await prisma.$transaction(async (tx) => {
+      const row = await tx.clinicalEncounter.create({
+        data: {
+          patientId: patient.id,
+          doctorId,
+          appointmentId,
+          status: "IN_PROGRESS",
+        },
+        select: ENCOUNTER_DTO_SELECT,
+      });
+
+      await recordAuditEvent(tx, {
+        action: "CLINICAL_ENCOUNTER_CREATED",
+        outcome: "ALLOWED",
+        source: "CLINICAL_RECORD_API",
+        actorUserId: actor.userId,
+        subjectUserId: patient.userId,
+        resourceType: "ClinicalEncounter",
+        resourceId: row.id,
+      });
+
+      return row;
     });
 
-    await recordAuditEvent(tx, {
-      action: "CLINICAL_ENCOUNTER_CREATED",
-      outcome: "ALLOWED",
-      source: "CLINICAL_RECORD_API",
-      actorUserId: actor.userId,
-      subjectUserId: patient.userId,
-      resourceType: "ClinicalEncounter",
-      resourceId: row.id,
+    return { ok: true, data: toEncounterDto(created) };
+  } catch (error) {
+    if (!appointmentId) throw error;
+    // Corrida no índice único por consulta: devolve o prontuário já vinculado.
+    const raced = await prisma.clinicalEncounter.findUnique({
+      where: { appointmentId },
+      select: ENCOUNTER_DTO_SELECT,
     });
-
-    return row;
-  });
-
-  return { ok: true, data: toEncounterDto(created) };
+    if (raced && raced.patientId === patient.id) {
+      return { ok: true, data: toEncounterDto(raced), reused: true };
+    }
+    return { ok: false, code: "APPOINTMENT_CONFLICT" };
+  }
 }
 
 export async function listClinicalEncountersForPatient(
@@ -179,14 +228,7 @@ export async function listClinicalEncountersForPatient(
   const prisma = getPrisma();
   const rows = await prisma.clinicalEncounter.findMany({
     where: { patientId, doctorId },
-    select: {
-      id: true,
-      patientId: true,
-      status: true,
-      version: true,
-      finalizedAt: true,
-      createdAt: true,
-    },
+    select: ENCOUNTER_DTO_SELECT,
     orderBy: { createdAt: "desc" },
     take: 100,
   });
@@ -432,6 +474,7 @@ export async function openClinicalEncounter(
     select: {
       id: true,
       patientId: true,
+      appointmentId: true,
       status: true,
       version: true,
       finalizedAt: true,

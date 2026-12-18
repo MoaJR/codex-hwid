@@ -189,8 +189,10 @@ export default async function PrivacidadePage() {
             </p>
             <ul>
               <li>
-                <strong>Conteúdo:</strong> anamnese e evolução longitudinal, exame do estado mental,
-                hipóteses diagnósticas (CID) e conduta/plano terapêutico, além de adendos aditivos.
+                <strong>Conteúdo:</strong> resumo clínico longitudinal (alergias medicamentosas,
+                comorbidades clínicas, medicações contínuas em uso e alertas clínicos), anamnese e
+                evolução longitudinal, exame do estado mental, hipóteses diagnósticas (CID) e
+                conduta/plano terapêutico, além de adendos aditivos.
               </li>
               <li>
                 <strong>Acesso:</strong> exclusivo do médico responsável no servidor, sem acesso de

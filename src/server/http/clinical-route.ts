@@ -5,6 +5,7 @@ import { getPrisma } from "@/server/db/client";
 import { consumeApiRateLimit } from "@/server/http/request-guards";
 import { canAccess, PERMISSIONS } from "@/modules/access/policy.mjs";
 import type { ClinicalEncounterResult } from "@/modules/clinical/encounters-store";
+import type { ClinicalSummaryResult } from "@/modules/clinical/summary-store";
 
 /**
  * Respostas e guardas compartilhadas pelas rotas HTTP do Prontuário Eletrônico (Fase 6A).
@@ -125,6 +126,92 @@ export function clinicalDocumentErrorResponse(code: ClinicalDocumentErrorCode): 
   }
 }
 
+type ClinicalSummaryErrorCode = Extract<ClinicalSummaryResult<unknown>, { ok: false }>["code"];
+
+/**
+ * Traduz erros do resumo clínico longitudinal do paciente (Fase 6A) para respostas
+ * estáveis, sem stack, SQL ou detalhe interno.
+ */
+export function clinicalSummaryErrorResponse(code: ClinicalSummaryErrorCode): NextResponse {
+  switch (code) {
+    case "FORBIDDEN":
+      return clinicalJson(
+        { error: "FORBIDDEN", message: "Operação restrita ao médico responsável." },
+        403
+      );
+    case "NOT_FOUND":
+    case "PATIENT_NOT_FOUND":
+      return clinicalJson(
+        { error: "PATIENT_NOT_FOUND", message: "Paciente não encontrado." },
+        404
+      );
+    case "STEP_UP_REQUIRED":
+      return clinicalJson(
+        {
+          error: "STEP_UP_REQUIRED",
+          message: "Confirme sua senha atual para acessar o resumo clínico do paciente.",
+        },
+        403
+      );
+    case "ENCRYPTION_UNAVAILABLE":
+      return clinicalJson(
+        {
+          error: "ENCRYPTION_UNAVAILABLE",
+          message: "Resumo clínico indisponível neste ambiente no momento.",
+        },
+        503
+      );
+    case "VERSION_CONFLICT":
+      return clinicalJson(
+        {
+          error: "VERSION_CONFLICT",
+          message: "O resumo clínico foi atualizado em outra sessão. Recarregue antes de continuar.",
+        },
+        409
+      );
+    case "INTEGRITY_MISMATCH":
+      return clinicalJson(
+        {
+          error: "INTEGRITY_MISMATCH",
+          message:
+            "Não foi possível confirmar a integridade do resumo clínico. Nenhum dado foi exibido.",
+        },
+        409
+      );
+    case "CONTENT_UNKNOWN_FIELD":
+      return clinicalJson(
+        { error: "CONTENT_UNKNOWN_FIELD", message: "O conteúdo enviado contém campo não permitido." },
+        400
+      );
+    case "CONTENT_FIELD_INVALID":
+      return clinicalJson(
+        {
+          error: "CONTENT_FIELD_INVALID",
+          message: "Um dos campos excede o limite permitido ou tem formato inválido.",
+        },
+        400
+      );
+    case "CONTENT_EMPTY":
+      return clinicalJson(
+        {
+          error: "CONTENT_EMPTY",
+          message: "Preencha pelo menos um campo do resumo clínico antes de salvar.",
+        },
+        400
+      );
+    case "CONTENT_INVALID":
+      return clinicalJson(
+        { error: "CONTENT_INVALID", message: "Conteúdo do resumo clínico inválido." },
+        400
+      );
+    default:
+      return clinicalJson(
+        { error: "INTERNAL_ERROR", message: "Não foi possível concluir a operação." },
+        500
+      );
+  }
+}
+
 /**
  * Traduz códigos do domínio clínico para respostas HTTP estáveis e sem detalhes internos.
  */
@@ -220,6 +307,20 @@ export function clinicalErrorResponse(code: ClinicalErrorCode): NextResponse {
           message: "Informe o texto do adendo dentro do limite permitido.",
         },
         400
+      );
+    case "APPOINTMENT_NOT_FOUND":
+      return clinicalJson(
+        { error: "APPOINTMENT_NOT_FOUND", message: "Consulta não encontrada." },
+        404
+      );
+    case "APPOINTMENT_CONFLICT":
+      return clinicalJson(
+        {
+          error: "APPOINTMENT_CONFLICT",
+          message:
+            "Não foi possível vincular o prontuário a esta consulta agora. Recarregue e tente novamente.",
+        },
+        409
       );
     default:
       return clinicalJson(

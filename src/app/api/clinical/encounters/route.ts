@@ -13,7 +13,12 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const CreateEncounterSchema = z.object({ patientId: z.string().uuid() }).strict();
+const CreateEncounterSchema = z
+  .object({
+    patientId: z.string().uuid(),
+    appointmentId: z.string().uuid().optional(),
+  })
+  .strict();
 const PatientIdSchema = z.string().uuid();
 
 /**
@@ -75,10 +80,14 @@ export async function POST(request: Request) {
     const rate = await enforceClinicalRateLimit("clinical:encounter-create", auth.actor, 30);
     if (!rate.ok) return rate.response;
 
-    const res = await createClinicalEncounter(auth.actor, { patientId: parsed.data.patientId });
+    const res = await createClinicalEncounter(auth.actor, {
+      patientId: parsed.data.patientId,
+      appointmentId: parsed.data.appointmentId ?? null,
+    });
     if (!res.ok) return clinicalErrorResponse(res.code);
 
-    return clinicalJson({ ok: true, encounter: res.data }, 201);
+    const reused = res.reused === true;
+    return clinicalJson({ ok: true, encounter: res.data, reused }, reused ? 200 : 201);
   } catch {
     return clinicalJson(
       { error: "INTERNAL_ERROR", message: "Não foi possível abrir o prontuário agora." },

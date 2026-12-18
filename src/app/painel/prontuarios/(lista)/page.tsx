@@ -8,8 +8,10 @@ import {
   type ClinicalEncounterDto,
 } from "@/modules/clinical/encounters-store";
 import {
+  getClinicalAppointmentOption,
   getClinicalPatientOption,
   listClinicalPatientOptions,
+  type ClinicalAppointmentOption,
   type ClinicalPatientOption,
 } from "@/modules/clinical/records-ui";
 import {
@@ -19,6 +21,7 @@ import {
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { NewEncounterButton } from "@/components/clinical/new-encounter-button";
 import { DoctorPatientDocuments } from "@/components/clinical/doctor-patient-documents";
+import { PatientClinicalSummary } from "@/components/clinical/patient-clinical-summary";
 
 export const metadata: Metadata = {
   title: "Prontuários",
@@ -53,11 +56,12 @@ function EncounterStatusBadge({ status }: { status: ClinicalEncounterDto["status
 export default async function PainelProntuariosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ paciente?: string }>;
+  searchParams: Promise<{ paciente?: string; consulta?: string }>;
 }) {
   const actor = await requirePermissionPage(PERMISSIONS.CLINICAL_READ);
   const params = await searchParams;
   const requestedPatientId = (params.paciente ?? "").trim();
+  const requestedAppointmentId = (params.consulta ?? "").trim();
 
   const patientsRes = await listClinicalPatientOptions(actor);
   if (!patientsRes.ok) {
@@ -82,19 +86,29 @@ export default async function PainelProntuariosPage({
   let encountersUnavailable = false;
   let patientDocuments: PrivateDocumentDto[] = [];
   let documentsUnavailable = false;
+  let selectedAppointment: ClinicalAppointmentOption | null = null;
 
   if (requestedPatientId.length > 0) {
     const patientRes = await getClinicalPatientOption(actor, requestedPatientId);
     if (patientRes.ok) {
       selectedPatient = patientRes.patient;
-      const [listRes, documentsRes] = await Promise.all([
+      const [listRes, documentsRes, appointmentRes] = await Promise.all([
         listClinicalEncountersForPatient(actor, {
           patientId: patientRes.patient.id,
         }),
         listPatientDocumentsForDoctor(actor, {
           patientId: patientRes.patient.id,
         }),
+        requestedAppointmentId.length > 0
+          ? getClinicalAppointmentOption(actor, {
+              patientId: patientRes.patient.id,
+              appointmentId: requestedAppointmentId,
+            })
+          : Promise.resolve({ ok: false as const, code: "NOT_FOUND" as const }),
       ]);
+      if (appointmentRes.ok) {
+        selectedAppointment = appointmentRes.appointment;
+      }
       if (listRes.ok) {
         encounters = listRes.data;
       } else {
@@ -109,6 +123,11 @@ export default async function PainelProntuariosPage({
       patientNotFound = true;
     }
   }
+
+  // Prontuário já vinculado à consulta selecionada na agenda, quando houver.
+  const linkedEncounter = selectedAppointment
+    ? (encounters.find((encounter) => encounter.appointmentId === selectedAppointment?.id) ?? null)
+    : null;
 
   return (
     <>
@@ -200,11 +219,35 @@ export default async function PainelProntuariosPage({
                 {selectedPatient.name}
               </h2>
             </div>
-            <NewEncounterButton
-              patientId={selectedPatient.id}
-              patientName={selectedPatient.name}
-            />
+            <div className="action-cluster" style={{ flexWrap: "wrap" }}>
+              {selectedAppointment && linkedEncounter ? (
+                <Link
+                  href={`/painel/prontuarios/${linkedEncounter.id}`}
+                  className="button"
+                  prefetch={false}
+                >
+                  Abrir prontuário da consulta
+                </Link>
+              ) : (
+                <NewEncounterButton
+                  patientId={selectedPatient.id}
+                  patientName={selectedPatient.name}
+                  appointmentId={selectedAppointment?.id ?? null}
+                  label={selectedAppointment ? "Novo prontuário da consulta" : "Novo prontuário"}
+                />
+              )}
+            </div>
           </div>
+
+          {selectedAppointment && (
+            <div className="context-notice">
+              <p>
+                {linkedEncounter
+                  ? `Consulta de ${formatDateTimeSp(selectedAppointment.startsAt)} já vinculada ao prontuário abaixo.`
+                  : `Consulta de ${formatDateTimeSp(selectedAppointment.startsAt)} selecionada na agenda. Abra o prontuário vinculado para registrar o atendimento.`}
+              </p>
+            </div>
+          )}
 
           {encountersUnavailable ? (
             <div className="context-notice context-notice-danger" role="alert">
@@ -237,6 +280,9 @@ export default async function PainelProntuariosPage({
                   >
                     <div className="action-cluster">
                       <EncounterStatusBadge status={encounter.status} />
+                      {selectedAppointment && encounter.appointmentId === selectedAppointment.id && (
+                        <span className="eyebrow">Consulta selecionada</span>
+                      )}
                       <span className="muted" style={{ fontSize: "var(--text-xs)" }}>
                         Versão {encounter.version}
                       </span>
@@ -261,6 +307,8 @@ export default async function PainelProntuariosPage({
           )}
         </section>
       )}
+
+      {selectedPatient && <PatientClinicalSummary patientId={selectedPatient.id} />}
 
       {selectedPatient && (
         <DoctorPatientDocuments

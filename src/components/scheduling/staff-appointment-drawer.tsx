@@ -65,6 +65,11 @@ export function AppointmentInspectDrawer({
     : false;
   const isConfirmed = appointment?.status === "CONFIRMED";
   const targetPatientId = appointment?.patientId ?? patient?.id ?? "";
+  // O atalho leva o prontuário do paciente já apontando para a consulta selecionada,
+  // para que o médico abra ou crie o registro vinculado sem procurar na lista.
+  const clinicalRecordHref = appointment
+    ? `/painel/prontuarios?paciente=${encodeURIComponent(targetPatientId)}&consulta=${encodeURIComponent(appointment.id)}`
+    : `/painel/prontuarios?paciente=${encodeURIComponent(targetPatientId)}`;
   const displayName = appointment?.patientName ?? patient?.name ?? "Paciente";
 
   return (
@@ -84,7 +89,7 @@ export function AppointmentInspectDrawer({
           <div className="action-cluster">
             {canOpenClinicalRecord && (
               <Link
-                href={`/painel/prontuarios?paciente=${encodeURIComponent(targetPatientId)}`}
+                href={clinicalRecordHref}
                 className="button button-secondary"
                 prefetch={false}
               >

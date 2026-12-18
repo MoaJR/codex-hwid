@@ -70,3 +70,53 @@ export async function getClinicalPatientOption(
     return { ok: false, code: "UNAVAILABLE" };
   }
 }
+
+export interface ClinicalAppointmentOption {
+  id: string;
+  startsAt: string;
+}
+
+/**
+ * Confere se a consulta informada existe, pertence ao paciente selecionado e ao médico
+ * da sessão. Usado apenas para o atalho contextual da agenda; nunca expõe dados de
+ * outro paciente e não retorna conteúdo clínico.
+ */
+export async function getClinicalAppointmentOption(
+  actor: VerifiedActor,
+  input: { patientId: string; appointmentId: string }
+): Promise<
+  | { ok: true; appointment: ClinicalAppointmentOption }
+  | { ok: false; code: "FORBIDDEN" | "NOT_FOUND" | "UNAVAILABLE" }
+> {
+  if (!isClinicalReader(actor)) return { ok: false, code: "FORBIDDEN" };
+
+  const cleanPatientId = typeof input?.patientId === "string" ? input.patientId.trim() : "";
+  const cleanAppointmentId =
+    typeof input?.appointmentId === "string" ? input.appointmentId.trim() : "";
+  if (!UUID_PATTERN.test(cleanPatientId) || !UUID_PATTERN.test(cleanAppointmentId)) {
+    return { ok: false, code: "NOT_FOUND" };
+  }
+
+  try {
+    const prisma = getPrisma();
+    const doctor = await prisma.doctor.findUnique({
+      where: { userId: actor.userId },
+      select: { id: true },
+    });
+    if (!doctor) return { ok: false, code: "FORBIDDEN" };
+
+    const row = await prisma.appointment.findFirst({
+      where: {
+        id: cleanAppointmentId,
+        patientId: cleanPatientId,
+        doctorId: doctor.id,
+      },
+      select: { id: true, startsAt: true },
+    });
+    if (!row) return { ok: false, code: "NOT_FOUND" };
+
+    return { ok: true, appointment: { id: row.id, startsAt: row.startsAt.toISOString() } };
+  } catch {
+    return { ok: false, code: "UNAVAILABLE" };
+  }
+}
