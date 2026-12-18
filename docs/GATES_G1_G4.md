@@ -1,8 +1,10 @@
 # Dossiê de fechamento dos Gates G1–G4 — Etapa Preliminar (sem código clínico)
 
-**Atualizado em 17/12/2026.** Documento operacional que reúne, em um só lugar, o que falta decidir para fechar os Gates **G1–G4** descritos em `docs/ROADMAP_CLINICAL.md` §2 antes de qualquer código clínico das Fases 6A–6F.
+**Atualizado em 18/12/2026.** Documento operacional que reúne, em um só lugar, o que falta decidir para fechar os Gates **G1–G4** descritos em `docs/ROADMAP_CLINICAL.md` §2 antes de qualquer código clínico das Fases 6A–6F.
 
 > **Atualização de 17/12/2026 — decisões registradas.** O responsável autorizou expressamente o desenvolvimento da Onda 1 e decidiu os cinco itens do formulário (§6): D7 e D8 (G2) aprovadas como redigidas, G3 = PDF/A próprio + certificado em nuvem (Vidaas/BirdID) + storage Vercel Blob, G4 = A (reautenticação recente) e G1 liberado para desenvolvimento com **D1 pendente de preenchimento pelo titular** em `/painel/administracao/configuracoes`. O registro está em `docs/DECISIONS.md`, `docs/PRIVACY.md` §5/§8 e `docs/ROADMAP_CLINICAL.md` §2.1. Os textos marcados como *rascunho* abaixo são o histórico do que foi aprovado; o histórico não é reescrito. Enquanto os gates estiverem liberados, `tests/clinical-gates.test.mjs` exige o quadro de status coerente, o formulário preenchido e que `/privacidade` só anuncie dados de saúde quando a Fase 6A existir no código.
+>
+> **Atualização de 18/12/2026 — G3 (assinatura) revista e D1 esclarecida.** O responsável decidiu que **não haverá assinatura eletrônica** na Fase 6B: os documentos serão preenchidos pelo médico no sistema, **impressos** e assinados/carimbados fisicamente. Ficam descartadas a assinatura ICP-Brasil (Vidaas/BirdID) e a integração Memed; não há PDF/A assinado nem QR de validação ITI/CFM. A decisão está registrada em `docs/DECISIONS.md` (entrada de 18/12/2026) e detalhada em `docs/ROADMAP_CLINICAL.md` §3 (Fase 6B). O provedor de **storage privado continua Vercel Blob** (parte de G3 não alterada) e G4 permanece opção **A**. O responsável também esclareceu que **D1 está implementada no painel** (checklist 3/3 em `/painel/administracao/configuracoes`, persistido em `ClinicSettings`) e é preenchida pelo médico depois — o texto de `docs/PRIVACY.md` §8 que diz “preenchimento pendente pelo titular” descreve o estado do dado, não uma lacuna de código.
 
 ## 0. Linha de base verificada (17/12/2026)
 
@@ -95,7 +97,7 @@ Requisitos já fixados em `docs/ROADMAP_CLINICAL.md` §3 (Fase 6C) que o provedo
 
 | Decisão a registrar | Escolha do responsável | Data | Evidência |
 | --- | --- | --- | --- |
-| Modalidade de assinatura ICP-Brasil | PDF/A próprio + certificado em nuvem (Vidaas/BirdID) | 17/12/2026 | Decisão escrita do responsável no chat de 17/12/2026; `docs/DECISIONS.md` |
+| Modalidade de assinatura ICP-Brasil | PDF/A próprio + certificado em nuvem (Vidaas/BirdID) — **revista em 18/12/2026: sem assinatura eletrônica; documento impresso e assinado/carimbado fisicamente** | 17/12/2026 (revista em 18/12/2026) | Decisão escrita do responsável no chat de 17/12/2026; revisão registrada em `docs/DECISIONS.md` (18/12/2026) |
 | Provedor de storage privado | Vercel Blob (privado, mesmo operador de D4) | 17/12/2026 | Decisão escrita do responsável no chat de 17/12/2026; `docs/DECISIONS.md` |
 
 ## 4. Gate G4 — Reforço de autenticação para escopo clínico (decisão do responsável)

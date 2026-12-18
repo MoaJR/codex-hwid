@@ -37,7 +37,7 @@ Antes de aplicar a primeira migration da Fase 6A em Produção e operar com dado
 |---|---|---|---|
 | **G1** | **Fechado para desenvolvimento** | D7 aprovada em 17/12/2026; D1 tem mecanismo publicado em `/painel/administracao/configuracoes` (checklist 3/3) e preenchimento pendente pelo titular — único bloqueio para operar com dado real em produção | Responsável (titular) |
 | **G2** | **Fechado** | Aditivo LGPD de dados sensíveis (Art. 11, II, “f”) aprovado como D8 em 17/12/2026 (`docs/PRIVACY.md` §5); a seção pública em `/privacidade` entra junto da Fase 6A em operação | Aprovado pelo responsável |
-| **G3** | **Fechado** | Assinatura: PDF/A próprio + certificado em nuvem (Vidaas/BirdID). Storage privado: Vercel Blob. Credenciais apenas em segredo de ambiente | Responsável (envolve contrato/credenciais externas) |
+| **G3** | **Fechado — revisado em 18/12/2026** | Storage privado: Vercel Blob (inalterado). Assinatura: **sem assinatura eletrônica** — documentos da 6B preenchidos no sistema, impressos e assinados/carimbados fisicamente (decisão de 18/12/2026; a escolha anterior de PDF/A + Vidaas/BirdID está supersedida). Credenciais apenas em segredo de ambiente | Responsável (envolve contrato/credenciais externas) |
 | **G4** | **Fechado** | Opção A — reautenticação recente (*fresh session*) antes de abrir prontuário, exportar histórico ou assinar documento | Responsável |
 
 > **Regra de avanço vigente (atualizada em 17/12/2026, `docs/DECISIONS.md`):** com G1–G4 liberados e autorização expressa do responsável, a Onda 1 pode ser desenvolvida em branch/PR com dados fictícios e PostgreSQL local. **Produção com dados reais de saúde continua bloqueada** até: (i) D1 preenchida pelo titular (checklist 3/3 e canal publicado em `/privacidade`); (ii) credenciais de operador (G3) contratadas e registradas apenas em segredo de ambiente; (iii) deploy autorizado pelo responsável. A guarda `tests/clinical-gates.test.mjs` volta a impedir escopo clínico se qualquer gate constar como **Aberto** e exige que `/privacidade` continue declarando ausência de prontuário enquanto a Fase 6A não estiver implementada no código.
@@ -62,6 +62,9 @@ Antes de aplicar a primeira migration da Fase 6A em Produção e operar com dado
 - **Superfície de UI:** módulo `/painel/prontuarios` visível apenas para `DOCTOR` + atalho contextual `"Abrir prontuário"` no `AppointmentInspectDrawer` de `/painel/agenda`.
 
 ### Fase 6B — Receituário Digital, Controle Especial (Portaria 344/98), Atestados e Exames
+
+> **Revisão de 18/12/2026 (decisão do responsável, `docs/DECISIONS.md`):** **não haverá assinatura eletrônica.** O médico preenche o documento no sistema, **imprime** e assina/carimba fisicamente. Ficam sem efeito a assinatura ICP-Brasil (Vidaas/BirdID), a integração Memed e o PDF/A assinado com QR de validação ITI/CFM descritos abaixo; o texto original permanece como histórico de planejamento. O escopo técnico da 6B passa a ser: formulários estruturados por tipo de documento, **documento imprimível** (HTML/layout de impressão, sem dependência de biblioteca de PDF), registro opcional do documento emitido em `PrivateDocument` com `kind: "ISSUED_DOCUMENT"` (tipo já suportado pelo DTO, pela lista do cofre do paciente, pela leitura clínica do médico e pela cópia integral) e nenhuma afirmação de validade eletrônica. As categorias documentais abaixo continuam válidas como referência de conteúdo.
+
 - **Valor clínico:** emissão ágil durante ou logo após a consulta (presencial ou telemedicina), com entrega imediata do PDF assinado no Portal do Paciente e validade nacional em farmácias.
 - **Categorias documentais (`ClinicalDocument` + `PrescriptionItem`):**
   - `SIMPLE_PRESCRIPTION`: receituário simples;
@@ -111,7 +114,7 @@ Antes de aplicar a primeira migration da Fase 6A em Produção e operar com dado
 | Recurso / Capacidade Planejada | Titular (`DOCTOR` + `ADMIN`) | `ADMIN` isolado (invariante técnico) | `SECRETARY` | `PATIENT` (próprio titular) |
 |---|---|---|---|---|
 | Prontuário Eletrônico Psiquiátrico (6A) | **Sim** (via `DOCTOR`) | **Não** | **Não** | Somente cópia/relatório formal emitido |
-| Emissão e assinatura de Receitas/Atestados (6B) | **Sim** (via `DOCTOR` + ICP-Brasil) | **Não** | **Não** | Download dos próprios documentos assinados |
+| Emissão de Receitas/Atestados (6B) — *revisada em 18/12/2026: impressão + assinatura/carimbo físico, sem assinatura eletrônica* | **Sim** (via `DOCTOR`) | **Não** | **Não** | Download dos próprios documentos (quando registrados como `ISSUED_DOCUMENT`) |
 | Cofre de Exames e Documentos Privados (6C) | **Sim** (via `DOCTOR`) | **Não** | **Não** | Upload de exames próprios e download próprio |
 | Sala de Teleconsulta (6D) | **Sim** (via `DOCTOR`) | **Não** | Não entra na sala clínica | Somente na própria consulta `ONLINE` após TCLE |
 | Confirmação de presença / Lembretes (6E) | **Sim** | Config. técnica | **Sim** (status operacional) | Confirmação própria |
