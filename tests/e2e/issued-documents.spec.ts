@@ -121,7 +121,29 @@ test.describe("Documentos clínicos emitidos para impressão (Fase 6B) — sem a
     });
     page.on("pageerror", (err) => consoleErrors.push(err.message));
 
-    await page.goto("/painel/prontuarios");
+    // O módulo aparece na navegação profissional (sidebar desktop ou drawer mobile)
+    await page.goto("/painel");
+    const isMobileViewport = (page.viewportSize()?.width ?? 1280) <= 900;
+    if (isMobileViewport) {
+      await page.getByRole("button", { name: "Abrir menu" }).click();
+      const drawer = page.getByRole("dialog", {
+        name: "Menu completo do painel profissional",
+      });
+      await expect(drawer.getByRole("link", { name: "Documentos emitidos" })).toBeVisible();
+      await page.keyboard.press("Escape");
+    } else {
+      await expect(
+        page
+          .locator("#app-desktop-sidebar")
+          .getByRole("link", { name: "Documentos emitidos" })
+      ).toHaveAttribute("href", "/painel/documentos-emitidos");
+    }
+
+    // 1) Médico: seleciona o paciente fictício no módulo Documentos emitidos
+    await page.goto("/painel/documentos-emitidos");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Documentos emitidos" })
+    ).toBeVisible();
     const patientSelect = page.getByLabel("Paciente", { exact: true });
     const patientId = await patientSelect.locator("option").evaluateAll((options, target) => {
       const match = options.find(
@@ -131,8 +153,8 @@ test.describe("Documentos clínicos emitidos para impressão (Fase 6B) — sem a
     }, patientAccountName);
     expect(patientId).toBeTruthy();
     await patientSelect.selectOption(patientId as string);
-    await page.getByRole("button", { name: "Ver prontuários do paciente" }).click();
-    await expect(page).toHaveURL(/\/painel\/prontuarios\?paciente=/);
+    await page.getByRole("button", { name: "Ver documentos do paciente" }).click();
+    await expect(page).toHaveURL(/\/painel\/documentos-emitidos\?paciente=/);
 
     const issuedSection = page.locator("section", {
       has: page.getByRole("heading", { name: "Documentos emitidos", exact: true }),
@@ -142,6 +164,19 @@ test.describe("Documentos clínicos emitidos para impressão (Fase 6B) — sem a
       issuedSection.getByRole("heading", { name: "Documentos emitidos para este paciente" })
     ).toBeVisible();
     await expect(issuedSection).toContainText("não realiza assinatura eletrônica");
+
+    // Cartão/atalho em Prontuários aponta para o módulo com o paciente já selecionado
+    await page.goto(`/painel/prontuarios?paciente=${patientId as string}`);
+    const issuedCard = page.locator("section", {
+      has: page.getByRole("heading", { name: "Documentos emitidos", exact: true }),
+    });
+    await expect(
+      issuedCard.getByRole("link", { name: "Emitir documento para este paciente" })
+    ).toHaveAttribute(
+      "href",
+      `/painel/documentos-emitidos?paciente=${patientId as string}`
+    );
+    await page.goto(`/painel/documentos-emitidos?paciente=${patientId as string}`);
 
     // 2) Emite uma receita simples fictícia (com step-up, quando exigido)
     await issuedSection.getByLabel("Medicamento 1").fill(medicationName);
@@ -324,9 +359,15 @@ test.describe("Documentos clínicos emitidos para impressão (Fase 6B) — sem a
       viewport: { width: 1280, height: 800 },
     });
     const secPage = await secContext.newPage();
+    await secPage.goto("/painel");
+    await expect(
+      secPage.locator("#app-desktop-sidebar").getByRole("link", { name: "Documentos emitidos" })
+    ).toHaveCount(0);
     await secPage.goto("/painel/documentos");
     await expect(secPage).toHaveURL(/\/painel$/);
     await secPage.goto("/painel/prontuarios");
+    await expect(secPage).toHaveURL(/\/painel$/);
+    await secPage.goto("/painel/documentos-emitidos");
     await expect(secPage).toHaveURL(/\/painel$/);
 
     const secStatuses = await secPage.evaluate(async (id) => {

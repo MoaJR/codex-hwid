@@ -10,7 +10,7 @@ import {
   sectionForPath,
 } from "../src/modules/account/panel-access.mjs";
 
-test("Dr. Douglas Vaz (DOCTOR + ADMIN) receives unified 6-module Professional Panel without role switcher or duplicates", () => {
+test("Dr. Douglas Vaz (DOCTOR + ADMIN) receives unified 7-module Professional Panel without role switcher or duplicates", () => {
   const roles = [ROLES.DOCTOR, ROLES.ADMIN];
   assert.equal(experienceForRoles(roles), "professional");
 
@@ -22,11 +22,26 @@ test("Dr. Douglas Vaz (DOCTOR + ADMIN) receives unified 6-module Professional Pa
   const active = modulesForRoles(roles);
   const activeIds = active.map((m) => m.id);
   assert.equal(new Set(activeIds).size, activeIds.length, "Zero duplicate module IDs");
-  assert.deepEqual(activeIds, ["overview", "schedule", "records", "content", "admin", "account"]);
+  assert.deepEqual(activeIds, [
+    "overview",
+    "schedule",
+    "records",
+    "issued-documents",
+    "content",
+    "admin",
+    "account",
+  ]);
   const recordsModule = active.find((m) => m.id === "records");
   assert.equal(recordsModule?.href, "/painel/prontuarios");
   assert.equal(recordsModule?.title, "Prontuários");
   assert.equal(recordsModule?.mobilePriority, null);
+  const issuedModule = active.find((m) => m.id === "issued-documents");
+  assert.equal(issuedModule?.href, "/painel/documentos-emitidos");
+  assert.equal(issuedModule?.title, "Documentos emitidos");
+  assert.equal(issuedModule?.group, "Atendimento");
+  assert.equal(issuedModule?.icon, "prescription");
+  assert.equal(issuedModule?.mobilePriority, null, "Fica no drawer mobile");
+  assert.equal(issuedModule?.implemented, true);
 
   const activeMobile = mobileNavigationForRoles(roles);
   assert.deepEqual(
@@ -126,6 +141,25 @@ test("sectionForPath matches exact /painel and nested subroutes accurately acros
     modulesForRoles([ROLES.PATIENT]).some((m) => m.id === "records"),
     false,
     "Portal do paciente nunca expõe prontuários"
+  );
+  assert.equal(
+    sectionForPath("/painel/documentos-emitidos", titularRoles).activeId,
+    "issued-documents"
+  );
+  assert.equal(
+    sectionForPath("/painel/documentos-emitidos?paciente=abc", titularRoles).activeId,
+    "issued-documents"
+  );
+  for (const staffRoles of [[ROLES.SECRETARY], [ROLES.ADMIN], [ROLES.PATIENT]]) {
+    assert.equal(
+      modulesForRoles(staffRoles).some((m) => m.id === "issued-documents"),
+      false,
+      "Documentos emitidos são exclusivos do médico responsável"
+    );
+  }
+  assert.equal(
+    sectionForPath("/painel/documentos-emitidos", [ROLES.SECRETARY]).activeId,
+    null
   );
   assert.equal(navigationForRoles([]).length, 0);
 });

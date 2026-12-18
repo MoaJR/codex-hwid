@@ -126,7 +126,7 @@ test("normalization helpers sanitize inputs, convert blanks to null, and validat
 test("panel navigation highlights Administração on /painel/administracao/configuracoes without duplicating modules", () => {
   const titularRoles = [ROLES.DOCTOR, ROLES.ADMIN];
   const modules = modulesForRoles(titularRoles);
-  assert.equal(modules.length, 6);
+  assert.equal(modules.length, 7);
   assert.equal(
     sectionForPath("/painel/administracao/configuracoes", titularRoles).activeId,
     "admin"

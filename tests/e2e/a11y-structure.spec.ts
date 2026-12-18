@@ -208,6 +208,7 @@ test.describe("Acessibilidade estrutural (WCAG 2.2 AA), bloqueio de setup inicia
       "/painel/agenda",
       "/painel/conteudos",
       "/painel/conteudos/novo",
+      "/painel/documentos-emitidos",
       "/painel/administracao",
       "/painel/administracao/configuracoes",
       "/painel/conta",
@@ -229,6 +230,7 @@ test.describe("Acessibilidade estrutural (WCAG 2.2 AA), bloqueio de setup inicia
     for (const route of [
       "/painel/agenda",
       "/painel/conteudos/novo",
+      "/painel/documentos-emitidos",
       "/painel/administracao",
       "/painel/administracao/configuracoes",
       "/painel/conta",

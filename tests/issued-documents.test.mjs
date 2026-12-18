@@ -33,7 +33,10 @@ const PATIENT_DOWNLOAD_ROUTE =
   "src/app/api/paciente/issued-documents/[id]/download/route.ts";
 const COMPONENT = "src/components/clinical/issued-document-workspace.tsx";
 const PATIENT_WORKSPACE = "src/components/clinical/patient-documents-workspace.tsx";
-const PAGE = "src/app/painel/prontuarios/(lista)/page.tsx";
+const PAGE = "src/app/painel/documentos-emitidos/page.tsx";
+const PAGE_LOADING = "src/app/painel/documentos-emitidos/loading.tsx";
+const PRONTUARIOS_PAGE = "src/app/painel/prontuarios/(lista)/page.tsx";
+const AGENDA_DRAWER = "src/components/scheduling/staff-appointment-drawer.tsx";
 const PATIENT_PAGE = "src/app/painel/documentos/page.tsx";
 const CLINICAL_ROUTE = "src/server/http/clinical-route.ts";
 const MIGRATION =
@@ -283,11 +286,15 @@ test("documento emitido: escopo exclusivo do médico e paciente apenas no própr
   assert.equal(canAccess(doctor, PERMISSIONS.PATIENT_DOCUMENT, { patientUserId: "u-doctor" }), false);
   assert.equal(canAccess(secretary, PERMISSIONS.PATIENT_DOCUMENT, { patientUserId: "u-secretary" }), false);
 
-  // Nenhum módulo de navegação novo é criado para a Fase 6B
-  assert.equal(
-    PANEL_MODULES.some((mod) => /issued|emitid|documentos-emitidos/i.test(String(mod.id))),
-    false
-  );
+  // Módulo de navegação próprio, exclusivo do médico responsável
+  const issuedModule = PANEL_MODULES.find((mod) => mod.id === "issued-documents");
+  assert.ok(issuedModule, "módulo issued-documents deve existir");
+  assert.equal(issuedModule.href, "/painel/documentos-emitidos");
+  assert.equal(issuedModule.group, "Atendimento");
+  assert.equal(issuedModule.icon, "prescription");
+  assert.equal(issuedModule.mobilePriority, null);
+  assert.equal(issuedModule.implemented, true);
+  assert.deepEqual(issuedModule.roles, [ROLES.DOCTOR]);
 
   const store = read(STORE);
   assert.match(store, /import "server-only";/);
@@ -369,7 +376,7 @@ test("rotas do documento emitido: origem, rate limit, Zod estrito e cabeçalhos 
   assert.equal(/stack|SQLSTATE|prisma\./i.test(clinicalRoute.split("clinicalIssuedDocumentErrorResponse")[1]), false);
 });
 
-test("UI do documento emitido: seção sem menu novo, estados acessíveis e portal somente leitura", () => {
+test("UI do documento emitido: módulo próprio, atalhos e estados acessíveis", () => {
   const component = read(COMPONENT);
   assert.match(component, /"use client";/);
   assert.match(component, /fetch\("\/api\/clinical\/issued-documents", \{/);
@@ -382,14 +389,35 @@ test("UI do documento emitido: seção sem menu novo, estados acessíveis e port
   assert.match(component, /aria-busy=/);
   assert.match(component, /Abrir para impressão/);
   assert.match(component, /não realiza assinatura eletrônica/);
+  assert.match(component, /appointmentId/);
   assert.equal(/useId\(/.test(component), false, "IDs estáticos evitam divergência de hidratação");
   assert.equal(/dangerouslySetInnerHTML/.test(component), false);
 
   const page = read(PAGE);
+  assert.match(page, /requirePermissionPage\(PERMISSIONS\.CLINICAL_READ\)/);
   assert.match(page, /listIssuedDocumentsForPatient\(actor/);
+  assert.match(page, /getClinicalAppointmentOption\(actor/);
+  assert.match(page, /<form method="get" action="\/painel\/documentos-emitidos"/);
+  assert.match(page, /name="paciente"/);
   assert.match(page, /<IssuedDocumentWorkspace/);
-  assert.match(page, /\{selectedPatient && \(\s*<IssuedDocumentWorkspace/);
-  assert.equal(PANEL_MODULES.some((mod) => mod.id === "issued-documents"), false);
+  assert.match(page, /appointmentId=\{selectedAppointment\?\.id \?\? null\}/);
+  assert.equal(/dangerouslySetInnerHTML/.test(page), false);
+  assert.match(read(PAGE_LOADING), /PanelLoadingSkeleton/);
+
+  // Prontuários mantém apenas o cartão/atalho para o módulo próprio
+  const prontuarios = read(PRONTUARIOS_PAGE);
+  assert.match(prontuarios, /Emitir documento para este paciente/);
+  assert.match(prontuarios, /\/painel\/documentos-emitidos\?paciente=/);
+  assert.equal(/<IssuedDocumentWorkspace/.test(prontuarios), false);
+  assert.equal(/listIssuedDocumentsForPatient/.test(prontuarios), false);
+
+  // Atalho “Emitir documento” no painel da consulta da Agenda (só DOCTOR)
+  const drawer = read(AGENDA_DRAWER);
+  assert.match(drawer, /Emitir documento/);
+  assert.match(drawer, /\/painel\/documentos-emitidos\?paciente=/);
+  assert.match(drawer, /issuedDocumentHref/);
+  assert.match(drawer, /canOpenClinicalRecord && \([\s\S]{0,400}issuedDocumentHref/);
+  assert.equal(/dangerouslySetInnerHTML/.test(drawer), false);
 
   const patientWorkspace = read(PATIENT_WORKSPACE);
   assert.match(patientWorkspace, /Documentos emitidos pelo consultório/);
@@ -442,8 +470,10 @@ test("documentação registra a Fase 6B imprimível e a nova contagem de rotas",
   assert.match(routes, /\/api\/clinical\/issued-documents\/\[id\]\/print/);
   assert.match(routes, /\/api\/paciente\/issued-documents/);
   assert.match(routes, /\/api\/paciente\/issued-documents\/\[id\]\/download/);
-  assert.match(routes, /25 páginas e 43 route handlers/);
-  assert.equal(routes.includes("25 páginas e 38 route handlers"), false);
+  assert.match(routes, /26 páginas e 43 route handlers/);
+  assert.match(routes, /74 entradas nesta tabela/);
+  assert.equal(routes.includes("25 páginas e 43 route handlers"), false);
+  assert.match(routes, /\/painel\/documentos-emitidos/);
 
   assert.match(read("docs/PERMISSIONS.md"), /Documentos clínicos emitidos para impressão/);
   assert.match(read("docs/PRIVACY.md"), /quarta nota \(documentos emitidos para impressão/);
