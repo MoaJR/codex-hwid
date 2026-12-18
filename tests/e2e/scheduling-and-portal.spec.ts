@@ -384,6 +384,10 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
       throw new Error("Contas fictícias ausentes.");
     }
 
+    // Espera o bucket `scheduling:mutate` (10/min) esvaziar quando o fluxo anterior
+    // já consumiu parte do limite; sem isso os dois desfechos podem responder 429.
+    await prepareLocalStaffMutationWindow(accounts.titular.email, false);
+
     const [apptCompleted, apptNoShow] = await seedTwoPastAppointmentsForPatient(
       accounts.patient.email
     );
