@@ -24,6 +24,7 @@
 | Portal do paciente | Não como paciente | Não como paciente | Somente o próprio |
 | Documentos privados de saúde (6C) | Via `clinical.read` (somente `DOCTOR`) | Não | `patient.document` apenas nos próprios documentos |
 | Prontuário e escopo clínico (6A) | `clinical.read` / `clinical.write` (somente `DOCTOR`) | Não | Não |
+| Documentos clínicos emitidos para impressão (6B) | Emitir, listar e imprimir via `clinical.read` / `clinical.write` (somente `DOCTOR`) + sessão fresca | Não | Listar metadados e baixar os próprios emitidos via `patient.document` |
 
 Esta matriz conceitual não cria novas permissões: nomes exatos de capabilities e comportamento de APIs devem refletir os guards atuais e testes existentes.
 
@@ -83,3 +84,11 @@ Atualizar os testes para confirmar que a conta titular vê uma única navegaçã
 - **Leitura clínica:** o médico não acessa as rotas do paciente; ele vê apenas os contatos **ativos** (nunca revogados) por dentro do resumo clínico (`GET /api/clinical/patients/[patientId]/summary`, sob `clinical.read` e sessão fresca do Gate G4-A) e da cópia integral (`GET /api/clinical/patients/[patientId]/export`).
 - **Consentimento e revogação:** o registro exige `consentAccepted: true` e a versão vigente do texto; a revogação é aditiva (`revokedAt`/`revokedByUserId`, sem exclusão física) e versionada. O contato revogado permanece apenas no histórico do titular.
 - **UI:** módulo `Contatos de apoio` no portal do paciente (`/painel/contatos-apoio`, `src/components/clinical/patient-support-contacts.tsx`), fora da barra inferior mobile e ausente de toda a navegação profissional. Cobertura: `tests/support-contacts.test.mjs`.
+
+## Documentos clínicos emitidos para impressão (Fase 6B, 18/12/2026 — branch `feat/fase6b-imprimivel`)
+
+- **Sem permissão nova:** a 6B reutiliza `clinical.read`/`clinical.write` (exclusivo de `DOCTOR`) para emitir, listar metadados e imprimir, e `patient.document` (exclusivo de `PATIENT` com titularidade da sessão) para o titular listar metadados e baixar os próprios documentos emitidos. Nenhum papel novo e nenhuma concessão por nome, e-mail ou condição de “dono”.
+- **Rotas do médico:** `POST/GET /api/clinical/issued-documents` e `GET /api/clinical/issued-documents/[id]/print` exigem sessão válida, `clinical.read`/`clinical.write`, origem canônica na mutação, corpo limitado, Zod `.strict()` e rate limits próprios (`clinical:issued-document-create` 30/min, `clinical:issued-document-list` 120/min, `clinical:issued-document-print` 60/min). Emitir e imprimir exigem sessão fresca do Gate G4-A (`403 STEP_UP_REQUIRED` sem ela). `SECRETARY`, `ADMIN` isolado e `PATIENT` recebem `403`.
+- **Rotas do paciente:** `GET /api/paciente/issued-documents` e `GET /api/paciente/issued-documents/[id]/download` revalidam sessão e `patient.document` e derivam o titular de `Patient.userId = actor.userId`; documento de terceiro responde `404` com auditoria `ISSUED_DOCUMENT_DOWNLOAD_DENIED`, equipe responde `403`. Nenhum `patientId` vem do cliente.
+- **UI:** seção “Documentos emitidos” em `/painel/prontuarios?paciente=<id>` (`src/components/clinical/issued-document-workspace.tsx`, sem item de menu nem módulo novo em `PANEL_MODULES`) e seção “Documentos emitidos pelo consultório” no portal (`/painel/documentos`, `src/components/clinical/patient-documents-workspace.tsx`). Cobertura: `tests/issued-documents.test.mjs` e `tests/e2e/issued-documents.spec.ts`.
+
