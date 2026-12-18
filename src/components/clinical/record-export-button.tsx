@@ -110,9 +110,11 @@ export function RecordExportButton({
         </h2>
         <p className="muted">
           Reúne o resumo clínico longitudinal, os prontuários do paciente com os respectivos
-          adendos e a lista de metadados dos documentos privados em um único arquivo HTML, que pode
-          ser impresso ou salvo em PDF pelo navegador. Gerar a cópia exige confirmação recente da
-          sua senha e cada geração é auditada sem texto clínico.
+          adendos e os documentos privados em um único arquivo HTML, que pode ser impresso ou salvo
+          em PDF pelo navegador. Imagens entram no próprio arquivo e PDFs ficam disponíveis para
+          download offline; arquivos acima do limite de tamanho ou de quantidade permanecem apenas
+          com metadados. Gerar a cópia exige confirmação recente da sua senha e cada geração é
+          auditada sem texto clínico.
         </p>
       </div>
 

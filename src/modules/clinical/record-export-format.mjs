@@ -10,8 +10,10 @@
  * - A saída é determinística: ordem fixa de campos, blocos e listas (nomes de arquivo e
  *   hash não entram no HTML fora do próprio conteúdo).
  * - Nunca aceita nem imprime `storageKey`, nome original de arquivo, contato, e-mail ou
- *   telefone: a cópia reúne o resumo clínico, os prontuários com adendos e apenas os
- *   metadados dos documentos privados.
+ *   telefone: a cópia reúne o resumo clínico, os prontuários com adendos, os metadados
+ *   dos documentos privados e — quando o domínio entregar — o conteúdo dos arquivos
+ *   embutido como `data:` URI (imagens em `<img>`, PDFs em link de download offline),
+ *   sempre dentro do orçamento de bytes definido aqui.
  * - Datas são apresentadas em `America/Sao_Paulo`, com fallback determinístico de
  *   deslocamento `-03:00` quando o ambiente não tiver dados de fuso disponíveis.
  */
@@ -39,6 +41,38 @@ export const RECORD_EXPORT_MIME_LABELS = Object.freeze({
   "application/pdf": "PDF",
   "image/jpeg": "JPEG",
   "image/png": "PNG",
+});
+
+/**
+ * Tipos de arquivo que a cópia sabe embutir (mesma allowlist do cofre privado).
+ * Qualquer outro tipo permanece somente como metadado.
+ */
+export const RECORD_EXPORT_EMBEDDABLE_MIME_TYPES = Object.freeze([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+]);
+
+/**
+ * Orçamento total de bytes crus embutidos na cópia (3 MiB). O base64 cresce ~33%,
+ * então o HTML final fica abaixo do limite de resposta de funções serverless e o
+ * arquivo continua abrindo com folga no navegador. Documentos acima do orçamento
+ * permanecem listados apenas com metadados.
+ */
+export const RECORD_EXPORT_EMBED_MAX_TOTAL_BYTES = 3 * 1024 * 1024;
+
+/** Número máximo de documentos com conteúdo embutido em uma mesma cópia. */
+export const RECORD_EXPORT_EMBED_MAX_DOCUMENTS = 20;
+
+export const RECORD_EXPORT_EMBED_SKIP_LABELS = Object.freeze({
+  SIZE_LIMIT: "Somente metadados (limite de tamanho da cópia)",
+  DOCUMENT_LIMIT: "Somente metadados (limite de documentos embutidos)",
+  STORAGE_UNAVAILABLE: "Conteúdo indisponível no cofre",
+});
+
+const RECORD_EXPORT_EMBED_STATUS_LABELS = Object.freeze({
+  EMBEDDED: "Embutida nesta cópia",
+  METADATA_ONLY: "Somente metadados",
 });
 
 const RECORD_EXPORT_STATUS_LABELS = Object.freeze({
@@ -183,6 +217,11 @@ const EXPORT_STYLES = `
     .addendums { margin: 14px 0 0; padding: 0; list-style: none; }
     .addendums li { border: 1px dashed #c7dbe9; border-radius: 8px; padding: 10px 12px; margin-top: 8px; background: #ffffff; }
     .addendum-date { display: block; font-size: 12px; letter-spacing: .04em; color: #0367a6; font-weight: 700; margin-bottom: 4px; }
+    .attachments { margin: 16px 0 0; display: flex; flex-direction: column; gap: 14px; }
+    .attachment { margin: 0; border: 1px solid #d7e2ea; border-radius: 10px; padding: 14px; background: #fbfdfe; }
+    .attachment figcaption { font-size: 13px; color: #33475a; margin-bottom: 8px; font-weight: 600; overflow-wrap: anywhere; }
+    .attachment-image { display: block; max-width: 100%; height: auto; border: 1px solid #d7e2ea; border-radius: 8px; background: #ffffff; }
+    .attachment-link { display: inline-block; padding: 10px 14px; border-radius: 8px; background: #023859; color: #ffffff; font-weight: 600; font-size: 14px; text-decoration: none; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
     caption { text-align: left; font-size: 13px; color: #4a5b68; margin-bottom: 8px; }
     th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e3ecf3; vertical-align: top; }
@@ -335,27 +374,98 @@ ${content}
   </section>`;
 }
 
+/**
+ * Base64 estrito: só o alfabeto padrão, com preenchimento correto. Nada além disso
+ * entra em atributo `src`/`href` — evita injeção e conteúdo degenerado.
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isSafeBase64(value) {
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length % 4 === 0 &&
+    /^[A-Za-z0-9+/]+={0,2}$/.test(value)
+  );
+}
+
+function documentSequenceLabel(index) {
+  return String(index + 1).padStart(2, "0");
+}
+
+function resolveDocumentEmbed(row) {
+  const embed = row.embed && typeof row.embed === "object" ? row.embed : null;
+  if (!embed) return null;
+  const mimeType = typeof embed.mimeType === "string" ? embed.mimeType : "";
+  if (!RECORD_EXPORT_EMBEDDABLE_MIME_TYPES.includes(mimeType)) return null;
+  if (!isSafeBase64(embed.base64)) return null;
+  return { mimeType, base64: embed.base64 };
+}
+
+function resolveEmbedStatusLabel(row, embed) {
+  if (embed) return RECORD_EXPORT_EMBED_STATUS_LABELS.EMBEDDED;
+  const reason = typeof row.embedSkippedReason === "string" ? row.embedSkippedReason : "";
+  const skipLabel = RECORD_EXPORT_EMBED_SKIP_LABELS[reason];
+  if (typeof skipLabel === "string") return skipLabel;
+  return RECORD_EXPORT_EMBED_STATUS_LABELS.METADATA_ONLY;
+}
+
+function mimeLabelFor(mimeType) {
+  if (typeof RECORD_EXPORT_MIME_LABELS[mimeType] === "string") return RECORD_EXPORT_MIME_LABELS[mimeType];
+  return typeof mimeType === "string" && mimeType.length > 0 ? mimeType : "Formato não informado";
+}
+
+/**
+ * Embute o conteúdo de um documento como `data:` URI. Imagens entram em `<img>`
+ * (imprimíveis); PDFs entram em link de download offline, sem recurso externo.
+ * O nome do anexo é sequencial (`documento-01.pdf`) — sem nome original, UUID ou chave.
+ */
+function renderEmbeddedDocument(row, index) {
+  const embed = resolveDocumentEmbed(row);
+  if (!embed) return "";
+
+  const sequence = documentSequenceLabel(index);
+  const mimeLabel = mimeLabelFor(embed.mimeType);
+  const when = formatRecordExportDateTimeSp(row.createdAt);
+  const caption = `Documento ${sequence} — ${mimeLabel} (${when})`;
+
+  if (embed.mimeType === "application/pdf") {
+    return `        <figure class="attachment">
+          <figcaption>${escapeHtml(caption)}</figcaption>
+          <a class="attachment-link" href="data:application/pdf;base64,${embed.base64}" download="documento-${sequence}.pdf">Baixar documento ${escapeHtml(sequence)} (PDF)</a>
+        </figure>`;
+  }
+
+  return `        <figure class="attachment">
+          <figcaption>${escapeHtml(caption)}</figcaption>
+          <img class="attachment-image" src="data:${embed.mimeType};base64,${embed.base64}" alt="${escapeHtml(`Documento ${sequence} — imagem ${mimeLabel} registrada em ${when}`)}" />
+        </figure>`;
+}
+
 function renderDocumentsSection(documents) {
   const sorted = sortByTimestampThenId(Array.isArray(documents) ? documents : []);
+  const normalized = sorted.map((document) =>
+    document && typeof document === "object" ? document : {}
+  );
 
-  const rows = sorted
-    .map((document) => {
-      const row = document && typeof document === "object" ? document : {};
+  const rows = normalized
+    .map((row) => {
       const kindLabel = RECORD_EXPORT_DOCUMENT_KIND_LABELS[row.kind] ?? "Documento do paciente";
-      const mimeLabel =
-        typeof RECORD_EXPORT_MIME_LABELS[row.mimeType] === "string"
-          ? RECORD_EXPORT_MIME_LABELS[row.mimeType]
-          : typeof row.mimeType === "string" && row.mimeType.length > 0
-            ? row.mimeType
-            : "Formato não informado";
+      const embed = resolveDocumentEmbed(row);
+      const statusLabel = resolveEmbedStatusLabel(row, embed);
       return `        <tr>
           <td>${escapeHtml(kindLabel)}</td>
-          <td>${escapeHtml(mimeLabel)}</td>
+          <td>${escapeHtml(mimeLabelFor(row.mimeType))}</td>
           <td>${escapeHtml(formatRecordExportBytes(row.sizeBytes))}</td>
           <td>${escapeHtml(formatRecordExportDateTimeSp(row.createdAt))}</td>
+          <td>${escapeHtml(statusLabel)}</td>
         </tr>`;
     })
     .join("\n");
+
+  const attachments = normalized
+    .map((row, index) => renderEmbeddedDocument(row, index))
+    .filter((item) => item.length > 0);
 
   const content =
     rows.length > 0
@@ -367,6 +477,7 @@ function renderDocumentsSection(documents) {
           <th scope="col">Formato</th>
           <th scope="col">Tamanho</th>
           <th scope="col">Data</th>
+          <th scope="col">Conteúdo</th>
         </tr>
       </thead>
       <tbody>
@@ -375,10 +486,19 @@ ${rows}
     </table>`
       : `    <p class="empty">Nenhum documento privado registrado para este paciente.</p>`;
 
+  const attachmentsBlock =
+    attachments.length > 0
+      ? `    <h4>Arquivos embutidos nesta cópia</h4>
+    <div class="attachments">
+${attachments.join("\n")}
+    </div>`
+      : "";
+
   return `  <section id="documentos" aria-labelledby="titulo-documentos">
     <h2 id="titulo-documentos">Documentos privados do paciente</h2>
-    <p class="section-hint">Apenas metadados: o conteúdo dos arquivos é entregue por download autenticado, nunca nesta cópia.</p>
+    <p class="section-hint">Os arquivos disponíveis são embutidos nesta cópia até o limite de tamanho e de quantidade; acima do limite, permanecem apenas os metadados.</p>
 ${content}
+${attachmentsBlock}
   </section>`;
 }
 
@@ -401,7 +521,14 @@ ${content}
  *     content?: Record<string, string> | null,
  *     addendums?: Array<{ id?: string, createdAt?: string, text?: string }>
  *   }>,
- *   documents?: Array<{ kind?: string, mimeType?: string, sizeBytes?: number, createdAt?: string }>
+ *   documents?: Array<{
+ *     kind?: string,
+ *     mimeType?: string,
+ *     sizeBytes?: number,
+ *     createdAt?: string,
+ *     embed?: { base64?: string, mimeType?: string } | null,
+ *     embedSkippedReason?: "SIZE_LIMIT" | "DOCUMENT_LIMIT" | "STORAGE_UNAVAILABLE" | null
+ *   }>
  * }} data
  * @returns {string}
  */

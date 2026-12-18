@@ -8,17 +8,24 @@ import {
   decryptClinicalText,
   readClinicalEncryptionKey,
   sha256Hex,
+  sha256HexBytes,
 } from "@/modules/clinical/crypto.mjs";
+import { detectPrivateDocumentMimeType } from "@/modules/clinical/document-files.mjs";
 import { parseClinicalEncounterCanonicalContent } from "@/modules/clinical/encounter-content.mjs";
 import { parseClinicalSummaryCanonicalContent } from "@/modules/clinical/summary-content.mjs";
 import { isClinicalStepUpFresh } from "@/modules/clinical/step-up.mjs";
 import {
   buildPatientRecordExportHtml,
   buildRecordExportFilename,
+  RECORD_EXPORT_EMBEDDABLE_MIME_TYPES,
+  RECORD_EXPORT_EMBED_MAX_DOCUMENTS,
+  RECORD_EXPORT_EMBED_MAX_TOTAL_BYTES,
   type ClinicalRecordExportDocumentInput,
   type ClinicalRecordExportEncounterInput,
   type ClinicalRecordExportSummaryInput,
+  type RecordExportEmbedSkipReason,
 } from "@/modules/clinical/record-export-format.mjs";
+import { readPrivateObject } from "@/providers/storage/private-storage";
 import { DOCTOR_CONFIG } from "@/config/doctor";
 
 /**
@@ -28,10 +35,17 @@ import { DOCTOR_CONFIG } from "@/config/doctor";
  *   isolado e `PATIENT` são negados pela política.
  * - Exige sessão fresca do Gate G4-A: exportar histórico é operação clínica sensível.
  * - Reúne o resumo clínico, os prontuários do paciente na agenda do médico da sessão
- *   (com adendos) e apenas os metadados dos documentos privados. Nunca expõe
- *   `storageKey`, nome original de arquivo, contato, e-mail ou telefone.
+ *   (com adendos) e os documentos privados: metadados sempre e, quando o orçamento
+ *   permite, o conteúdo do arquivo embutido como `data:` URI. Nunca expõe `storageKey`,
+ *   nome original de arquivo, contato, e-mail ou telefone.
  * - Todo conteúdo narrativo é decifrado em memória e reverificado por `SHA-256`
- *   (`INTEGRITY_MISMATCH` sem exibição de dado em divergência).
+ *   (`INTEGRITY_MISMATCH` sem exibição de dado em divergência). Cada arquivo lido do
+ *   cofre também é conferido contra o `sha256` e o tipo declarados no banco: divergência
+ *   falha fechado (`INTEGRITY_MISMATCH`) em vez de embutir bytes trocados.
+ * - A leitura dos arquivos é sequencial e limitada por orçamento de bytes e de
+ *   quantidade (`RECORD_EXPORT_EMBED_MAX_TOTAL_BYTES`/`RECORD_EXPORT_EMBED_MAX_DOCUMENTS`);
+ *   acima do limite o documento permanece listado apenas com metadados, com motivo
+ *   explícito. Arquivo ausente ou storage indisponível não bloqueia a cópia.
  * - A entrega é um HTML autocontido e imprimível, por endpoint autenticado, com
  *   `Content-Disposition: attachment`, `nosniff` e `private, no-store`.
  * - Auditoria registra apenas ação, ator, titular, tipo e UUID — nunca texto clínico.
@@ -208,6 +222,129 @@ function buildEncounterExport(
   };
 }
 
+interface PrivateDocumentExportRow {
+  id: string;
+  kind: "EXAM_UPLOAD" | "ISSUED_DOCUMENT";
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: Date;
+  sha256: string;
+  storageKey: string;
+}
+
+type BoundedReadResult =
+  | { ok: true; bytes: Uint8Array }
+  | { ok: false; reason: Extract<RecordExportEmbedSkipReason, "SIZE_LIMIT" | "STORAGE_UNAVAILABLE"> };
+
+/**
+ * Lê o stream do cofre com teto rígido de bytes: nada acima do orçamento é mantido
+ * em memória (o stream é cancelado e o documento fica apenas com metadados).
+ */
+async function readBoundedPrivateBytes(
+  stream: ReadableStream<Uint8Array>,
+  maxBytes: number
+): Promise<BoundedReadResult> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        try {
+          await reader.cancel();
+        } catch {
+          // Cancelamento best-effort: o resultado já é "acima do orçamento".
+        }
+        return { ok: false, reason: "SIZE_LIMIT" };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, reason: "STORAGE_UNAVAILABLE" };
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, bytes };
+}
+
+/**
+ * Monta os documentos privados da cópia: metadados sempre; conteúdo embutido em
+ * base64 apenas dentro do orçamento de bytes e de quantidade. A leitura é sequencial
+ * (sem `Promise.all` sobre blobs) e cada arquivo é conferido por `sha256` e tipo
+ * detectado — divergência interrompe a cópia inteira (`INTEGRITY_MISMATCH`).
+ */
+async function buildDocumentExports(
+  rows: PrivateDocumentExportRow[]
+): Promise<
+  | { ok: true; documents: ClinicalRecordExportDocumentInput[] }
+  | { ok: false; code: "INTEGRITY_MISMATCH" }
+> {
+  let remainingBytes = RECORD_EXPORT_EMBED_MAX_TOTAL_BYTES;
+  let remainingDocuments = RECORD_EXPORT_EMBED_MAX_DOCUMENTS;
+  const documents: ClinicalRecordExportDocumentInput[] = [];
+
+  for (const row of rows) {
+    const base = {
+      kind: row.kind,
+      mimeType: row.mimeType,
+      sizeBytes: row.sizeBytes,
+      createdAt: row.createdAt.toISOString(),
+    };
+
+    if (!RECORD_EXPORT_EMBEDDABLE_MIME_TYPES.includes(row.mimeType)) {
+      documents.push({ ...base, embedSkippedReason: null });
+      continue;
+    }
+    if (remainingDocuments <= 0) {
+      documents.push({ ...base, embedSkippedReason: "DOCUMENT_LIMIT" });
+      continue;
+    }
+    if (row.sizeBytes > remainingBytes) {
+      documents.push({ ...base, embedSkippedReason: "SIZE_LIMIT" });
+      continue;
+    }
+
+    let stream: ReadableStream<Uint8Array> | null = null;
+    try {
+      stream = await readPrivateObject(row.storageKey);
+    } catch {
+      stream = null;
+    }
+    if (!stream) {
+      documents.push({ ...base, embedSkippedReason: "STORAGE_UNAVAILABLE" });
+      continue;
+    }
+
+    const read = await readBoundedPrivateBytes(stream, remainingBytes);
+    if (!read.ok) {
+      documents.push({ ...base, embedSkippedReason: read.reason });
+      continue;
+    }
+
+    if (sha256HexBytes(read.bytes) !== row.sha256) return { ok: false, code: "INTEGRITY_MISMATCH" };
+    const detected = detectPrivateDocumentMimeType(read.bytes);
+    if (detected !== row.mimeType) return { ok: false, code: "INTEGRITY_MISMATCH" };
+
+    remainingBytes -= read.bytes.byteLength;
+    remainingDocuments -= 1;
+    documents.push({
+      ...base,
+      embed: { mimeType: detected, base64: Buffer.from(read.bytes).toString("base64") },
+    });
+  }
+
+  return { ok: true, documents };
+}
+
 /**
  * Gera a cópia integral do prontuário do paciente em HTML autocontido.
  * Exige `clinical.read` (exclusivo de `DOCTOR`) e sessão fresca do Gate G4-A.
@@ -279,8 +416,16 @@ export async function buildPatientRecordExport(
     }),
     prisma.privateDocument.findMany({
       where: { patientId: patient.id },
-      orderBy: [{ createdAt: "asc" }],
-      select: { kind: true, mimeType: true, sizeBytes: true, createdAt: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: {
+        id: true,
+        kind: true,
+        mimeType: true,
+        sizeBytes: true,
+        createdAt: true,
+        sha256: true,
+        storageKey: true,
+      },
     }),
   ]);
 
@@ -297,12 +442,9 @@ export async function buildPatientRecordExport(
     encounters.push(exported);
   }
 
-  const documents: ClinicalRecordExportDocumentInput[] = documentRows.map((row) => ({
-    kind: row.kind,
-    mimeType: row.mimeType,
-    sizeBytes: row.sizeBytes,
-    createdAt: row.createdAt.toISOString(),
-  }));
+  const documentResult = await buildDocumentExports(documentRows);
+  if (!documentResult.ok) return { ok: false, code: "INTEGRITY_MISMATCH" };
+  const documents = documentResult.documents;
 
   const generatedAt = new Date().toISOString();
   const html = buildPatientRecordExportHtml({
