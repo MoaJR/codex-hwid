@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, FileText, ShieldCheck, Upload } from "lucide-react";
 import {
@@ -131,10 +131,11 @@ export function PatientDocumentsWorkspace({
   initialItems: PatientDocumentItem[];
 }) {
   const router = useRouter();
-  const baseId = useId();
-  const fileInputId = `${baseId}-arquivo`;
-  const fileHintId = `${baseId}-arquivo-dica`;
-  const uploadErrorId = `${baseId}-upload-erro`;
+  // IDs estáticos (sem `useId`) para que o HTML da SSR e a hidratação coincidam:
+  // a página tem uma única instância do formulário de upload.
+  const fileInputId = "documento-arquivo";
+  const fileHintId = "documento-arquivo-dica";
+  const uploadErrorId = "documento-upload-erro";
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [items, setItems] = useState<PatientDocumentItem[]>(initialItems);
