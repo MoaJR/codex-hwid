@@ -54,6 +54,20 @@ export const PANEL_MODULES = Object.freeze([
     implemented: true,
   },
   {
+    id: "issued-documents",
+    experience: "professional",
+    group: "Atendimento",
+    title: "Documentos emitidos",
+    shortTitle: "Documentos",
+    description:
+      "Receita simples, atestado, pedido de exames e laudo preenchidos e impressos pelo médico responsável, sem assinatura eletrônica.",
+    href: "/painel/documentos-emitidos",
+    icon: "prescription",
+    roles: [ROLES.DOCTOR],
+    mobilePriority: null, // Exclusivo do médico; permanece no drawer mobile
+    implemented: true,
+  },
+  {
     id: "content",
     experience: "professional",
     group: "Conteúdo e presença",

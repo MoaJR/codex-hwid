@@ -29,6 +29,7 @@ const EXPECTED_TABLES = [
   "ClinicalEncounter",
   "ClinicalEncounterAddendum",
   "PatientSupportContact",
+  "IssuedClinicalDocument",
 ];
 
 const EXPECTED_ENUMS = [
@@ -44,6 +45,7 @@ const EXPECTED_ENUMS = [
   "ProfessionalTitleMode",
   "PrivateDocumentKind",
   "ClinicalEncounterStatus",
+  "IssuedClinicalDocumentType",
 ];
 
 const EXPECTED_CHECKS = [
@@ -73,6 +75,8 @@ const EXPECTED_CHECKS = [
   "PatientSupportContact_key_version_positive_chk",
   "PatientSupportContact_consent_version_chk",
   "PatientSupportContact_revoked_integrity_chk",
+  "IssuedClinicalDocument_sha256_format_chk",
+  "IssuedClinicalDocument_key_version_positive_chk",
 ];
 
 const EXPECTED_EXCLUSIONS = [

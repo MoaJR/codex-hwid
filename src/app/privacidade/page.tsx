@@ -217,6 +217,13 @@ export default async function PrivacidadePage() {
                 ativo e deixam de ser exibidos quando você revoga.
               </li>
               <li>
+                <strong>Documentos emitidos para impressão:</strong> receitas simples, atestados,
+                pedidos de exames e laudos são preenchidos pelo médico no sistema, cifrados com
+                AES-256-GCM e registrados sem assinatura eletrônica — a via impressa é assinada e
+                carimbada fisicamente. Você baixa os seus próprios documentos apenas por download
+                autenticado no portal.
+              </li>
+              <li>
                 <strong>Auditoria:</strong> registra ação, autor, titular, tipo e identificador do
                 recurso, sem texto clínico, CID, medicamento ou nome de exame.
               </li>

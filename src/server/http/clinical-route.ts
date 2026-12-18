@@ -7,6 +7,7 @@ import { canAccess, PERMISSIONS } from "@/modules/access/policy.mjs";
 import type { ClinicalEncounterResult } from "@/modules/clinical/encounters-store";
 import type { ClinicalSummaryResult } from "@/modules/clinical/summary-store";
 import type { ClinicalRecordExportResult } from "@/modules/clinical/record-export";
+import type { IssuedDocumentResult } from "@/modules/clinical/issued-documents-store";
 
 /**
  * Respostas e guardas compartilhadas pelas rotas HTTP do Prontuário Eletrônico (Fase 6A).
@@ -378,6 +379,91 @@ export function clinicalExportErrorResponse(code: ClinicalExportErrorCode): Next
     default:
       return clinicalJson(
         { error: "INTERNAL_ERROR", message: "Não foi possível gerar a cópia integral agora." },
+        500
+      );
+  }
+}
+
+type ClinicalIssuedDocumentErrorCode = Extract<IssuedDocumentResult<unknown>, { ok: false }>["code"];
+
+/**
+ * Traduz erros dos documentos clínicos emitidos para impressão (Fase 6B) em respostas
+ * estáveis, sem stack, SQL, nome de tabela ou detalhe interno e sem texto clínico.
+ */
+export function clinicalIssuedDocumentErrorResponse(
+  code: ClinicalIssuedDocumentErrorCode
+): NextResponse {
+  switch (code) {
+    case "FORBIDDEN":
+      return clinicalJson(
+        { error: "FORBIDDEN", message: "Operação restrita ao médico responsável." },
+        403
+      );
+    case "NOT_FOUND":
+      return clinicalJson({ error: "NOT_FOUND", message: "Documento não encontrado." }, 404);
+    case "PATIENT_NOT_FOUND":
+      return clinicalJson({ error: "PATIENT_NOT_FOUND", message: "Paciente não encontrado." }, 404);
+    case "APPOINTMENT_NOT_FOUND":
+      return clinicalJson({ error: "APPOINTMENT_NOT_FOUND", message: "Consulta não encontrada." }, 404);
+    case "STEP_UP_REQUIRED":
+      return clinicalJson(
+        {
+          error: "STEP_UP_REQUIRED",
+          message: "Confirme sua senha atual para emitir ou imprimir documentos clínicos.",
+        },
+        403
+      );
+    case "ENCRYPTION_UNAVAILABLE":
+      return clinicalJson(
+        {
+          error: "ENCRYPTION_UNAVAILABLE",
+          message: "Documentos emitidos indisponíveis neste ambiente no momento.",
+        },
+        503
+      );
+    case "INTEGRITY_MISMATCH":
+      return clinicalJson(
+        {
+          error: "INTEGRITY_MISMATCH",
+          message:
+            "Não foi possível confirmar a integridade do documento. Nenhum dado foi exibido.",
+        },
+        409
+      );
+    case "TYPE_INVALID":
+      return clinicalJson(
+        { error: "TYPE_INVALID", message: "Tipo de documento inválido." },
+        400
+      );
+    case "CONTENT_INVALID":
+      return clinicalJson(
+        { error: "CONTENT_INVALID", message: "Conteúdo do documento inválido." },
+        400
+      );
+    case "CONTENT_UNKNOWN_FIELD":
+      return clinicalJson(
+        { error: "CONTENT_UNKNOWN_FIELD", message: "O conteúdo enviado contém campo não permitido." },
+        400
+      );
+    case "CONTENT_FIELD_INVALID":
+      return clinicalJson(
+        {
+          error: "CONTENT_FIELD_INVALID",
+          message: "Um dos campos excede o limite permitido ou tem formato inválido.",
+        },
+        400
+      );
+    case "CONTENT_EMPTY":
+      return clinicalJson(
+        {
+          error: "CONTENT_EMPTY",
+          message: "Preencha os campos obrigatórios do documento antes de emitir.",
+        },
+        400
+      );
+    default:
+      return clinicalJson(
+        { error: "INTERNAL_ERROR", message: "Não foi possível concluir a operação." },
         500
       );
   }

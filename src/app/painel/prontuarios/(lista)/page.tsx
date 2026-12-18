@@ -322,6 +322,39 @@ export default async function PainelProntuariosPage({
         <RecordExportButton patientId={selectedPatient.id} patientName={selectedPatient.name} />
       )}
 
+      {selectedPatient && (
+        <section
+          className="panel"
+          aria-labelledby="titulo-documentos-emitidos"
+          style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
+            <span className="eyebrow">Documentos para impressão</span>
+            <h2 id="titulo-documentos-emitidos" style={{ fontSize: "var(--text-lg)" }}>
+              Documentos emitidos
+            </h2>
+            <p className="muted">
+              Receita simples, atestado médico, pedido de exames e laudo/relatório são preenchidos
+              e impressos no módulo Documentos emitidos. O sistema não realiza assinatura
+              eletrônica: a via física é assinada e carimbada por você.
+            </p>
+          </div>
+          <div className="action-cluster" style={{ flexWrap: "wrap" }}>
+            <Link
+              href={`/painel/documentos-emitidos?paciente=${encodeURIComponent(selectedPatient.id)}${
+                selectedAppointment
+                  ? `&consulta=${encodeURIComponent(selectedAppointment.id)}`
+                  : ""
+              }`}
+              className="button button-secondary"
+              prefetch={false}
+            >
+              Emitir documento para este paciente
+            </Link>
+          </div>
+        </section>
+      )}
+
       {!selectedPatient && !patientNotFound && patientsRes.patients.length > 0 && (
         <div className="context-notice">
           <p>
