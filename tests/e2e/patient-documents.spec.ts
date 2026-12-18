@@ -278,22 +278,16 @@ test.describe("Cofre privado do paciente (Fase 6C) — /painel/documentos", () =
     page.on("pageerror", (err) => consoleErrors.push(err.message));
 
     await page.goto("/painel/prontuarios");
-    const patientSelect = page.getByLabel("Paciente", { exact: true });
-    await expect(patientSelect).toBeVisible();
-    const optionValue = await patientSelect.locator("option").evaluateAll(
-      (options, target) => {
-        const match = options.find(
-          (option) => (option.textContent ?? "").trim() === (target as string)
-        ) as HTMLOptionElement | undefined;
-        return match ? match.value : null;
-      },
-      patientName
-    );
-    expect(optionValue).toBeTruthy();
-
-    await patientSelect.selectOption(optionValue as string);
+    const patientPicker = page.getByLabel("Paciente", { exact: true });
+    await expect(patientPicker).toBeVisible();
+    await patientPicker.fill(patientName as string);
+    const patientOption = page.getByRole("option", { name: patientName as string }).first();
+    await expect(patientOption).toBeVisible();
+    await patientOption.click();
     await page.getByRole("button", { name: "Ver prontuários do paciente" }).click();
-    await expect(page).toHaveURL(new RegExp(`paciente=${optionValue}`));
+    await expect(page).toHaveURL(/paciente=[0-9a-f-]{36}/);
+    const optionValue = new URL(page.url()).searchParams.get("paciente") as string;
+    expect(optionValue).toMatch(/^[0-9a-f-]{36}$/);
     await expect(
       page.getByRole("heading", { name: "Documentos privados do paciente" })
     ).toBeVisible();

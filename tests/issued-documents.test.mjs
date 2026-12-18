@@ -397,8 +397,9 @@ test("UI do documento emitido: módulo próprio, atalhos e estados acessíveis",
   assert.match(page, /requirePermissionPage\(PERMISSIONS\.CLINICAL_READ\)/);
   assert.match(page, /listIssuedDocumentsForPatient\(actor/);
   assert.match(page, /getClinicalAppointmentOption\(actor/);
-  assert.match(page, /<form method="get" action="\/painel\/documentos-emitidos"/);
-  assert.match(page, /name="paciente"/);
+  assert.match(page, /<PatientPicker/);
+  assert.match(page, /action="\/painel\/documentos-emitidos"/);
+  assert.match(page, /submitLabel="Ver documentos do paciente"/);
   assert.match(page, /<IssuedDocumentWorkspace/);
   assert.match(page, /appointmentId=\{selectedAppointment\?\.id \?\? null\}/);
   assert.equal(/dangerouslySetInnerHTML/.test(page), false);
@@ -470,8 +471,8 @@ test("documentação registra a Fase 6B imprimível e a nova contagem de rotas",
   assert.match(routes, /\/api\/clinical\/issued-documents\/\[id\]\/print/);
   assert.match(routes, /\/api\/paciente\/issued-documents/);
   assert.match(routes, /\/api\/paciente\/issued-documents\/\[id\]\/download/);
-  assert.match(routes, /26 páginas e 43 route handlers/);
-  assert.match(routes, /74 entradas nesta tabela/);
+  assert.match(routes, /27 páginas e 44 route handlers/);
+  assert.match(routes, /76 entradas nesta tabela/);
   assert.equal(routes.includes("25 páginas e 43 route handlers"), false);
   assert.match(routes, /\/painel\/documentos-emitidos/);
 

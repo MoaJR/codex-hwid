@@ -112,21 +112,17 @@ test.describe("Prontuário eletrônico (Fase 6A) — acesso exclusivo do médico
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/painel/prontuarios");
     await expect(page.getByRole("heading", { level: 1, name: "Prontuários" })).toBeVisible();
-    const patientSelect = page.getByLabel("Paciente", { exact: true });
-    await expect(patientSelect).toBeVisible();
+    const patientPicker = page.getByLabel("Paciente", { exact: true });
+    await expect(patientPicker).toBeVisible();
 
-    const optionValues = await patientSelect
-      .locator("option")
-      .evaluateAll((options) =>
-        options
-          .map((option) => (option as HTMLOptionElement).value)
-          .filter((value) => value.length > 0)
-      );
-    expect(optionValues.length).toBeGreaterThan(0);
-
-    await patientSelect.selectOption(optionValues[0]!);
+    await patientPicker.click();
+    const firstPatientOption = page.getByRole("option").first();
+    await expect(firstPatientOption).toBeVisible();
+    await firstPatientOption.click();
     await page.getByRole("button", { name: "Ver prontuários do paciente" }).click();
     await expect(page).toHaveURL(/\/painel\/prontuarios\?paciente=/);
+    const selectedPatientId = new URL(page.url()).searchParams.get("paciente");
+    expect(selectedPatientId).toMatch(/^[0-9a-f-]{36}$/);
     await expect(page.getByRole("button", { name: /Novo prontuário para/ })).toBeVisible();
 
     // Abrir rascunho: sem sessão "fresca" a página pede a senha e não exibe conteúdo clínico
@@ -137,7 +133,7 @@ test.describe("Prontuário eletrônico (Fase 6A) — acesso exclusivo do médico
     await expect(page.getByLabel("Anamnese e evolução longitudinal")).toHaveCount(0);
 
     // Resumo clínico: sem sessão fresca o conteúdo também não é exibido (Gate G4-A)
-    await page.goto(`/painel/prontuarios?paciente=${optionValues[0]}`);
+    await page.goto(`/painel/prontuarios?paciente=${selectedPatientId}`);
     const summarySection = page.locator("section", {
       has: page.getByRole("heading", { name: "Resumo clínico do paciente" }),
     });

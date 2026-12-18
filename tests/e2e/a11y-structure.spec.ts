@@ -206,6 +206,7 @@ test.describe("Acessibilidade estrutural (WCAG 2.2 AA), bloqueio de setup inicia
     for (const route of [
       "/painel",
       "/painel/agenda",
+      "/painel/pacientes",
       "/painel/conteudos",
       "/painel/conteudos/novo",
       "/painel/documentos-emitidos",
@@ -229,6 +230,7 @@ test.describe("Acessibilidade estrutural (WCAG 2.2 AA), bloqueio de setup inicia
     // Multi-viewport zero-overflow check on key staff pages (320px, 768px, 1280px)
     for (const route of [
       "/painel/agenda",
+      "/painel/pacientes",
       "/painel/conteudos/novo",
       "/painel/documentos-emitidos",
       "/painel/administracao",

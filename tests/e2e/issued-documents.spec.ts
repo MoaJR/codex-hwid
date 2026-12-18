@@ -144,17 +144,16 @@ test.describe("Documentos clínicos emitidos para impressão (Fase 6B) — sem a
     await expect(
       page.getByRole("heading", { level: 1, name: "Documentos emitidos" })
     ).toBeVisible();
-    const patientSelect = page.getByLabel("Paciente", { exact: true });
-    const patientId = await patientSelect.locator("option").evaluateAll((options, target) => {
-      const match = options.find(
-        (option) => (option.textContent ?? "").trim() === (target as string)
-      ) as HTMLOptionElement | undefined;
-      return match ? match.value : null;
-    }, patientAccountName);
-    expect(patientId).toBeTruthy();
-    await patientSelect.selectOption(patientId as string);
+    const patientPicker = page.getByLabel("Paciente", { exact: true });
+    await expect(patientPicker).toBeVisible();
+    await patientPicker.fill(patientAccountName as string);
+    const patientOption = page.getByRole("option", { name: patientAccountName as string }).first();
+    await expect(patientOption).toBeVisible();
+    await patientOption.click();
     await page.getByRole("button", { name: "Ver documentos do paciente" }).click();
     await expect(page).toHaveURL(/\/painel\/documentos-emitidos\?paciente=/);
+    const patientId = new URL(page.url()).searchParams.get("paciente");
+    expect(patientId).toMatch(/^[0-9a-f-]{36}$/);
 
     const issuedSection = page.locator("section", {
       has: page.getByRole("heading", { name: "Documentos emitidos", exact: true }),

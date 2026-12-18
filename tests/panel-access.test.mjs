@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ROLES } from "../src/modules/access/policy.mjs";
 import {
+  PANEL_MODULES,
   experienceForRoles,
   mobileNavigationForRoles,
   modulesForRoles,
@@ -10,7 +11,7 @@ import {
   sectionForPath,
 } from "../src/modules/account/panel-access.mjs";
 
-test("Dr. Douglas Vaz (DOCTOR + ADMIN) receives unified 7-module Professional Panel without role switcher or duplicates", () => {
+test("Dr. Douglas Vaz (DOCTOR + ADMIN) receives unified 8-module Professional Panel without role switcher or duplicates", () => {
   const roles = [ROLES.DOCTOR, ROLES.ADMIN];
   assert.equal(experienceForRoles(roles), "professional");
 
@@ -25,12 +26,20 @@ test("Dr. Douglas Vaz (DOCTOR + ADMIN) receives unified 7-module Professional Pa
   assert.deepEqual(activeIds, [
     "overview",
     "schedule",
+    "patients",
     "records",
     "issued-documents",
     "content",
     "admin",
     "account",
   ]);
+  const patientsModule = active.find((m) => m.id === "patients");
+  assert.equal(patientsModule?.href, "/painel/pacientes");
+  assert.equal(patientsModule?.title, "Pacientes");
+  assert.equal(patientsModule?.group, "Atendimento");
+  assert.equal(patientsModule?.icon, "patients");
+  assert.equal(patientsModule?.mobilePriority, 3);
+  assert.equal(patientsModule?.implemented, true);
   const recordsModule = active.find((m) => m.id === "records");
   assert.equal(recordsModule?.href, "/painel/prontuarios");
   assert.equal(recordsModule?.title, "Prontuários");
@@ -46,7 +55,7 @@ test("Dr. Douglas Vaz (DOCTOR + ADMIN) receives unified 7-module Professional Pa
   const activeMobile = mobileNavigationForRoles(roles);
   assert.deepEqual(
     activeMobile.items.map((m) => m.id),
-    ["overview", "schedule", "content"]
+    ["overview", "schedule", "patients"]
   );
   assert.equal(activeMobile.hasMore, true);
   assert.equal(activeMobile.items.some((m) => m.id === "admin"), false);
@@ -82,7 +91,7 @@ test("Patient receives dedicated 5-module Patient Portal isolated from professio
   assert.equal(mobile.hasMore, true, "Minha conta permanece acessível pelo drawer mobile");
 });
 
-test("Secretary receives Professional Panel restricted strictly to overview, schedule, and account", () => {
+test("Secretary receives Professional Panel restricted strictly to overview, schedule, patients directory, and account", () => {
   const roles = [ROLES.SECRETARY];
   assert.equal(experienceForRoles(roles), "professional");
   assert.equal(profileForRoles(roles)?.badgeLabel, "Secretaria");
@@ -90,8 +99,20 @@ test("Secretary receives Professional Panel restricted strictly to overview, sch
   const active = modulesForRoles(roles);
   assert.deepEqual(
     active.map((m) => m.id),
-    ["overview", "schedule", "account"]
+    ["overview", "schedule", "patients", "account"]
   );
+  assert.equal(active.some((m) => m.id === "records"), false);
+  assert.equal(active.some((m) => m.id === "issued-documents"), false);
+
+  const patientsDefinition = PANEL_MODULES.find((mod) => mod.id === "patients");
+  assert.deepEqual(patientsDefinition?.roles, [ROLES.DOCTOR, ROLES.SECRETARY]);
+  for (const deniedRoles of [[ROLES.ADMIN], [ROLES.PATIENT]]) {
+    assert.equal(
+      modulesForRoles(deniedRoles).some((m) => m.id === "patients"),
+      false,
+      "Diretório de pacientes é operacional, nunca de ADMIN isolado ou paciente"
+    );
+  }
 });
 
 test("sectionForPath matches exact /painel and nested subroutes accurately across both experiences", () => {
@@ -100,6 +121,14 @@ test("sectionForPath matches exact /painel and nested subroutes accurately acros
 
   assert.equal(sectionForPath("/painel", titularRoles).activeId, "overview");
   assert.equal(sectionForPath("/painel/agenda", titularRoles).activeId, "schedule");
+  assert.equal(sectionForPath("/painel/pacientes", titularRoles).activeId, "patients");
+  assert.equal(
+    sectionForPath("/painel/pacientes?paciente=abc", titularRoles).activeId,
+    "patients"
+  );
+  assert.equal(sectionForPath("/painel/pacientes", [ROLES.SECRETARY]).activeId, "patients");
+  assert.equal(sectionForPath("/painel/pacientes", [ROLES.ADMIN]).activeId, null);
+  assert.equal(sectionForPath("/painel/pacientes", [ROLES.PATIENT]).activeId, null);
   assert.equal(sectionForPath("/painel/prontuarios", titularRoles).activeId, "records");
   assert.equal(
     sectionForPath("/painel/prontuarios?paciente=abc", titularRoles).activeId,

@@ -160,22 +160,16 @@ test.describe("PEP local — fluxo autenticado completo (6A)", () => {
 
     // Lista de prontuários → paciente fictício → novo rascunho
     await page.goto("/painel/prontuarios");
-    const patientSelect = page.getByLabel("Paciente", { exact: true });
-    const patientOptionValue = await patientSelect.locator("option").evaluateAll(
-      (options, target) => {
-        const match = options.find(
-          (option) => (option.textContent ?? "").trim() === (target as string)
-        ) as HTMLOptionElement | undefined;
-        return match ? match.value : null;
-      },
-      patientAccountName
-    );
-    expect(patientOptionValue).toBeTruthy();
-
-    const patientId = patientOptionValue as string;
-    await patientSelect.selectOption(patientId);
+    const patientPicker = page.getByLabel("Paciente", { exact: true });
+    await expect(patientPicker).toBeVisible();
+    await patientPicker.fill(patientAccountName as string);
+    const patientOption = page.getByRole("option", { name: patientAccountName as string }).first();
+    await expect(patientOption).toBeVisible();
+    await patientOption.click();
     await page.getByRole("button", { name: "Ver prontuários do paciente" }).click();
     await expect(page).toHaveURL(/\/painel\/prontuarios\?paciente=/);
+    const patientId = new URL(page.url()).searchParams.get("paciente") as string;
+    expect(patientId).toMatch(/^[0-9a-f-]{36}$/);
 
     await page.getByRole("button", { name: /Novo prontuário para/ }).click();
     await page.waitForURL(/\/painel\/prontuarios\/[0-9a-f-]{36}$/);

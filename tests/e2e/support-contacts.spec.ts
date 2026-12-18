@@ -219,18 +219,16 @@ test.describe("Contatos de apoio do paciente (Fase 6A) — /painel/contatos-apoi
     doctorPage.on("pageerror", (err) => doctorErrors.push(err.message));
 
     await doctorPage.goto("/painel/prontuarios");
-    const patientSelect = doctorPage.getByLabel("Paciente", { exact: true });
-    await expect(patientSelect).toBeVisible();
-    const optionValue = await patientSelect.locator("option").evaluateAll((options, target) => {
-      const match = options.find(
-        (option) => (option.textContent ?? "").trim() === (target as string)
-      ) as HTMLOptionElement | undefined;
-      return match ? match.value : null;
-    }, patientName);
-    expect(optionValue).toBeTruthy();
-    await patientSelect.selectOption(optionValue as string);
+    const patientPicker = doctorPage.getByLabel("Paciente", { exact: true });
+    await expect(patientPicker).toBeVisible();
+    await patientPicker.fill(patientName as string);
+    const patientOption = doctorPage.getByRole("option", { name: patientName as string }).first();
+    await expect(patientOption).toBeVisible();
+    await patientOption.click();
     await doctorPage.getByRole("button", { name: "Ver prontuários do paciente" }).click();
-    await expect(doctorPage).toHaveURL(new RegExp(`paciente=${optionValue}`));
+    await expect(doctorPage).toHaveURL(/paciente=[0-9a-f-]{36}/);
+    const optionValue = new URL(doctorPage.url()).searchParams.get("paciente") as string;
+    expect(optionValue).toMatch(/^[0-9a-f-]{36}$/);
 
     const summarySection = doctorPage.locator("section", {
       has: doctorPage.getByRole("heading", { name: "Resumo clínico do paciente" }),

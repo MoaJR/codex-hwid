@@ -762,6 +762,8 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
       docPage.off("request", trackPatch);
 
       // 5) Aba Disponibilidade: botões acessíveis -30 min e +30 min (desktop e mobile) e limpeza
+      // Fixture local: garante orçamento de `scheduling:mutate` (10/min) para as 3 mutações seguintes.
+      await prepareLocalStaffMutationWindow(accounts.titular.email, false);
       await docPage.getByRole("tab", { name: /Disponibilidade/ }).click();
       const plus30Btn = docPage.locator("button:visible", { hasText: "+30 min" }).first();
       await expect(plus30Btn).toBeVisible();

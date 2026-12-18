@@ -292,7 +292,7 @@ test("documentação registra contatos de apoio com consentimento e a nova conta
   const routes = read("docs/ROUTES.md");
   assert.match(routes, /\/api\/paciente\/support-contacts/);
   assert.match(routes, /\/painel\/contatos-apoio/);
-  assert.match(routes, /26 páginas e 43 route handlers/);
+  assert.match(routes, /27 páginas e 44 route handlers/);
   assert.equal(routes.includes("24 páginas e 36 route handlers"), false);
 
   assert.match(read("docs/PERMISSIONS.md"), /patient\.support-contact/);
