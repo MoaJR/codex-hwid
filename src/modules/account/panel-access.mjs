@@ -40,6 +40,20 @@ export const PANEL_MODULES = Object.freeze([
     implemented: true,
   },
   {
+    id: "records",
+    experience: "professional",
+    group: "Atendimento",
+    title: "Prontuários",
+    shortTitle: "Prontuários",
+    description:
+      "Prontuário eletrônico criptografado do médico responsável, com finalização imutável e adendos.",
+    href: "/painel/prontuarios",
+    icon: "record",
+    roles: [ROLES.DOCTOR],
+    mobilePriority: null, // Acesso exclusivo do médico; permanece no drawer mobile
+    implemented: true,
+  },
+  {
     id: "content",
     experience: "professional",
     group: "Conteúdo e presença",
@@ -79,6 +93,24 @@ export const PANEL_MODULES = Object.freeze([
     icon: "calendar",
     roles: [ROLES.PATIENT],
     mobilePriority: 2,
+    implemented: true,
+  },
+  {
+    id: "documents",
+    experience: "patient",
+    group: "Meu acompanhamento",
+    patientGroup: "Meu acompanhamento",
+    title: "Meus documentos",
+    patientTitle: "Meus documentos",
+    shortTitle: "Documentos",
+    description:
+      "Cofre privado de exames e documentos enviados pelo próprio paciente, com download autenticado.",
+    patientDescription:
+      "Envie e baixe com segurança seus exames e documentos pessoais de saúde.",
+    href: "/painel/documentos",
+    icon: "documents",
+    roles: [ROLES.PATIENT],
+    mobilePriority: 3,
     implemented: true,
   },
   {

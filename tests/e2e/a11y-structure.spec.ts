@@ -261,7 +261,12 @@ test.describe("Acessibilidade estrutural (WCAG 2.2 AA), bloqueio de setup inicia
     const patCtx = await browser.newContext({ storageState: patState });
     const patPage = await patCtx.newPage();
 
-    for (const route of ["/painel", "/painel/acompanhamento", "/painel/conta"]) {
+    for (const route of [
+      "/painel",
+      "/painel/acompanhamento",
+      "/painel/documentos",
+      "/painel/conta",
+    ]) {
       await patPage.goto(route);
       await assertStructuralA11y(patPage, `patient:${route}`);
     }

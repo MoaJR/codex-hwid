@@ -34,6 +34,31 @@ export function PanelIcon({ name }: { name: PanelIconName | "menu" | "collapse" 
           <circle cx="15.5" cy="14" r="1" fill="currentColor" stroke="none" />
         </svg>
       );
+    case "record":
+      return (
+        <svg {...shared}>
+          <path
+            d="M7.25 3.75h7.5a2.25 2.25 0 0 1 2.25 2.25v11.75a2.25 2.25 0 0 1-2.25 2.25h-7.5A2.25 2.25 0 0 1 5 17.75V6a2.25 2.25 0 0 1 2.25-2.25Z"
+            fill="currentColor"
+            fillOpacity="0.08"
+          />
+          <line x1="8.5" y1="8.25" x2="15.5" y2="8.25" />
+          <line x1="8.5" y1="12" x2="15.5" y2="12" />
+          <line x1="8.5" y1="15.75" x2="12.75" y2="15.75" />
+        </svg>
+      );
+    case "documents":
+      return (
+        <svg {...shared}>
+          <path
+            d="M4.25 7.25A2.25 2.25 0 0 1 6.5 5h3.1a2.25 2.25 0 0 1 1.8.9l.85 1.15h5a2.25 2.25 0 0 1 2.25 2.25v7.45a2.25 2.25 0 0 1-2.25 2.25h-11a2.25 2.25 0 0 1-2.25-2.25V7.25Z"
+            fill="currentColor"
+            fillOpacity="0.08"
+          />
+          <path d="M12 16.75v-5.5" />
+          <polyline points="9.75 13.5 12 11.25 14.25 13.5" />
+        </svg>
+      );
     case "article":
       return (
         <svg {...shared}>

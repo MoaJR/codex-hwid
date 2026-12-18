@@ -50,6 +50,7 @@ export default async function PainelAgendaPage({
     <StaffAgendaWorkspace
       initialWorkspace={res.workspace}
       canManageAvailability={canManageAvailability}
+      canOpenClinicalRecord={canManageAvailability}
       initialQuery={params}
     />
   );

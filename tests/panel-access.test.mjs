@@ -10,7 +10,7 @@ import {
   sectionForPath,
 } from "../src/modules/account/panel-access.mjs";
 
-test("Dr. Douglas Vaz (DOCTOR + ADMIN) receives unified 5-module Professional Panel without role switcher or duplicates", () => {
+test("Dr. Douglas Vaz (DOCTOR + ADMIN) receives unified 6-module Professional Panel without role switcher or duplicates", () => {
   const roles = [ROLES.DOCTOR, ROLES.ADMIN];
   assert.equal(experienceForRoles(roles), "professional");
 
@@ -22,7 +22,11 @@ test("Dr. Douglas Vaz (DOCTOR + ADMIN) receives unified 5-module Professional Pa
   const active = modulesForRoles(roles);
   const activeIds = active.map((m) => m.id);
   assert.equal(new Set(activeIds).size, activeIds.length, "Zero duplicate module IDs");
-  assert.deepEqual(activeIds, ["overview", "schedule", "content", "admin", "account"]);
+  assert.deepEqual(activeIds, ["overview", "schedule", "records", "content", "admin", "account"]);
+  const recordsModule = active.find((m) => m.id === "records");
+  assert.equal(recordsModule?.href, "/painel/prontuarios");
+  assert.equal(recordsModule?.title, "Prontuários");
+  assert.equal(recordsModule?.mobilePriority, null);
 
   const activeMobile = mobileNavigationForRoles(roles);
   assert.deepEqual(
@@ -33,7 +37,7 @@ test("Dr. Douglas Vaz (DOCTOR + ADMIN) receives unified 5-module Professional Pa
   assert.equal(activeMobile.items.some((m) => m.id === "admin"), false);
 });
 
-test("Patient receives dedicated 3-module Patient Portal isolated from professional modules", () => {
+test("Patient receives dedicated 4-module Patient Portal isolated from professional modules", () => {
   const roles = [ROLES.PATIENT];
   assert.equal(experienceForRoles(roles), "patient");
 
@@ -44,17 +48,20 @@ test("Patient receives dedicated 3-module Patient Portal isolated from professio
   const active = modulesForRoles(roles);
   assert.deepEqual(
     active.map((m) => m.id),
-    ["overview", "patient", "account"]
+    ["overview", "patient", "documents", "account"]
   );
   assert.equal(active[0]?.title, "Início");
   assert.equal(active[1]?.title, "Meus atendimentos");
+  assert.equal(active[2]?.title, "Meus documentos");
+  assert.equal(active[2]?.href, "/painel/documentos");
+  assert.equal(active[2]?.implemented, true);
 
   const mobile = mobileNavigationForRoles(roles);
   assert.deepEqual(
     mobile.items.map((m) => m.id),
-    ["overview", "patient", "account"]
+    ["overview", "patient", "documents"]
   );
-  assert.equal(mobile.hasMore, false);
+  assert.equal(mobile.hasMore, true, "Minha conta permanece acessível pelo drawer mobile");
 });
 
 test("Secretary receives Professional Panel restricted strictly to overview, schedule, and account", () => {
@@ -75,10 +82,48 @@ test("sectionForPath matches exact /painel and nested subroutes accurately acros
 
   assert.equal(sectionForPath("/painel", titularRoles).activeId, "overview");
   assert.equal(sectionForPath("/painel/agenda", titularRoles).activeId, "schedule");
+  assert.equal(sectionForPath("/painel/prontuarios", titularRoles).activeId, "records");
+  assert.equal(
+    sectionForPath("/painel/prontuarios?paciente=abc", titularRoles).activeId,
+    "records"
+  );
   assert.equal(sectionForPath("/painel/conteudos/novo", titularRoles).activeId, "content");
   assert.equal(sectionForPath("/painel/administracao", titularRoles).activeId, "admin");
   assert.equal(sectionForPath("/painel/conta", titularRoles).activeId, "account");
   assert.equal(sectionForPath("/painel/acompanhamento", patientRoles).activeId, "patient");
+  assert.equal(sectionForPath("/painel/documentos", patientRoles).activeId, "documents");
+  assert.equal(
+    modulesForRoles([ROLES.PATIENT]).some((m) => m.id === "documents"),
+    true,
+    "Paciente recebe o módulo de documentos próprios"
+  );
+  for (const staffRoles of [
+    [ROLES.DOCTOR, ROLES.ADMIN],
+    [ROLES.SECRETARY],
+    [ROLES.ADMIN],
+  ]) {
+    assert.equal(
+      modulesForRoles(staffRoles).some((m) => m.id === "documents"),
+      false,
+      "Equipe e titular nunca recebem o cofre de documentos do paciente"
+    );
+  }
+  assert.equal(sectionForPath("/painel/prontuarios", [ROLES.SECRETARY]).activeId, null);
+  assert.equal(
+    modulesForRoles([ROLES.SECRETARY]).some((m) => m.id === "records"),
+    false,
+    "Secretaria nunca recebe o módulo de prontuários"
+  );
+  assert.equal(
+    modulesForRoles([ROLES.ADMIN]).some((m) => m.id === "records"),
+    false,
+    "ADMIN isolado nunca herda o módulo de prontuários"
+  );
+  assert.equal(
+    modulesForRoles([ROLES.PATIENT]).some((m) => m.id === "records"),
+    false,
+    "Portal do paciente nunca expõe prontuários"
+  );
   assert.equal(navigationForRoles([]).length, 0);
 });
 

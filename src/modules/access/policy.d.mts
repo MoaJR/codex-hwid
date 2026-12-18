@@ -20,6 +20,9 @@ export const PERMISSIONS: Readonly<{
   APPOINTMENT_REQUEST: "appointment.request";
   APPOINTMENT_REQUEST_CANCEL: "appointment.request.cancel";
   APPOINTMENT_CANCEL: "appointment.cancel";
+  CLINICAL_READ: "clinical.read";
+  CLINICAL_WRITE: "clinical.write";
+  PATIENT_DOCUMENT: "patient.document";
 }>;
 
 export interface AccessScope {

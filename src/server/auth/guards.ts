@@ -57,6 +57,18 @@ export async function requireSchedulingPage(): Promise<VerifiedActor> {
 }
 
 /**
+ * Requires the private document vault permission for the own titular.
+ * Staff accounts (and any non-patient role) return to /painel without revealing the module.
+ */
+export async function requirePatientDocumentPage(): Promise<VerifiedActor> {
+  const actor = await requirePanelPage();
+  if (!canAccess(actor, PERMISSIONS.PATIENT_DOCUMENT, { patientUserId: actor.userId })) {
+    redirect("/painel");
+  }
+  return actor;
+}
+
+/**
  * Requires isolated PATIENT portal ownership (Patient.userId === actor.userId).
  * Staff accounts return to /painel.
  */

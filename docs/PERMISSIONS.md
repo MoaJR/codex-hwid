@@ -22,6 +22,8 @@
 | Segurança da própria conta | Sim | Sim | Sim |
 | Dados de outros pacientes | Conforme necessidade funcional e autorização | Conforme necessidade funcional e autorização | Nunca |
 | Portal do paciente | Não como paciente | Não como paciente | Somente o próprio |
+| Documentos privados de saúde (6C) | Via `clinical.read` (somente `DOCTOR`) | Não | `patient.document` apenas nos próprios documentos |
+| Prontuário e escopo clínico (6A) | `clinical.read` / `clinical.write` (somente `DOCTOR`) | Não | Não |
 
 Esta matriz conceitual não cria novas permissões: nomes exatos de capabilities e comportamento de APIs devem refletir os guards atuais e testes existentes.
 
@@ -33,5 +35,43 @@ Esta matriz conceitual não cria novas permissões: nomes exatos de capabilities
 - Ausência de grant significa negação.
 - Toda alteração de grants exige revisão de segurança, testes e documentação.
 
+## Permissões clínicas implementadas (17/12/2026 — Gates G1–G4 liberados)
+
+- `clinical.read` e `clinical.write` (`src/modules/access/policy.mjs`) exigem `ROLES.DOCTOR` e nunca são herdadas por `ADMIN` isolado, `SECRETARY` ou `PATIENT`.
+- `patient.document` exige `ROLES.PATIENT`, nega qualquer papel de equipe e só é concedida quando o `patientUserId` derivado da sessão no servidor coincide com o ator. Nenhum `patientId` vem do cliente.
+- `SECRETARY` e `ADMIN` isolado continuam sem qualquer acesso a prontuário ou documento clínico.
+- Cobertura: `tests/role-matrix.test.mjs` (positivos e negativos) e `tests/clinical-foundation.test.mjs` (contratos das rotas e do cofre).
+
+## Prontuário Eletrônico implementado (Fase 6A, 17/12/2026 — branch `feat/fase6-onda1`)
+
+- Módulo `records` (`Prontuários`, `/painel/prontuarios`) no `PANEL_MODULES` tem `roles: [DOCTOR]`, `mobilePriority: null` e `implemented: true`: aparece na sidebar/gaveta apenas para o médico titular; secretaria, `ADMIN` isolado e paciente não recebem o item.
+- Páginas `/painel/prontuarios` e `/painel/prontuarios/[id]` usam `requirePermissionPage(PERMISSIONS.CLINICAL_READ)`; a negativa redireciona para `/painel` sem revelar o módulo.
+- Rotas `GET/POST /api/clinical/encounters`, `GET/PATCH /api/clinical/encounters/[id]`, `POST .../finalize` e `POST .../addendums` revalidam sessão e `clinical.read`/`clinical.write` no servidor, inclusive para `SECRETARY`/`ADMIN`/`PATIENT` (resposta `403`).
+- Atalho “Abrir prontuário” no `AppointmentInspectDrawer` só é renderizado quando o ator é `DOCTOR` (`canOpenClinicalRecord` derivado do papel no servidor em `/painel/agenda`); a rota de destino mantém o guard próprio.
+- Operações sensíveis (abrir, salvar, finalizar, adendar) exigem confirmação recente da senha do médico (Gate G4-A, janela de 15 minutos) além do grant persistido.
+- Cobertura: `tests/clinical-api-routes.test.mjs`, `tests/role-matrix.test.mjs`, `tests/panel-access.test.mjs` e `tests/e2e/clinical-record.spec.ts` (positivos e negativos em desktop e mobile).
+
+## Cofre privado do paciente implementado (Fase 6C, 17/12/2026 — branch `feat/fase6-onda1`)
+
+- Módulo `documents` (`Meus documentos`, `/painel/documentos`) no `PANEL_MODULES` tem `experience: "patient"`, `roles: [PATIENT]`, `mobilePriority: 3` e `implemented: true`: aparece apenas no portal do paciente; titular, `ADMIN` isolado e secretaria nunca recebem o item.
+- A página `/painel/documentos` usa `requirePatientDocumentPage()` (`src/server/auth/guards.ts`), que nega por padrão via `patient.document` com `patientUserId: actor.userId` derivado da sessão e redireciona para `/painel`. Nenhum `patientId` é aceito de query, rota ou corpo.
+- Upload e download só ocorrem por `POST /api/paciente/documents` e `GET /api/paciente/documents/[id]/download`, que revalidam sessão e `patient.document` e derivam o titular de `Patient.userId = actor.userId`; documento de terceiro responde `404`, equipe responde `403`.
+- Cobertura: `tests/role-matrix.test.mjs`, `tests/panel-access.test.mjs`, `tests/patient-documents-ui.test.mjs`, `tests/clinical-foundation.test.mjs` e `tests/e2e/patient-documents.spec.ts` (positivos do paciente e negativas de titular/secretaria em navegação, página e API).
+- **Leitura clínica do cofre (médico responsável):** `listPatientDocumentsForDoctor` e `openPatientDocumentForDoctor` (`src/modules/clinical/documents-store.ts`) exigem `clinical.read` (exclusivo de `DOCTOR`). A listagem de metadados fica em `/api/clinical/patients/[patientId]/documents`; o download do conteúdo em `/api/clinical/documents/[id]/download` exige ainda sessão fresca do Gate G4-A (`Session.clinicalStepUpAt` dentro de 15 minutos) e audita `PRIVATE_DOCUMENT_DOWNLOADED`/`PRIVATE_DOCUMENT_DOWNLOAD_DENIED` com `source: DOCTOR_DOCUMENT_DOWNLOAD`, sem PII nem texto clínico. A seção “Documentos privados do paciente” aparece em `/painel/prontuarios` somente com paciente selecionado e não cria item de navegação novo. `SECRETARY`, `ADMIN` isolado e `PATIENT` recebem `403` nas duas rotas.
+- Cobertura da leitura clínica: `tests/clinical-documents-doctor.test.mjs` e `tests/e2e/patient-documents.spec.ts` (positivo do médico com step-up e negativas de secretaria e paciente).
+
 ## Verificação
 Atualizar os testes para confirmar que a conta titular vê uma única navegação profissional sem itens duplicados, acessa as funções explicitamente concedidas e que o portal do paciente permanece isolado. Manter testes negativos para acesso cruzado entre pacientes e para funções não concedidas à equipe. Para a matriz RBAC planejada das próximas fases clínicas (Fases 6A–6F, onde `ROLES.DOCTOR` permanece obrigatório para prontuários, receitas e teleconsulta, sem herança de `ADMIN` nem acesso clínico para `SECRETARY`), consulte `docs/ROADMAP_CLINICAL.md`.
+
+## Resumo clínico longitudinal e vínculo com a consulta implementados (Fase 6A, 18/12/2026 — branch `feat/fase6-onda1`)
+
+- **Resumo clínico do paciente (`PatientClinicalSummary`):** `openPatientClinicalSummary` e `savePatientClinicalSummary` (`src/modules/clinical/summary-store.ts`) exigem `clinical.read`/`clinical.write` (exclusivo de `DOCTOR`) e sessão fresca do Gate G4-A nas duas operações. `GET/PATCH /api/clinical/patients/[patientId]/summary` respondem `403` para `SECRETARY`, `ADMIN` isolado e `PATIENT`. O paciente é conferido no banco (`Patient.id`) e o ator precisa ser o médico titular; nenhuma identidade de paciente vem do cliente. Campos fixos: `alergias`, `comorbidades`, `medicacoesContinuas`, `alertasClinicos`. Não há exclusão e a versão otimista impede sobrescrita silenciosa (`version: 0` cria o primeiro resumo).
+- **Vínculo prontuário ↔ consulta:** `POST /api/clinical/encounters` aceita `appointmentId` UUID opcional; a consulta precisa existir, ser do paciente informado e da agenda do médico da sessão (`404 APPOINTMENT_NOT_FOUND` caso contrário). Um prontuário por consulta (índice único já existente): repetir a chamada devolve o prontuário existente com `200` e `reused: true`; conflito concorrente responde `409 APPOINTMENT_CONFLICT`. O atalho “Abrir prontuário” da agenda continua restrito a `DOCTOR` e o botão contextual “Novo prontuário da consulta” aparece apenas na página já protegida por `clinical.read`.
+- Cobertura: `tests/clinical-summary.test.mjs`, `tests/clinical-encounters.test.mjs`, `tests/e2e/clinical-record.spec.ts` e `tests/e2e/clinical-record-flow.spec.ts` (positivos do titular e negativas de secretaria/paciente em página e API).
+
+## Cópia integral do prontuário (Fase 6A, 18/12/2026 — branch `feat/fase6-onda1`)
+
+- **Cópia integral do prontuário:** `buildPatientRecordExport` (`src/modules/clinical/record-export.ts`) exige `clinical.read` (exclusivo de `DOCTOR`) e sessão fresca do Gate G4-A em `GET /api/clinical/patients/[patientId]/export`. `SECRETARY`, `ADMIN` isolado e `PATIENT` recebem `403`; sem sessão fresca a resposta é `403 STEP_UP_REQUIRED`. O médico vem da sessão (`Doctor.userId`) e o paciente é conferido no banco (`Patient.id`), incluindo apenas prontuários da agenda do médico da sessão; nenhum `patientId` de titularidade vem do cliente.
+- A cópia reúne resumo clínico longitudinal, prontuários com adendos e os documentos privados (metadados sempre e conteúdo embutido como `data:` URI dentro do orçamento de 3 MiB/20 arquivos; sem `storageKey`, sem nome original de arquivo, sem contato) e é entregue como anexo HTML com `nosniff` e `private, no-store`, auditada como `PATIENT_RECORD_EXPORTED` sem texto clínico. A leitura do arquivo do cofre exige a mesma sessão fresca do Gate G4-A e confere `sha256`/tipo detectado (`409 INTEGRITY_MISMATCH` em divergência); documentos acima do orçamento ou com arquivo ausente ficam apenas com metadados e motivo explícito.
+- A seção “Cópia integral do prontuário” (`src/components/clinical/record-export-button.tsx`) aparece em `/painel/prontuarios` somente com paciente selecionado, já sob `clinical.read`; não cria item de menu nem módulo novo em `PANEL_MODULES`, e retoma o download por `ClinicalStepUpForm` quando o servidor responde `STEP_UP_REQUIRED`.
+- Cobertura: `tests/clinical-export.test.mjs`, `tests/e2e/clinical-record-flow.spec.ts` (positivo do titular com step-up) e `tests/e2e/clinical-record.spec.ts` (negativas `403` de secretaria e paciente).

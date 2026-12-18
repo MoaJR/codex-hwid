@@ -110,8 +110,9 @@ export default async function PrivacidadePage() {
                 automática e sem coleta de motivos clínicos, texto livre ou anexos).
               </li>
               <li>
-                <strong>Sem prontuário eletrônico neste marco:</strong> o sistema não armazena
-                evoluções clínicas, diagnósticos, receitas, documentos ou anexos de saúde.
+                <strong>Dados sensíveis de saúde:</strong> o prontuário eletrônico e os documentos
+                privados do paciente seguem a base legal e os controles técnicos descritos na seção
+                5 desta página (Art. 11, II, “f”, da LGPD — tutela da saúde).
               </li>
             </ul>
           </div>
@@ -169,6 +170,66 @@ export default async function PrivacidadePage() {
                 rotina diária de backup gerenciado (retenção de 30 dias).
               </li>
             </ul>
+          </div>
+
+          <div className="panel" style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
+              <span className="icon-chip">
+                <SiteIcon name="portal" />
+              </span>
+              <h2 style={{ fontSize: "var(--text-xl)" }}>
+                5. Prontuário eletrônico e dados sensíveis de saúde
+              </h2>
+            </div>
+            <p>
+              O prontuário eletrônico é tratado com fundamento no{" "}
+              <strong>Art. 11, II, “f”, da LGPD — tutela da saúde</strong>, em procedimento
+              realizado por profissional de saúde, exclusivamente no âmbito do atendimento prestado
+              pelo Dr. Douglas Vaz nesta operação única.
+            </p>
+            <ul>
+              <li>
+                <strong>Conteúdo:</strong> resumo clínico longitudinal (alergias medicamentosas,
+                comorbidades clínicas, medicações contínuas em uso e alertas clínicos), anamnese e
+                evolução longitudinal, exame do estado mental, hipóteses diagnósticas (CID) e
+                conduta/plano terapêutico, além de adendos aditivos.
+              </li>
+              <li>
+                <strong>Acesso:</strong> exclusivo do médico responsável no servidor, sem acesso de
+                secretaria, administração isolada ou paciente. Abrir, salvar, finalizar e registrar
+                adendo exigem confirmação recente da senha do médico (reautenticação válida por 15
+                minutos).
+              </li>
+              <li>
+                <strong>Proteção:</strong> o conteúdo narrativo é cifrado com AES-256-GCM antes da
+                gravação no banco de dados, com chave mantida fora do banco; o conteúdo finalizado
+                tem integridade verificável por SHA-256.
+              </li>
+              <li>
+                <strong>Imutabilidade:</strong> após a finalização, o prontuário não é editado nem
+                excluído; correções e complementos são registrados apenas como adendos vinculados,
+                com carimbo temporal em UTC.
+              </li>
+              <li>
+                <strong>Auditoria:</strong> registra ação, autor, titular, tipo e identificador do
+                recurso, sem texto clínico, CID, medicamento ou nome de exame.
+              </li>
+              <li>
+                <strong>Retenção:</strong> guarda mínima de 20 anos a partir do último registro,
+                alinhada à Resolução CFM nº 1.821/2007 e à Lei nº 13.787/2018.
+              </li>
+              <li>
+                <strong>Direitos do titular:</strong> confirmação do tratamento, cópia integral e
+                legível do prontuário e informação sobre compartilhamentos são fornecidas por meio
+                autenticado, mediante solicitação pelo canal oficial indicado na seção 1 — nunca por
+                link público.
+              </li>
+            </ul>
+            <p className="muted">
+              A operação com dados reais de pacientes permanece condicionada ao preenchimento
+              integral do checklist institucional no painel (canal oficial do titular, CRM/RQE e
+              canais de contato) e à configuração das credenciais de criptografia no ambiente.
+            </p>
           </div>
           </div>
         </div>

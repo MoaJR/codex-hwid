@@ -69,3 +69,47 @@ test("patient accesses exclusively own portal and own resources, never professio
   assert.equal(canAccess(patient, PERMISSIONS.CONTENT_WRITE), false);
   assert.equal(canAccess(patient, PERMISSIONS.SETTINGS_MANAGE), false);
 });
+
+test("escopo clínico é exclusivo de DOCTOR e documentos privados pertencem só ao próprio paciente", () => {
+  const titular = { userId: "douglas-id", roles: [ROLES.DOCTOR, ROLES.ADMIN] };
+  const isolatedAdmin = { userId: "admin-only", roles: [ROLES.ADMIN] };
+  const secretary = { userId: "sec-1", roles: [ROLES.SECRETARY] };
+  const patient = { userId: "patient-1", roles: [ROLES.PATIENT] };
+  const otherPatient = { userId: "patient-2", roles: [ROLES.PATIENT] };
+
+  // clinical.* exige DOCTOR: ADMIN isolado, SECRETARY e PATIENT são negados.
+  assert.equal(canAccess(titular, PERMISSIONS.CLINICAL_READ), true);
+  assert.equal(canAccess(titular, PERMISSIONS.CLINICAL_WRITE), true);
+  for (const actor of [isolatedAdmin, secretary, patient, null]) {
+    assert.equal(canAccess(actor, PERMISSIONS.CLINICAL_READ), false);
+    assert.equal(canAccess(actor, PERMISSIONS.CLINICAL_WRITE), false);
+  }
+
+  // patient.document: somente o próprio paciente, nunca equipe ou terceiros.
+  assert.equal(
+    canAccess(patient, PERMISSIONS.PATIENT_DOCUMENT, { patientUserId: "patient-1" }),
+    true
+  );
+  assert.equal(
+    canAccess(patient, PERMISSIONS.PATIENT_DOCUMENT, { patientUserId: "patient-2" }),
+    false
+  );
+  assert.equal(canAccess(patient, PERMISSIONS.PATIENT_DOCUMENT, {}), false);
+  assert.equal(
+    canAccess(otherPatient, PERMISSIONS.PATIENT_DOCUMENT, { patientUserId: "patient-1" }),
+    false
+  );
+  assert.equal(
+    canAccess(secretary, PERMISSIONS.PATIENT_DOCUMENT, { patientUserId: "sec-1" }),
+    false
+  );
+  assert.equal(
+    canAccess(isolatedAdmin, PERMISSIONS.PATIENT_DOCUMENT, { patientUserId: "admin-only" }),
+    false
+  );
+  assert.equal(
+    canAccess(titular, PERMISSIONS.PATIENT_DOCUMENT, { patientUserId: "douglas-id" }),
+    false
+  );
+});
+

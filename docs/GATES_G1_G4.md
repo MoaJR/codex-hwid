@@ -1,8 +1,10 @@
 # Dossiê de fechamento dos Gates G1–G4 — Etapa Preliminar (sem código clínico)
 
-**Atualizado em 17/12/2026.** Documento operacional que reúne, em um só lugar, o que falta decidir para fechar os Gates **G1–G4** descritos em `docs/ROADMAP_CLINICAL.md` §2 antes de qualquer código clínico das Fases 6A–6F.
+**Atualizado em 18/12/2026.** Documento operacional que reúne, em um só lugar, o que falta decidir para fechar os Gates **G1–G4** descritos em `docs/ROADMAP_CLINICAL.md` §2 antes de qualquer código clínico das Fases 6A–6F.
 
-> **Este dossiê não aprova, não antecipa e não declara fechado nenhum gate.** Todo texto marcado como *rascunho* permanece **sem aprovação** até o registro escrito do responsável em `docs/DECISIONS.md` e `docs/PRIVACY.md` §8, com data e evidência. Enquanto os gates estiverem abertos, `tests/clinical-gates.test.mjs` impede a entrada de escopo clínico no código (models, permissões, módulos e rotas).
+> **Atualização de 17/12/2026 — decisões registradas.** O responsável autorizou expressamente o desenvolvimento da Onda 1 e decidiu os cinco itens do formulário (§6): D7 e D8 (G2) aprovadas como redigidas, G3 = PDF/A próprio + certificado em nuvem (Vidaas/BirdID) + storage Vercel Blob, G4 = A (reautenticação recente) e G1 liberado para desenvolvimento com **D1 pendente de preenchimento pelo titular** em `/painel/administracao/configuracoes`. O registro está em `docs/DECISIONS.md`, `docs/PRIVACY.md` §5/§8 e `docs/ROADMAP_CLINICAL.md` §2.1. Os textos marcados como *rascunho* abaixo são o histórico do que foi aprovado; o histórico não é reescrito. Enquanto os gates estiverem liberados, `tests/clinical-gates.test.mjs` exige o quadro de status coerente, o formulário preenchido e que `/privacidade` só anuncie dados de saúde quando a Fase 6A existir no código.
+>
+> **Atualização de 18/12/2026 — G3 (assinatura) revista e D1 esclarecida.** O responsável decidiu que **não haverá assinatura eletrônica** na Fase 6B: os documentos serão preenchidos pelo médico no sistema, **impressos** e assinados/carimbados fisicamente. Ficam descartadas a assinatura ICP-Brasil (Vidaas/BirdID) e a integração Memed; não há PDF/A assinado nem QR de validação ITI/CFM. A decisão está registrada em `docs/DECISIONS.md` (entrada de 18/12/2026) e detalhada em `docs/ROADMAP_CLINICAL.md` §3 (Fase 6B). O provedor de **storage privado continua Vercel Blob** (parte de G3 não alterada) e G4 permanece opção **A**. O responsável também esclareceu que **D1 está implementada no painel** (checklist 3/3 em `/painel/administracao/configuracoes`, persistido em `ClinicSettings`) e é preenchida pelo médico depois — o texto de `docs/PRIVACY.md` §8 que diz “preenchimento pendente pelo titular” descreve o estado do dado, não uma lacuna de código.
 
 ## 0. Linha de base verificada (17/12/2026)
 
@@ -50,7 +52,7 @@ Quando o responsável decidir, registrar uma entrada nova em `docs/DECISIONS.md`
 
 ## 2. Gate G2 — Aditivo LGPD de dados sensíveis de saúde (rascunho para revisão e aprovação)
 
-**Estado:** redigido pelo agente conforme `docs/ROADMAP_CLINICAL.md` §2.1 — **rascunho v0.1, sem aprovação, não publicado**. Não substitui revisão jurídica. Só descreve tratamento que ainda **não existe**; publicar em `/privacidade` antes de o módulo clínico entrar em operação seria inexato.
+**Estado:** redigido pelo agente conforme `docs/ROADMAP_CLINICAL.md` §2.1 como rascunho v0.1 e **aprovado pelo responsável em 17/12/2026 como decisão D8** (`docs/PRIVACY.md` §5 e §8). **Não publicado**: a seção pública só entra em `/privacidade` quando a Fase 6 estiver em operação, pois antes disso descreveria tratamento inexistente. Não substitui revisão jurídica.
 
 ### 2.1 Proposta de nova seção para `docs/PRIVACY.md`
 
@@ -95,8 +97,8 @@ Requisitos já fixados em `docs/ROADMAP_CLINICAL.md` §3 (Fase 6C) que o provedo
 
 | Decisão a registrar | Escolha do responsável | Data | Evidência |
 | --- | --- | --- | --- |
-| Modalidade de assinatura ICP-Brasil | `<Memed / PDF-A próprio + certificado em nuvem>` | — | — |
-| Provedor de storage privado | `<provedor>` | — | — |
+| Modalidade de assinatura ICP-Brasil | PDF/A próprio + certificado em nuvem (Vidaas/BirdID) — **revista em 18/12/2026: sem assinatura eletrônica; documento impresso e assinado/carimbado fisicamente** | 17/12/2026 (revista em 18/12/2026) | Decisão escrita do responsável no chat de 17/12/2026; revisão registrada em `docs/DECISIONS.md` (18/12/2026) |
+| Provedor de storage privado | Vercel Blob (privado, mesmo operador de D4) | 17/12/2026 | Decisão escrita do responsável no chat de 17/12/2026; `docs/DECISIONS.md` |
 
 ## 4. Gate G4 — Reforço de autenticação para escopo clínico (decisão do responsável)
 
@@ -109,6 +111,8 @@ A decisão de 25/10/2026 removeu o 2FA do produto. O Gate G4 reaprecia esse pont
 | **C. Passkey / WebAuthn** | **Indisponível** no 1.7.30: `better-auth/plugins/passkey` não existe no pacote | Exige pacote adicional (novo fornecedor/dependência) e revisão de segurança | Melhor experiência, porém maior custo de adoção e de auditoria |
 
 Escolha a registrar: opção (`A`, `B` ou `C`) e a quais ações o reforço se aplica. Em qualquer opção, o escopo clínico continua exigindo `ROLES.DOCTOR` no servidor — o reforço de autenticação complementa a autorização, não a substitui.
+
+**Decisão registrada em 17/12/2026:** opção **A — reautenticação recente (*fresh session*)**, aplicada a abrir prontuário completo, exportar histórico e assinar documento. Evidência: decisão escrita do responsável no chat de 17/12/2026; `docs/DECISIONS.md`.
 
 ## 5. Critérios de evidência para marcar um gate como fechado
 
@@ -125,11 +129,11 @@ Somente com G1–G3 fechados e autorização explícita do responsável a **Onda
 
 | # | Decisão | Escolha do responsável | Data | Evidência |
 | --- | --- | --- | --- | --- |
-| 1 | **D7** — retenção de 5 anos para `AppointmentRequest` recusadas, retiradas e expiradas (Gate G1) | — | — | — |
-| 2 | **D1** — CRM, RQE, canais institucionais e e-mail oficial do titular (Gate G1) | — | — | — |
-| 3 | **G2** — aprovação do aditivo LGPD de dados sensíveis (Art. 11, II, “f”) | — | — | — |
-| 4 | **G3** — modalidade de assinatura ICP-Brasil e provedor de storage privado | — | — | — |
-| 5 | **G4** — reforço de autenticação clínica (`A`, `B` ou `C`) | — | — | — |
+| 1 | **D7** — retenção de 5 anos para `AppointmentRequest` recusadas, retiradas e expiradas (Gate G1) | Aprovada como redigida: 5 anos após a decisão, sem exclusão física nesta fase | 17/12/2026 | Decisão escrita do responsável no chat de 17/12/2026; `docs/DECISIONS.md`; `docs/PRIVACY.md` §5/§8 |
+| 2 | **D1** — CRM, RQE, canais institucionais e e-mail oficial do titular (Gate G1) | Pendente de preenchimento pelo titular em `/painel/administracao/configuracoes` (checklist 3/3); G1 liberado para desenvolvimento sem os dados | 17/12/2026 | Decisão escrita do responsável no chat de 17/12/2026; página e API já publicadas |
+| 3 | **G2** — aprovação do aditivo LGPD de dados sensíveis (Art. 11, II, “f”) | Aprovado como D8 (aditivo v0.1); seção pública em `/privacidade` somente com a Fase 6 em operação | 17/12/2026 | Decisão escrita do responsável no chat de 17/12/2026; `docs/PRIVACY.md` §5 D8 |
+| 4 | **G3** — modalidade de assinatura ICP-Brasil e provedor de storage privado | PDF/A próprio + certificado em nuvem (Vidaas/BirdID); storage privado Vercel Blob; credenciais apenas em segredo de ambiente | 17/12/2026 | Decisão escrita do responsável no chat de 17/12/2026; `docs/DECISIONS.md` |
+| 5 | **G4** — reforço de autenticação clínica (`A`, `B` ou `C`) | Opção **A** — reautenticação recente (*fresh session*) antes de abrir prontuário, exportar histórico ou assinar | 17/12/2026 | Decisão escrita do responsável no chat de 17/12/2026; `docs/DECISIONS.md` |
 
 ## 7. O que permanece proibido até o fechamento
 

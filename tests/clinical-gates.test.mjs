@@ -131,7 +131,7 @@ test("enquanto os gates clínicos estiverem abertos, nenhum escopo de saúde ent
   );
 });
 
-test("dossiê dos gates mantém rascunhos sem aprovação e formulário de decisão em branco", () => {
+test("dossiê dos gates mantém o formulário de decisão preenchido, sem placeholders", () => {
   assert.equal(exists("docs/GATES_G1_G4.md"), true, "docs/GATES_G1_G4.md deve existir");
   const dossier = read("docs/GATES_G1_G4.md");
 
@@ -139,8 +139,7 @@ test("dossiê dos gates mantém rascunhos sem aprovação e formulário de decis
     assert.ok(dossier.includes(token), `Dossiê deve referenciar ${token}`);
   }
 
-  assert.match(dossier, /sem aprovação/i, "Rascunhos precisam permanecer marcados como sem aprovação");
-  assert.match(dossier, /rascunho/i);
+  assert.match(dossier, /rascunho/i, "O histórico dos textos aprovados deve permanecer referenciado");
 
   const formSection = dossier.slice(dossier.indexOf("## 6. Formulário de decisão"));
   assert.ok(formSection.length > 0, "Formulário de decisão ausente no dossiê");
@@ -148,18 +147,70 @@ test("dossiê dos gates mantém rascunhos sem aprovação e formulário de decis
     .split("\n")
     .filter((line) => /^\|\s*\d+\s*\|/.test(line))
     .map((line) => line.split("|").map((cell) => cell.trim()));
-  assert.ok(decisionRows.length >= 4, "Formulário deve listar D7, D1, G2, G3 e G4");
+  assert.ok(decisionRows.length >= 5, "Formulário deve listar D7, D1, G2, G3 e G4");
   for (const cells of decisionRows) {
     // Formato: ["", "#", "Decisão", "Escolha", "Data", "Evidência", ""]
     const [, , decision, choice, date, evidence] = cells;
-    assert.equal(choice, "—", `Decisão "${decision}" não pode ter escolha inventada`);
-    assert.equal(date, "—", `Decisão "${decision}" não pode ter data inventada`);
-    assert.equal(evidence, "—", `Decisão "${decision}" não pode ter evidência inventada`);
+    assert.notEqual(choice, "—", `Decisão "${decision}" precisa de escolha registrada`);
+    assert.notEqual(date, "—", `Decisão "${decision}" precisa de data registrada`);
+    assert.notEqual(evidence, "—", `Decisão "${decision}" precisa de evidência registrada`);
+  }
+
+  if (openGateCodes().length === 0) {
+    // Gates liberados: as aprovações precisam estar refletidas na política de privacidade.
+    const privacyDoc = read("docs/PRIVACY.md");
+    assert.match(
+      privacyDoc,
+      /\|\s*D7\s*\|[^\n]*aprovada em 17\/12\/2026/,
+      "D7 aprovada deve constar na tabela de decisões de docs/PRIVACY.md"
+    );
+    assert.match(
+      privacyDoc,
+      /\|\s*D8\s*\|[^\n]*aprovada em 17\/12\/2026/,
+      "D8 aprovada deve constar na tabela de decisões de docs/PRIVACY.md"
+    );
   }
 });
 
-test("D7 permanece sem aprovação enquanto o Gate G1 estiver aberto", () => {
-  if (!openGateCodes().includes("G1")) return;
+test("D7 fica sem aprovação enquanto o Gate G1 estiver aberto e aprovada quando o gate estiver fechado", () => {
   const privacyDoc = read("docs/PRIVACY.md");
-  assert.match(privacyDoc, /D7[\s\S]*sem aprovação|pendente de aprovação/i);
+  if (openGateCodes().includes("G1")) {
+    assert.match(privacyDoc, /D7[\s\S]*sem aprovação|pendente de aprovação/i);
+    return;
+  }
+  assert.match(privacyDoc, /\|\s*D7\s*\|[^\n]*aprovada em 17\/12\/2026/);
+  assert.doesNotMatch(
+    privacyDoc,
+    /\|\s*D7\s*\|[^\n]*pendente/i,
+    "D7 não pode voltar a constar como pendente depois de aprovada"
+  );
+});
+
+test("/privacidade só anuncia dados de saúde quando a Fase 6A existir no código", () => {
+  const privacyPage = read("src/app/privacidade/page.tsx");
+  const clinicalModuleImplemented = PANEL_MODULES.some(
+    (mod) =>
+      mod?.implemented === true && /prontuario/i.test(`${mod.id} ${mod.href ?? ""}`)
+  );
+
+  if (clinicalModuleImplemented) {
+    assert.match(
+      privacyPage,
+      /Art\. 11,\s*II/i,
+      "Com a Fase 6A implementada, /privacidade deve publicar o aditivo aprovado (D8)"
+    );
+    assert.match(privacyPage, /tutela da saúde/i);
+    assert.doesNotMatch(
+      privacyPage,
+      /Sem prontuário eletrônico neste marco/i,
+      "A página não pode declarar ausência de prontuário depois que o módulo existe"
+    );
+    return;
+  }
+
+  assert.match(
+    privacyPage,
+    /Sem prontuário eletrônico neste marco/i,
+    "Sem a Fase 6A no código, /privacidade precisa continuar declarando ausência de prontuário"
+  );
 });

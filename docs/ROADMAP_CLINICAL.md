@@ -31,18 +31,18 @@ Antes de aplicar a primeira migration da Fase 6A em Produção e operar com dado
 - **Gate G4 — Reforço de Autenticação para Escopo Clínico:**
   - Reavaliar a decisão de 25/10/2026 (remoção de 2FA) especificamente para operações clínicas sensíveis: adotar **Passkey / WebAuthn** ou segundo fator / reautenticação recente (`freshSession`) antes de abrir prontuário completo, exportar histórico ou assinar prescrição.
 
-### 2.1 Status dos Gates em 17/12/2026 (todos abertos — nenhum código clínico iniciado)
+### 2.1 Status dos Gates em 17/12/2026 (G1–G4 liberados pelo responsável; desenvolvimento da Onda 1 autorizado)
 
-| Gate | Status | O que falta, exatamente | Quem decide |
+| Gate | Status | Evidência / condição restante | Quem decide |
 |---|---|---|---|
-| **G1** | **Aberto** | **D7** (retenção de 5 anos para `AppointmentRequest` decididas) sem aprovação escrita; **D1** sem canal oficial do titular; CRM/RQE e canais institucionais não preenchidos em `/painel/administracao/configuracoes` | Responsável (titular) |
-| **G2** | **Aberto** | Aditivo LGPD de dados sensíveis (Art. 11, II, "f") em `docs/PRIVACY.md` e `/privacidade`, com operadores (D4) e portabilidade/cópia integral | Texto redigido pelo agente; aprovação do responsável |
-| **G3** | **Aberto** | Modalidade de assinatura ICP-Brasil (Memed embarcada **ou** PDF/A próprio + certificado em nuvem Vidaas/BirdID) e provedor de storage privado (6C) | Responsável (envolve contrato/credenciais externas) |
-| **G4** | **Aberto** | Estratégia de reforço de autenticação clínica. **Nota técnica:** Better Auth instalado `1.7.30` traz `two-factor` (TOTP) e **não** traz plugin de *passkey* (`better-auth/plugins/passkey` não resolve); reautenticação recente (*fresh session*) ou step-up TOTP são viáveis sem nova dependência; passkey exigiria pacote adicional | Responsável escolhe entre *fresh session*, TOTP ou passkey |
+| **G1** | **Fechado para desenvolvimento** | D7 aprovada em 17/12/2026; D1 tem mecanismo publicado em `/painel/administracao/configuracoes` (checklist 3/3) e preenchimento pendente pelo titular — único bloqueio para operar com dado real em produção | Responsável (titular) |
+| **G2** | **Fechado** | Aditivo LGPD de dados sensíveis (Art. 11, II, “f”) aprovado como D8 em 17/12/2026 (`docs/PRIVACY.md` §5); a seção pública em `/privacidade` entra junto da Fase 6A em operação | Aprovado pelo responsável |
+| **G3** | **Fechado — revisado em 18/12/2026** | Storage privado: Vercel Blob (inalterado). Assinatura: **sem assinatura eletrônica** — documentos da 6B preenchidos no sistema, impressos e assinados/carimbados fisicamente (decisão de 18/12/2026; a escolha anterior de PDF/A + Vidaas/BirdID está supersedida). Credenciais apenas em segredo de ambiente | Responsável (envolve contrato/credenciais externas) |
+| **G4** | **Fechado** | Opção A — reautenticação recente (*fresh session*) antes de abrir prontuário, exportar histórico ou assinar documento | Responsável |
 
-> **Regra de avanço (registrada em `docs/DECISIONS.md`, 17/12/2026):** nenhuma migration, permissão `clinical.*`/`prescription.*`, rota, API ou tela de saúde é criada enquanto G1–G3 estiverem abertos. Estado atual do código verificado no mesmo dia: 20 models operacionais (zero tabelas de saúde), 12 permissões sem escopo clínico, `PANEL_MODULES` com 6 módulos `implemented: true` e `/privacidade` declarando ausência de prontuário neste marco.
+> **Regra de avanço vigente (atualizada em 17/12/2026, `docs/DECISIONS.md`):** com G1–G4 liberados e autorização expressa do responsável, a Onda 1 pode ser desenvolvida em branch/PR com dados fictícios e PostgreSQL local. **Produção com dados reais de saúde continua bloqueada** até: (i) D1 preenchida pelo titular (checklist 3/3 e canal publicado em `/privacidade`); (ii) credenciais de operador (G3) contratadas e registradas apenas em segredo de ambiente; (iii) deploy autorizado pelo responsável. A guarda `tests/clinical-gates.test.mjs` volta a impedir escopo clínico se qualquer gate constar como **Aberto** e exige que `/privacidade` continue declarando ausência de prontuário enquanto a Fase 6A não estiver implementada no código.
 >
-> **Dossiê operacional (17/12/2026):** `docs/GATES_G1_G4.md` concentra a linha de base técnica verificada, o passo a passo de D1, o texto proposto de D7, o rascunho do aditivo LGPD (Art. 11, II, “f”), os comparativos de G3 e G4, os critérios de evidência e o formulário de decisão. Nenhum item do dossiê está aprovado. A regra de avanço é verificada por `tests/clinical-gates.test.mjs`, que falha se qualquer gate estiver **Aberto** e o código contiver permissão, modelo, módulo ou rota clínica.
+> **Dossiê operacional (17/12/2026):** `docs/GATES_G1_G4.md` concentra a linha de base técnica verificada, o passo a passo de D1, o texto de D7, o aditivo LGPD (Art. 11, II, “f”) aprovado como D8, os comparativos de G3 e G4, os critérios de evidência e o formulário de decisão preenchido em 17/12/2026.
 
 ---
 
@@ -62,6 +62,9 @@ Antes de aplicar a primeira migration da Fase 6A em Produção e operar com dado
 - **Superfície de UI:** módulo `/painel/prontuarios` visível apenas para `DOCTOR` + atalho contextual `"Abrir prontuário"` no `AppointmentInspectDrawer` de `/painel/agenda`.
 
 ### Fase 6B — Receituário Digital, Controle Especial (Portaria 344/98), Atestados e Exames
+
+> **Revisão de 18/12/2026 (decisão do responsável, `docs/DECISIONS.md`):** **não haverá assinatura eletrônica.** O médico preenche o documento no sistema, **imprime** e assina/carimba fisicamente. Ficam sem efeito a assinatura ICP-Brasil (Vidaas/BirdID), a integração Memed e o PDF/A assinado com QR de validação ITI/CFM descritos abaixo; o texto original permanece como histórico de planejamento. O escopo técnico da 6B passa a ser: formulários estruturados por tipo de documento, **documento imprimível** (HTML/layout de impressão, sem dependência de biblioteca de PDF), registro opcional do documento emitido em `PrivateDocument` com `kind: "ISSUED_DOCUMENT"` (tipo já suportado pelo DTO, pela lista do cofre do paciente, pela leitura clínica do médico e pela cópia integral) e nenhuma afirmação de validade eletrônica. As categorias documentais abaixo continuam válidas como referência de conteúdo.
+
 - **Valor clínico:** emissão ágil durante ou logo após a consulta (presencial ou telemedicina), com entrega imediata do PDF assinado no Portal do Paciente e validade nacional em farmácias.
 - **Categorias documentais (`ClinicalDocument` + `PrescriptionItem`):**
   - `SIMPLE_PRESCRIPTION`: receituário simples;
@@ -111,7 +114,7 @@ Antes de aplicar a primeira migration da Fase 6A em Produção e operar com dado
 | Recurso / Capacidade Planejada | Titular (`DOCTOR` + `ADMIN`) | `ADMIN` isolado (invariante técnico) | `SECRETARY` | `PATIENT` (próprio titular) |
 |---|---|---|---|---|
 | Prontuário Eletrônico Psiquiátrico (6A) | **Sim** (via `DOCTOR`) | **Não** | **Não** | Somente cópia/relatório formal emitido |
-| Emissão e assinatura de Receitas/Atestados (6B) | **Sim** (via `DOCTOR` + ICP-Brasil) | **Não** | **Não** | Download dos próprios documentos assinados |
+| Emissão de Receitas/Atestados (6B) — *revisada em 18/12/2026: impressão + assinatura/carimbo físico, sem assinatura eletrônica* | **Sim** (via `DOCTOR`) | **Não** | **Não** | Download dos próprios documentos (quando registrados como `ISSUED_DOCUMENT`) |
 | Cofre de Exames e Documentos Privados (6C) | **Sim** (via `DOCTOR`) | **Não** | **Não** | Upload de exames próprios e download próprio |
 | Sala de Teleconsulta (6D) | **Sim** (via `DOCTOR`) | **Não** | Não entra na sala clínica | Somente na própria consulta `ONLINE` após TCLE |
 | Confirmação de presença / Lembretes (6E) | **Sim** | Config. técnica | **Sim** (status operacional) | Confirmação própria |
@@ -122,7 +125,7 @@ Antes de aplicar a primeira migration da Fase 6A em Produção e operar com dado
 
 ## 5. Sequenciamento Recomendado de Implementação
 
-1. **Etapa Preliminar (Imediata, sem código clínico):** preenchimento institucional pelo Dr. Douglas Vaz em `/painel/administracao/configuracoes` (fechando o canal LGPD **D1**), aprovação escrita de **D7** e definição do certificado digital ICP-Brasil em nuvem / Memed (**Gates G1–G4**).
+1. **Etapa Preliminar (concluída em 17/12/2026, sem código clínico):** Gates G1–G4 liberados pelo responsável — D7 e D8 aprovadas, G3 definido (PDF/A próprio + certificado em nuvem Vidaas/BirdID + storage Vercel Blob) e G4 = A (reautenticação recente). O preenchimento institucional em `/painel/administracao/configuracoes` (canal LGPD **D1**, CRM/RQE e canais) permanece a cargo do titular e é o único bloqueio para operar com dado real em produção.
 2. **Onda 1 — Núcleo Clínico do Consultório (6C fundação de storage privado + 6A PEP + 6B Receituário/Atestados):** entrega o fluxo completo de atendimento médico (Agenda Gráfica → Abrir Prontuário → Emitir Receita/Atestado Assinado → Disponibilizar PDF seguro no Portal do Paciente).
 3. **Onda 2 — Atendimento Remoto Integrado (6D Telemedicina + TCLE):** incorpora a videochamada segura às consultas `ONLINE` lado a lado com o PEP da Onda 1.
 4. **Onda 3 — Continuidade e Eficiência Operacional (6E Lembretes + 6F Escalas Psiquiátricas e Recibos):** reduz ausências, adiciona monitoramento psicométrico estruturado entre consultas e automatiza a entrega de recibos para reembolso.

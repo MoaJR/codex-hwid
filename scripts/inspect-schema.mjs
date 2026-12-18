@@ -24,6 +24,10 @@ const EXPECTED_TABLES = [
   "AppointmentEvent",
   "AppointmentRequest",
   "ClinicSettings",
+  "PrivateDocument",
+  "PatientClinicalSummary",
+  "ClinicalEncounter",
+  "ClinicalEncounterAddendum",
 ];
 
 const EXPECTED_ENUMS = [
@@ -37,6 +41,8 @@ const EXPECTED_ENUMS = [
   "AppointmentEventKind",
   "AppointmentRequestStatus",
   "ProfessionalTitleMode",
+  "PrivateDocumentKind",
+  "ClinicalEncounterStatus",
 ];
 
 const EXPECTED_CHECKS = [
@@ -53,6 +59,15 @@ const EXPECTED_CHECKS = [
   "AppointmentRequest_interval_bounds_chk",
   "ClinicSettings_singleton_chk",
   "ClinicSettings_version_positive_chk",
+  "PrivateDocument_size_positive_chk",
+  "PrivateDocument_mime_allowed_chk",
+  "PrivateDocument_sha256_format_chk",
+  "PatientClinicalSummary_version_positive_chk",
+  "ClinicalEncounter_version_positive_chk",
+  "ClinicalEncounter_sha256_format_chk",
+  "ClinicalEncounter_finalized_integrity_chk",
+  "ClinicalEncounterAddendum_sha256_format_chk",
+  "ClinicalEncounterAddendum_key_version_positive_chk",
 ];
 
 const EXPECTED_EXCLUSIONS = [

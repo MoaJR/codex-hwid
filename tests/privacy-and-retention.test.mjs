@@ -82,7 +82,8 @@ test("retention:apply defaults to read-only dry-run, requires --confirm RETENCAO
   assert.equal(RETENTION_POLICY.appointments.automaticPurge, false);
   assert.equal(RETENTION_POLICY.editorial.automaticPurge, false);
   assert.equal(RETENTION_POLICY.appointmentRequests.decisionId, "D7");
-  assert.equal(RETENTION_POLICY.appointmentRequests.status, "pending_approval");
+  assert.equal(RETENTION_POLICY.appointmentRequests.status, "approved");
+  assert.equal(RETENTION_POLICY.appointmentRequests.retentionYears, 5);
   assert.equal(RETENTION_POLICY.appointmentRequests.automaticPurge, false);
 });
 
@@ -228,7 +229,13 @@ test("privacy:check and retention:apply CLI invocations refuse external database
   const readmeDoc = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
   assert.match(privacyDoc, /\|\s*D1\s*\|/);
   assert.match(privacyDoc, /\|\s*D6\s*\|/);
-  assert.match(privacyDoc, /D7[\s\S]*sem aprovação|pendente de aprovação/i);
+  assert.match(privacyDoc, /\|\s*D7\s*\|[^\n]*aprovada em 17\/12\/2026/);
+  assert.match(privacyDoc, /\|\s*D8\s*\|[^\n]*aprovada em 17\/12\/2026/);
+  assert.doesNotMatch(
+    privacyDoc,
+    /D7[^\n]*sem aprovação|pendente de aprovação/i,
+    "D7 foi aprovada em 17/12/2026 e não pode voltar a constar como pendente"
+  );
   assert.doesNotMatch(privacyDoc, /postgresql:\/\/[^\s]+:[^\s]+@/i);
   assert.match(readmeDoc, /docs\/PRIVACY\.md/);
 });
