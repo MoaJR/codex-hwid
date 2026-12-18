@@ -217,6 +217,8 @@ const EXPORT_STYLES = `
     .addendums { margin: 14px 0 0; padding: 0; list-style: none; }
     .addendums li { border: 1px dashed #c7dbe9; border-radius: 8px; padding: 10px 12px; margin-top: 8px; background: #ffffff; }
     .addendum-date { display: block; font-size: 12px; letter-spacing: .04em; color: #0367a6; font-weight: 700; margin-bottom: 4px; }
+    .contacts { margin: 0; padding-left: 1.2rem; }
+    .contacts li { margin-top: 4px; overflow-wrap: anywhere; }
     .attachments { margin: 16px 0 0; display: flex; flex-direction: column; gap: 14px; }
     .attachment { margin: 0; border: 1px solid #d7e2ea; border-radius: 10px; padding: 14px; background: #fbfdfe; }
     .attachment figcaption { font-size: 13px; color: #33475a; margin-bottom: 8px; font-weight: 600; overflow-wrap: anywhere; }
@@ -272,6 +274,32 @@ function renderSummarySection(summary) {
         ? blocks.join("\n")
         : `    <p class="empty">Nenhum resumo clínico registrado para este paciente.</p>`
     }
+  </section>`;
+}
+
+function renderSupportContactsSection(contacts) {
+  const rows = (Array.isArray(contacts) ? contacts : [])
+    .map((contact) => (contact && typeof contact === "object" ? contact : {}))
+    .map((row) => {
+      const name = typeof row.name === "string" ? row.name.trim() : "";
+      const phone = typeof row.phone === "string" ? row.phone.trim() : "";
+      if (name.length === 0 || phone.length === 0) return "";
+      const relationship = typeof row.relationship === "string" ? row.relationship.trim() : "";
+      return `      <li><strong>${escapeHtml(name)}</strong>${
+        relationship.length > 0 ? ` — ${escapeHtml(relationship)}` : ""
+      } · ${escapeHtml(phone)}</li>`;
+    })
+    .filter((item) => item.length > 0);
+
+  const content =
+    rows.length > 0
+      ? `    <ul class="contacts">\n${rows.join("\n")}\n    </ul>`
+      : `    <p class="empty">Nenhum contato de apoio ativo informado pelo paciente.</p>`;
+
+  return `  <section id="contatos-apoio" aria-labelledby="titulo-contatos-apoio">
+    <h2 id="titulo-contatos-apoio">Contatos de apoio autorizados pelo paciente</h2>
+    <p class="section-hint">Informados pelo próprio paciente no portal, com consentimento registrado e revogável. Contatos com consentimento revogado não constam desta cópia.</p>
+${content}
   </section>`;
 }
 
@@ -510,6 +538,7 @@ ${attachmentsBlock}
  *   generatedAt?: string,
  *   doctorName?: string,
  *   summary?: { version?: number, updatedAt?: string | null, content?: Record<string, string> | null } | null,
+ *   supportContacts?: Array<{ name?: string, relationship?: string, phone?: string }>,
  *   encounters?: Array<{
  *     id?: string,
  *     status?: string,
@@ -579,6 +608,7 @@ export function buildPatientRecordExportHtml(data) {
   </header>
   <main>
 ${renderSummarySection(input.summary)}
+${renderSupportContactsSection(input.supportContacts)}
 ${renderEncountersSection(input.encounters)}
 ${renderDocumentsSection(input.documents)}
   </main>

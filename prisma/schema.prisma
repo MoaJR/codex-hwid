@@ -110,6 +110,8 @@ model User {
   uploadedPrivateDocuments  PrivateDocument[]    @relation("PrivateDocumentUploadedBy")
   updatedClinicalSummaries  PatientClinicalSummary[] @relation("ClinicalSummaryUpdatedBy")
   authoredClinicalAddendums ClinicalEncounterAddendum[] @relation("ClinicalAddendumAuthor")
+  createdSupportContacts    PatientSupportContact[] @relation("SupportContactCreatedBy")
+  revokedSupportContacts    PatientSupportContact[] @relation("SupportContactRevokedBy")
 }
 
 model Session {
@@ -220,6 +222,7 @@ model Patient {
   privateDocuments    PrivateDocument[]
   clinicalSummary     PatientClinicalSummary?
   clinicalEncounters  ClinicalEncounter[]
+  supportContacts     PatientSupportContact[]
 }
 
 model CareAssignment {
@@ -540,4 +543,34 @@ model ClinicalEncounterAddendum {
   author    User              @relation("ClinicalAddendumAuthor", fields: [authorUserId], references: [id], onDelete: Restrict)
 
   @@index([encounterId, createdAt])
+}
+
+/// Contato de apoio autorizado pelo paciente (Fase 6A). Dado pessoal de terceiro:
+/// nome, relação e telefone existem apenas como envelope AES-256-GCM (sem texto legível
+/// no banco). O consentimento é do titular, registrado com data e versão do texto, e
+/// pode ser revogado no portal; contato revogado deixa de ser exibido ao médico e
+/// permanece registrado (nenhuma exclusão física).
+model PatientSupportContact {
+  id                String    @id @default(uuid())
+  patientId         String
+  contentCiphertext String
+  contentIv         String
+  contentAuthTag    String
+  contentKeyVersion Int
+  consentVersion    String
+  consentGrantedAt  DateTime  @db.Timestamptz(6)
+  revokedAt         DateTime? @db.Timestamptz(6)
+  version           Int       @default(1)
+  createdByUserId   String
+  revokedByUserId   String?
+  createdAt         DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(6)
+
+  patient   Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  createdBy User    @relation("SupportContactCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  revokedBy User?   @relation("SupportContactRevokedBy", fields: [revokedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([patientId, createdAt])
+  @@index([createdByUserId])
+  @@index([revokedByUserId])
 }

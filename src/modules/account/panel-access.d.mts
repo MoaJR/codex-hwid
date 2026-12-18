@@ -4,6 +4,7 @@ export type PanelIconName =
   | "calendar"
   | "record"
   | "documents"
+  | "support"
   | "article"
   | "sliders"
   | "shield";

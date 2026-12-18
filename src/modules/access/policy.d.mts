@@ -23,6 +23,7 @@ export const PERMISSIONS: Readonly<{
   CLINICAL_READ: "clinical.read";
   CLINICAL_WRITE: "clinical.write";
   PATIENT_DOCUMENT: "patient.document";
+  PATIENT_SUPPORT_CONTACT: "patient.support-contact";
 }>;
 
 export interface AccessScope {

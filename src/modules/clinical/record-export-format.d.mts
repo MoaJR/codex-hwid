@@ -76,8 +76,15 @@ export interface ClinicalRecordExportInput {
   doctorName?: string;
   generatedAt?: string;
   summary?: ClinicalRecordExportSummaryInput | null;
+  supportContacts?: ClinicalRecordExportSupportContactInput[];
   encounters?: ClinicalRecordExportEncounterInput[];
   documents?: ClinicalRecordExportDocumentInput[];
+}
+
+export interface ClinicalRecordExportSupportContactInput {
+  name?: string;
+  relationship?: string;
+  phone?: string;
 }
 
 export function buildPatientRecordExportHtml(data: ClinicalRecordExportInput): string;
