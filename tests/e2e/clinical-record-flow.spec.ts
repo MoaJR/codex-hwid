@@ -38,7 +38,7 @@ async function signInThroughUi(page: Page, email: string, password: string) {
 
 async function ensureRoleStorageState(
   browser: Browser,
-  roleKey: "titular",
+  roleKey: "titular" | "patient",
   credentials: { email: string; password: string }
 ): Promise<string> {
   fs.mkdirSync(AUTH_CACHE_DIR, { recursive: true });
@@ -57,6 +57,38 @@ async function ensureRoleStorageState(
   await ctx.storageState({ path: statePath });
   await ctx.close();
   return statePath;
+}
+
+const PDF_BYTES = Buffer.from(
+  "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n",
+  "utf8"
+);
+
+/** Envia um PDF fictício pelo cofre do paciente, respeitando o rate limit de upload. */
+async function uploadFictitiousPdf(page: Page): Promise<number> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await page.getByLabel("Arquivo", { exact: true }).setInputFiles({
+      name: "exame-ficticio.pdf",
+      mimeType: "application/pdf",
+      buffer: PDF_BYTES,
+    });
+    const [res] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/api/paciente/documents") && r.request().method() === "POST"
+      ),
+      page.getByRole("button", { name: "Enviar documento" }).click(),
+    ]);
+
+    if (res.status() === 429) {
+      const retryAfter = Number(res.headers()["retry-after"] ?? "60");
+      await page.waitForTimeout(Math.min(61_000, Math.max(2000, retryAfter * 1000 + 500)));
+      continue;
+    }
+
+    return res.status();
+  }
+  throw new Error("Upload permaneceu limitado por rate limit após esperas");
 }
 
 /** Gate G4-A: confirma a senha atual do titular, respeitando o rate limit de step-up. */
@@ -89,6 +121,30 @@ test.describe("PEP local — fluxo autenticado completo (6A)", () => {
         "Conta fictícia do titular ausente (defina E2E_CONFIRM=E2E e .env.local.accounts)."
       );
     }
+    if (!accounts?.patient) {
+      throw new Error(
+        "Conta fictícia do paciente ausente (defina E2E_CONFIRM=E2E e .env.local.accounts)."
+      );
+    }
+
+    // O paciente envia um PDF fictício pelo próprio cofre; a cópia integral deve embuti-lo
+    const patientState = await ensureRoleStorageState(browser, "patient", accounts.patient);
+    const patientContext = await browser.newContext({
+      storageState: patientState,
+      viewport: { width: 1280, height: 800 },
+    });
+    const patientPage = await patientContext.newPage();
+    await patientPage.goto("/painel/documentos");
+    expect(await uploadFictitiousPdf(patientPage)).toBe(201);
+    const patientAccountName = await patientPage.evaluate(async () => {
+      const res = await fetch("/api/auth/get-session");
+      const data = (await res.json().catch(() => null)) as
+        | { user?: { name?: string } }
+        | null;
+      return typeof data?.user?.name === "string" ? data.user.name : null;
+    });
+    await patientContext.close();
+    expect(patientAccountName).toBeTruthy();
 
     const storageState = await ensureRoleStorageState(browser, "titular", accounts.titular);
     const context = await browser.newContext({
@@ -105,16 +161,18 @@ test.describe("PEP local — fluxo autenticado completo (6A)", () => {
     // Lista de prontuários → paciente fictício → novo rascunho
     await page.goto("/painel/prontuarios");
     const patientSelect = page.getByLabel("Paciente", { exact: true });
-    const optionValues = await patientSelect
-      .locator("option")
-      .evaluateAll((options) =>
-        options
-          .map((option) => (option as HTMLOptionElement).value)
-          .filter((value) => value.length > 0)
-      );
-    expect(optionValues.length).toBeGreaterThan(0);
+    const patientOptionValue = await patientSelect.locator("option").evaluateAll(
+      (options, target) => {
+        const match = options.find(
+          (option) => (option.textContent ?? "").trim() === (target as string)
+        ) as HTMLOptionElement | undefined;
+        return match ? match.value : null;
+      },
+      patientAccountName
+    );
+    expect(patientOptionValue).toBeTruthy();
 
-    const patientId = optionValues[0]!;
+    const patientId = patientOptionValue as string;
     await patientSelect.selectOption(patientId);
     await page.getByRole("button", { name: "Ver prontuários do paciente" }).click();
     await expect(page).toHaveURL(/\/painel\/prontuarios\?paciente=/);
@@ -342,6 +400,11 @@ test.describe("PEP local — fluxo autenticado completo (6A)", () => {
     expect(exportHtml).toContain("Registro fictício de teste local");
     expect(exportHtml).not.toContain("storageKey");
     expect(exportHtml).not.toContain("private-documents/");
+    expect(exportHtml).toContain("Arquivos embutidos nesta cópia");
+    expect(exportHtml).toContain("Embutida nesta cópia");
+    expect(exportHtml).toMatch(/href="data:application\/pdf;base64,[A-Za-z0-9+/]+={0,2}"/);
+    expect(exportHtml).toMatch(/download="documento-\d{2}\.pdf"/);
+    expect(exportHtml).not.toContain("exame-ficticio");
     await expect(exportSection.getByRole("status")).toContainText("Cópia integral gerada");
 
     // Vínculo prontuário ↔ consulta: um prontuário por consulta, reaproveitado de forma idempotente

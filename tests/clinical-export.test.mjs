@@ -9,6 +9,9 @@ import {
   buildRecordExportFilename,
   escapeHtml,
   formatRecordExportBytes,
+  RECORD_EXPORT_EMBED_MAX_DOCUMENTS,
+  RECORD_EXPORT_EMBED_MAX_TOTAL_BYTES,
+  RECORD_EXPORT_EMBED_SKIP_LABELS,
 } from "../src/modules/clinical/record-export-format.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -83,6 +86,28 @@ function sampleInput() {
         createdAt: "2026-12-18T08:00:00.000Z",
         storageKey: "private-documents/outro-segredo",
         originalFileName: "exame-real-do-paciente.pdf",
+        embed: { mimeType: "application/pdf", base64: "JVBERi0xLjcgZmljdMOtY2lv" },
+      },
+      {
+        kind: "ISSUED_DOCUMENT",
+        mimeType: "image/png",
+        sizeBytes: 1024,
+        createdAt: "2026-12-18T09:00:00.000Z",
+        embed: { mimeType: "image/png", base64: "iVBORw0KGgoAAAANSUhEUg==" },
+      },
+      {
+        kind: "EXAM_UPLOAD",
+        mimeType: "application/pdf",
+        sizeBytes: 4 * 1024 * 1024,
+        createdAt: "2026-12-18T10:00:00.000Z",
+        embedSkippedReason: "SIZE_LIMIT",
+      },
+      {
+        kind: "EXAM_UPLOAD",
+        mimeType: "application/pdf",
+        sizeBytes: 4096,
+        createdAt: "2026-12-18T11:00:00.000Z",
+        embedSkippedReason: "STORAGE_UNAVAILABLE",
       },
     ],
   };
@@ -126,6 +151,54 @@ test("cópia integral: HTML autocontido, escapado, sem storageKey e determiníst
   assert.equal(html.includes("segredo"), false);
   assert.equal(html.includes("private-documents/"), false);
   assert.equal(html.includes("exame-real-do-paciente"), false);
+
+  // Documentos privados: metadados sempre e conteúdo embutido como data: URI
+  assert.equal(RECORD_EXPORT_EMBED_MAX_TOTAL_BYTES, 3 * 1024 * 1024);
+  assert.equal(RECORD_EXPORT_EMBED_MAX_DOCUMENTS, 20);
+  assert.match(html, /Arquivos embutidos nesta cópia/);
+  assert.match(html, /Embutida nesta cópia/);
+  assert.equal(
+    html.includes(RECORD_EXPORT_EMBED_SKIP_LABELS.SIZE_LIMIT),
+    true,
+    "documento acima do orçamento declara o motivo"
+  );
+  assert.equal(html.includes(RECORD_EXPORT_EMBED_SKIP_LABELS.STORAGE_UNAVAILABLE), true);
+  assert.match(
+    html,
+    /<a class="attachment-link" href="data:application\/pdf;base64,JVBERi0xLjcgZmljdMOtY2lv" download="documento-01\.pdf">Baixar documento 01 \(PDF\)<\/a>/
+  );
+  assert.match(html, /<img class="attachment-image" src="data:image\/png;base64,iVBORw0KGgoAAAANSUhEUg=="/);
+  assert.match(html, /alt="Documento 02 — imagem PNG registrada em /);
+  assert.match(html, /Documento 01 — PDF \(/);
+  // O anexo embutido não usa recurso externo nem script
+  assert.equal(/<script/i.test(html), false);
+  assert.equal(/<link\b/i.test(html), false);
+  assert.equal(/https?:\/\//i.test(html), false);
+
+  // Base64 fora do alfabeto e tipo fora da allowlist nunca entram no HTML
+  const tampered = sampleInput();
+  tampered.documents = [
+    {
+      kind: "EXAM_UPLOAD",
+      mimeType: "image/png",
+      sizeBytes: 10,
+      createdAt: "2026-12-18T08:00:00.000Z",
+      embed: { mimeType: "image/png", base64: 'AAAA" onerror="alerta(1)' },
+    },
+    {
+      kind: "EXAM_UPLOAD",
+      mimeType: "text/html",
+      sizeBytes: 10,
+      createdAt: "2026-12-18T09:00:00.000Z",
+      embed: { mimeType: "text/html", base64: "PGh0bWw+ZmljdMOtY2lvPC9odG1sPg==" },
+    },
+  ];
+  const tamperedHtml = buildPatientRecordExportHtml(tampered);
+  assert.equal(tamperedHtml.includes("data:image/png"), false);
+  assert.equal(tamperedHtml.includes("data:text/html"), false);
+  assert.equal(tamperedHtml.includes("onerror"), false);
+  assert.equal(tamperedHtml.includes("alerta(1)"), false);
+  assert.match(tamperedHtml, /Somente metadados/);
 
   // Status e metadados
   assert.match(html, /Finalizado \(imutável\)/);
@@ -199,11 +272,28 @@ test("domínio da cópia integral: DOCTOR exclusivo, sessão fresca, falha fecha
     false
   );
 
-  // Seleção mínima: sem storageKey, sem nome original de arquivo, sem log e sem include amplo
-  assert.equal(code.includes("storageKey"), false);
+  // Seleção mínima: sem nome original de arquivo, sem log e sem include amplo
   assert.equal(code.includes("originalFileName"), false);
   assert.equal(/console\./.test(code), false);
   assert.equal(/\binclude:/.test(code), false);
+
+  // Documentos embutidos: lê o cofre pelo storageKey (nunca renderizado), confere SHA-256 e
+  // tipo detectado, aplica orçamento e mantém a leitura sequencial
+  assert.match(store, /import \{ readPrivateObject \} from "@\/providers\/storage\/private-storage"/);
+  assert.match(store, /RECORD_EXPORT_EMBED_MAX_TOTAL_BYTES/);
+  assert.match(store, /RECORD_EXPORT_EMBED_MAX_DOCUMENTS/);
+  assert.match(store, /await readPrivateObject\(row\.storageKey\)/);
+  assert.match(store, /sha256HexBytes\(read\.bytes\) !== row\.sha256/);
+  assert.match(store, /detectPrivateDocumentMimeType\(read\.bytes\)/);
+  assert.match(store, /for \(const row of rows\)/);
+  assert.match(store, /base64: Buffer\.from\(read\.bytes\)\.toString\("base64"\)/);
+  // `storageKey` só aparece na projeção do banco e na chamada de leitura do cofre
+  const storageKeyUsages = code.split("storageKey").length - 1;
+  assert.equal(storageKeyUsages, 3);
+  // O que vai para o HTML e para a auditoria nunca carrega storageKey nem base64
+  const htmlCall = store.slice(store.indexOf("buildPatientRecordExportHtml({"));
+  assert.equal(/storageKey|base64|sha256\b/.test(htmlCall.slice(0, 400)), false);
+  assert.equal(/storageKey|base64/i.test(auditCall), false);
 });
 
 test("rota da cópia integral: sessão, UUID, rate limit, anexo HTML e erros estáveis", () => {
