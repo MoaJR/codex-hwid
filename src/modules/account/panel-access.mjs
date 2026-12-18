@@ -114,6 +114,24 @@ export const PANEL_MODULES = Object.freeze([
     implemented: true,
   },
   {
+    id: "support-contacts",
+    experience: "patient",
+    group: "Meu acompanhamento",
+    patientGroup: "Meu acompanhamento",
+    title: "Contatos de apoio",
+    patientTitle: "Contatos de apoio",
+    shortTitle: "Contatos",
+    description:
+      "Contatos de apoio informados pelo próprio paciente, com consentimento registrado e revogável.",
+    patientDescription:
+      "Informe contatos de apoio para situações de cuidado e segurança, com consentimento que você pode revogar.",
+    href: "/painel/contatos-apoio",
+    icon: "support",
+    roles: [ROLES.PATIENT],
+    mobilePriority: null, // Permanece no drawer mobile; barra inferior segue Início/Agenda/Documentos
+    implemented: true,
+  },
+  {
     id: "account",
     experience: "shared",
     group: "Conta",

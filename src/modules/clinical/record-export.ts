@@ -26,6 +26,7 @@ import {
   type RecordExportEmbedSkipReason,
 } from "@/modules/clinical/record-export-format.mjs";
 import { readPrivateObject } from "@/providers/storage/private-storage";
+import { loadActiveSupportContactsForClinicalView } from "@/modules/clinical/support-contacts-store";
 import { DOCTOR_CONFIG } from "@/config/doctor";
 
 /**
@@ -446,12 +447,16 @@ export async function buildPatientRecordExport(
   if (!documentResult.ok) return { ok: false, code: "INTEGRITY_MISMATCH" };
   const documents = documentResult.documents;
 
+  const contactsResult = await loadActiveSupportContactsForClinicalView(patient.id);
+  if (!contactsResult.ok) return { ok: false, code: contactsResult.code };
+
   const generatedAt = new Date().toISOString();
   const html = buildPatientRecordExportHtml({
     patientName: patient.user.name,
     doctorName: DOCTOR_CONFIG.name,
     generatedAt,
     summary,
+    supportContacts: contactsResult.contacts,
     encounters,
     documents,
   });

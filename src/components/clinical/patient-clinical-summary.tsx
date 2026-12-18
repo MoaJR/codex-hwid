@@ -31,8 +31,24 @@ type ApiEnvelope = {
     version?: number;
     updatedAt?: string | null;
     content?: Record<string, string> | null;
+    supportContacts?: Array<{ name?: string; relationship?: string; phone?: string }>;
   };
 };
+
+type SupportContactView = { name: string; relationship: string; phone: string };
+
+function toSupportContacts(
+  raw: Array<{ name?: string; relationship?: string; phone?: string }> | undefined
+): SupportContactView[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((entry) => ({
+      name: typeof entry?.name === "string" ? entry.name : "",
+      relationship: typeof entry?.relationship === "string" ? entry.relationship : "",
+      phone: typeof entry?.phone === "string" ? entry.phone : "",
+    }))
+    .filter((entry) => entry.name.length > 0 && entry.phone.length > 0);
+}
 
 const FIELD_META: ReadonlyArray<{ key: SummaryFieldKey; label: string; hint: string; rows: number }> = [
   {
@@ -132,6 +148,7 @@ export function PatientClinicalSummary({ patientId }: { patientId: string }) {
   const baseId = useId();
   const [loadState, setLoadState] = useState<LoadState>("idle");
   const [fields, setFields] = useState<SummaryContent>(EMPTY_CONTENT);
+  const [supportContacts, setSupportContacts] = useState<SupportContactView[]>([]);
   const [version, setVersion] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -154,6 +171,7 @@ export function PatientClinicalSummary({ patientId }: { patientId: string }) {
       const data = (await res.json().catch(() => null)) as ApiEnvelope | null;
       if (res.ok && data?.ok && data.summary) {
         setFields(toContent(data.summary.content ?? null));
+        setSupportContacts(toSupportContacts(data.summary.supportContacts));
         setVersion(typeof data.summary.version === "number" ? data.summary.version : 0);
         setUpdatedAt(typeof data.summary.updatedAt === "string" ? data.summary.updatedAt : null);
         setPendingAction(null);
@@ -365,6 +383,39 @@ export function PatientClinicalSummary({ patientId }: { patientId: string }) {
               </div>
             );
           })}
+
+          <div
+            className="soft-panel"
+            style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}
+          >
+            <h3 style={{ fontSize: "var(--text-md)" }}>
+              Contatos de apoio autorizados pelo paciente
+            </h3>
+            <p className="muted">
+              Informados pelo próprio paciente no portal, com consentimento registrado. Contatos
+              com consentimento revogado não aparecem aqui.
+            </p>
+            {supportContacts.length === 0 ? (
+              <p className="muted">Nenhum contato de apoio ativo informado pelo paciente.</p>
+            ) : (
+              <ul
+                style={{
+                  margin: 0,
+                  paddingLeft: "1.15rem",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "var(--space-1)",
+                }}
+              >
+                {supportContacts.map((contact, index) => (
+                  <li key={`${contact.name}-${index}`}>
+                    <strong>{contact.name}</strong>
+                    {contact.relationship ? ` — ${contact.relationship}` : ""} · {contact.phone}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
 
           <div className="action-cluster" style={{ flexWrap: "wrap" }}>
             <button type="submit" className="button" disabled={saving} aria-busy={saving}>

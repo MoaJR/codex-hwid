@@ -360,7 +360,7 @@ test("UI da cópia integral: seção com step-up, download autenticado e nenhum 
 test("documentação registra a cópia integral e corrige a contagem de rotas", () => {
   const routes = read(DOC_ROUTES);
   assert.match(routes, /\/api\/clinical\/patients\/\[patientId\]\/export/);
-  assert.match(routes, /24 páginas e 36 route handlers/);
+  assert.match(routes, /25 páginas e 38 route handlers/);
   assert.equal(routes.includes("34 route handlers"), false);
 
   assert.match(read(DOC_SECURITY), /PATIENT_RECORD_EXPORTED/);

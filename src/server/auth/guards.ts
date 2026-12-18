@@ -69,6 +69,18 @@ export async function requirePatientDocumentPage(): Promise<VerifiedActor> {
 }
 
 /**
+ * Requires the support-contact permission for the own titular (Fase 6A).
+ * Staff accounts (and any non-patient role) return to /painel without revealing the module.
+ */
+export async function requirePatientSupportContactPage(): Promise<VerifiedActor> {
+  const actor = await requirePanelPage();
+  if (!canAccess(actor, PERMISSIONS.PATIENT_SUPPORT_CONTACT, { patientUserId: actor.userId })) {
+    redirect("/painel");
+  }
+  return actor;
+}
+
+/**
  * Requires isolated PATIENT portal ownership (Patient.userId === actor.userId).
  * Staff accounts return to /painel.
  */

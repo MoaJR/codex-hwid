@@ -211,6 +211,12 @@ export default async function PrivacidadePage() {
                 com carimbo temporal em UTC.
               </li>
               <li>
+                <strong>Contatos de apoio:</strong> você pode registrar, no seu portal, contatos de
+                apoio (nome, relação e telefone) com consentimento explícito e revogável. Esses
+                dados ficam cifrados, aparecem ao médico apenas enquanto o consentimento estiver
+                ativo e deixam de ser exibidos quando você revoga.
+              </li>
+              <li>
                 <strong>Auditoria:</strong> registra ação, autor, titular, tipo e identificador do
                 recurso, sem texto clínico, CID, medicamento ou nome de exame.
               </li>

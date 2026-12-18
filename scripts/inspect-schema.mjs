@@ -28,6 +28,7 @@ const EXPECTED_TABLES = [
   "PatientClinicalSummary",
   "ClinicalEncounter",
   "ClinicalEncounterAddendum",
+  "PatientSupportContact",
 ];
 
 const EXPECTED_ENUMS = [
@@ -68,6 +69,10 @@ const EXPECTED_CHECKS = [
   "ClinicalEncounter_finalized_integrity_chk",
   "ClinicalEncounterAddendum_sha256_format_chk",
   "ClinicalEncounterAddendum_key_version_positive_chk",
+  "PatientSupportContact_version_positive_chk",
+  "PatientSupportContact_key_version_positive_chk",
+  "PatientSupportContact_consent_version_chk",
+  "PatientSupportContact_revoked_integrity_chk",
 ];
 
 const EXPECTED_EXCLUSIONS = [

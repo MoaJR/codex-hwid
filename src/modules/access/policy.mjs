@@ -23,6 +23,7 @@ export const PERMISSIONS = Object.freeze({
   CLINICAL_READ: "clinical.read",
   CLINICAL_WRITE: "clinical.write",
   PATIENT_DOCUMENT: "patient.document",
+  PATIENT_SUPPORT_CONTACT: "patient.support-contact",
 });
 
 /**
@@ -173,6 +174,18 @@ export function evaluateAccess(actor, permission, scope = {}) {
         return { allowed: false, reason: "PATIENT_OWNERSHIP_REQUIRED" };
       }
       return { allowed: true, reason: "PATIENT_OWN_DOCUMENT_ACTION" };
+    }
+
+    // Contatos de apoio do próprio paciente (Fase 6A, consentimento do titular):
+    // somente PATIENT, nunca equipe, e somente com titularidade derivada do servidor.
+    case PERMISSIONS.PATIENT_SUPPORT_CONTACT: {
+      if (!hasRole(ROLES.PATIENT) || isStaff) {
+        return { allowed: false, reason: "PATIENT_ROLE_REQUIRED" };
+      }
+      if (typeof scope.patientUserId !== "string" || scope.patientUserId !== actor.userId) {
+        return { allowed: false, reason: "PATIENT_OWNERSHIP_REQUIRED" };
+      }
+      return { allowed: true, reason: "PATIENT_OWN_SUPPORT_CONTACT_ACTION" };
     }
 
     default:

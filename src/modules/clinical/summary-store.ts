@@ -15,6 +15,10 @@ import {
   parseClinicalSummaryCanonicalContent,
 } from "@/modules/clinical/summary-content.mjs";
 import { isClinicalStepUpFresh } from "@/modules/clinical/step-up.mjs";
+import {
+  loadActiveSupportContactsForClinicalView,
+  type SupportContactView,
+} from "@/modules/clinical/support-contacts-store";
 
 /**
  * Resumo clínico longitudinal do paciente (Fase 6A — PEP) — domínio/persistência.
@@ -57,6 +61,8 @@ export interface PatientClinicalSummaryDto {
   version: number;
   updatedAt: string | null;
   content: Record<string, string> | null;
+  /** Contatos de apoio ativos informados pelo próprio paciente (consentimento revogável). */
+  supportContacts: SupportContactView[];
 }
 
 export interface PatientClinicalSummarySavedDto {
@@ -124,9 +130,18 @@ export async function openPatientClinicalSummary(
     },
   });
 
+  const contactsResult = await loadActiveSupportContactsForClinicalView(patient.id);
+  if (!contactsResult.ok) return { ok: false, code: contactsResult.code };
+
   let dto: PatientClinicalSummaryDto;
   if (!row) {
-    dto = { exists: false, version: 0, updatedAt: null, content: null };
+    dto = {
+      exists: false,
+      version: 0,
+      updatedAt: null,
+      content: null,
+      supportContacts: contactsResult.contacts,
+    };
   } else {
     let content: Record<string, string> | null = null;
     if (row.contentCiphertext) {
@@ -152,6 +167,7 @@ export async function openPatientClinicalSummary(
       version: row.version,
       updatedAt: row.updatedAt.toISOString(),
       content,
+      supportContacts: contactsResult.contacts,
     };
   }
 
