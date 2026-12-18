@@ -434,7 +434,11 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
       await expect(docPage.getByText("Consulta marcada como concluída.")).toBeVisible();
 
       // Verify filter "COMPLETED" shows the updated badge and zero cancel buttons, plus SlideDrawer inspection
+      const staffSearch = docPage.getByLabel("Buscar consulta por paciente ou serviço");
       await docPage.getByLabel("Situação").selectOption("COMPLETED");
+      // A tabela pagina 50 linhas por página e o banco local acumula atendimentos de execuções
+      // anteriores; filtrar pelo rótulo exato mantém a asserção determinística.
+      await staffSearch.fill(completedLabel);
       const filteredCompletedCard = docPage.locator(visibleRowSelector).filter({
         hasText: completedLabel,
       });
@@ -452,6 +456,7 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
       await expect(inspectDrawer).toBeHidden();
 
       // 2) Mark second started appointment as NO_SHOW
+      await staffSearch.fill("");
       await docPage.getByLabel("Situação").selectOption("CONFIRMED");
       const noShowCard = docPage.locator(visibleRowSelector).filter({
         hasText: noShowLabel,
@@ -468,6 +473,7 @@ test.describe("Marco 3 — Agenda Operacional (5A) e Portal do Paciente (5B)", (
       await expect(docPage.getByText("Ausência do paciente registrada.")).toBeVisible();
 
       await docPage.getByLabel("Situação").selectOption("NO_SHOW");
+      await staffSearch.fill(noShowLabel);
       const filteredNoShowCard = docPage.locator(visibleRowSelector).filter({
         hasText: noShowLabel,
       });

@@ -39,10 +39,11 @@ async function signInThroughUi(page: Page, email: string, password: string) {
 async function ensureRoleStorageState(
   browser: Browser,
   roleKey: "titular" | "secretary" | "patient",
-  credentials: { email: string; password: string }
+  credentials: { email: string; password: string },
+  cacheKey: string = roleKey
 ): Promise<string> {
   fs.mkdirSync(AUTH_CACHE_DIR, { recursive: true });
-  const statePath = path.join(AUTH_CACHE_DIR, `${roleKey}.json`);
+  const statePath = path.join(AUTH_CACHE_DIR, `${cacheKey}.json`);
 
   if (fs.existsSync(statePath)) {
     const stat = fs.statSync(statePath);
@@ -70,7 +71,14 @@ test.describe("Prontuário eletrônico (Fase 6A) — acesso exclusivo do médico
       );
     }
 
-    const storageState = await ensureRoleStorageState(browser, "titular", accounts.titular);
+    // Sessão própria deste spec: não compartilha o storageState de clinical-record-flow.spec.ts,
+    // cuja sessão acabou de receber step-up recente e dispensaria o gate de reautenticação.
+    const storageState = await ensureRoleStorageState(
+      browser,
+      "titular",
+      accounts.titular,
+      "titular-stepup-gate"
+    );
     const context = await browser.newContext({
       storageState,
       viewport: viewport ?? { width: 1280, height: 800 },

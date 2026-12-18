@@ -1,5 +1,14 @@
 # Progresso — atualizado em 17/12/2026
 
+## Regressão completa pré-PR (Playwright 56/56, scheduling 27/27, account 14/14, privacy/scheduling/schema `ready`) — branch `feat/fase6-onda1` — 17/12/2026
+
+- **Por que esta sessão:** seguindo a “Próxima tarefa” do handoff, foi executada a regressão completa antes do PR na branch `feat/fase6-onda1`, com servidor local único (`next dev --turbopack` em `:3000`, loopback) e identidades fictícias. Sem merge em `main` e sem deploy; 6B segue bloqueado por ausência de credencial contratada.
+- **Divergências encontradas e corrigidas (apenas testes de E2E; zero alteração de produto):**
+  - `tests/e2e/clinical-record.spec.ts`: o teste do gate de reautenticação compartilhava o `storageState` do titular com `clinical-record-flow.spec.ts`, cuja sessão acabara de receber step-up (Gate G4-A, janela de 15 min), dispensando o gate. `ensureRoleStorageState` ganhou `cacheKey` opcional e o teste usa `titular-stepup-gate.json` (sessão própria, sem `clinicalStepUpAt`).
+  - `tests/e2e/scheduling-and-portal.spec.ts`: a DataTable de consultas pagina 50 linhas por data e o banco local acumulou 53 concluídas/51 ausências, levando a consulta recém-marcada à página 2. O spec passou a preencher a busca “Buscar consulta por paciente ou serviço” com o rótulo exato após os filtros `COMPLETED`/`NO_SHOW` (e a limpar antes de alternar filtros), mantendo todas as asserções.
+- **Validação executada:** `npm test` **102/102**; `npm run typecheck` exit 0; `npm run db:inspect:schema` `ready` (24/24 tabelas); `npm run scheduling:check` `ready` (5/5); `npm run privacy:check` `ready` (6/6); build seguro (`NODE_OPTIONS="--dns-result-order=ipv4first" NEXT_DIST_DIR=.next-build npm run build:next`) exit 0 com `tsconfig.json` revertido; Playwright completo `E2E_CONFIRM=E2E E2E_REUSE_SERVER=1 npm run e2e:frontend` **56/56** (4.1 min, desktop + mobile) após **16/16** nos specs corrigidos — a primeira execução completa havia dado 53/56; `npm run e2e:scheduling -- --confirm E2E` **27/27**; `npm run e2e:account -- --confirm E2E` **14/14** (com ≥60 s entre suítes pelo rate limit de login compartilhado).
+- **Estado de Git:** branch `feat/fase6-onda1`, commit dos dois specs de E2E + docs de encerramento, push para `origin/feat/fase6-onda1`; `main` permanece em `6c009d9`, sem merge e sem deploy.
+
 ## Fase 6C (UI do paciente em `/painel/documentos`) + evidência autenticada do PEP em local — branch `feat/fase6-onda1` — 17/12/2026
 
 - **Por que esta sessão:** seguindo o handoff, foi executado o item 1 da “Próxima tarefa” (UI do cofre privado do paciente consumindo a API 6C já existente) e o item 2 (evidência autenticada completa do Prontuário Eletrônico em ambiente local). O responsável autorizou commit/push na branch `feat/fase6-onda1`; merge em `main` e deploy continuam fora do escopo.
