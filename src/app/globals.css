@@ -1458,28 +1458,6 @@ code {
   z-index: 0;
 }
 
-.home-hero-contour {
-  position: absolute;
-  top: 50%;
-  right: max(-140px, calc(50% - 680px));
-  width: min(640px, 68vw);
-  height: auto;
-  transform: translateY(-50%);
-  pointer-events: none;
-  z-index: 0;
-}
-
-@media (max-width: 899px) {
-  .home-hero-contour {
-    top: auto;
-    bottom: -150px;
-    right: -130px;
-    width: 420px;
-    transform: none;
-    opacity: 0.75;
-  }
-}
-
 .home-hero-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

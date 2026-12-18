@@ -5,7 +5,6 @@ import { SiteIcon, iconForTreatmentSlug } from "@/components/site/site-icons";
 import {
   CareConnectionVector,
   HomeAboutRingsVector,
-  HomeHeroContourVector,
   PortraitAuraVector,
 } from "@/components/site/site-illustrations";
 import { DOCTOR_CONFIG } from "@/config/doctor";
@@ -78,7 +77,6 @@ export default async function HomePage() {
       footerBio={institutional.footerBio}
     >
       <section className="home-hero">
-        <HomeHeroContourVector />
         <div className="container home-hero-grid">
           <div className="home-hero-copy">
             <span className="eyebrow eyebrow-pill home-reveal home-reveal-1">
